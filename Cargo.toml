@@ -1,0 +1,13 @@
+[package]
+name = "rust-mtg"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+num-bigint = "0.4"
+serde = "1"
+serde_json = { version = "1", features = ["arbitrary_precision", "raw_value"] }
+vstd = "=0.0.0-2026-12-06-0432"
+
+[package.metadata.verus]
+verify = true
