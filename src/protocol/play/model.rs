@@ -140,9 +140,15 @@ pub(super) enum Profile {
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Entry {
+pub(in crate::protocol) struct Entry {
     definition_id: String,
     profile: Profile,
+}
+
+impl Entry {
+    pub(in crate::protocol) fn basic_land(definition_id: String, mana: ManaKind) -> Self {
+        Self { definition_id, profile: Profile::BasicLand { mana } }
+    }
 }
 
 #[derive(Clone, Deserialize, Serialize)]

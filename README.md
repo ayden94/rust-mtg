@@ -6,10 +6,14 @@ The comparison baseline is `ayden94/lean-mtg` at
 until both engines accept and reject corresponding fixtures and their claimed
 proof properties and integer domains have been compared.
 
-Work proceeds in milestone branches: isolated life effects (M0), object state
+The CLI supports isolated life effects (M0), object state
 and moves (M1), game progression (M2), typed combo replay (M3), loop certificates
 and shortcuts (M4), scoped combat and mechanics (M5), then the versioned
-catalog and external comparisons (M6). No third-party card data is copied.
+catalog and external comparisons (M6). No bulk card data is included.
+These are distinct scenario contracts, not a complete game of Magic.
+See [compatibility](COMPARISON.md), [proof boundaries](PROOF-COMPARISON.md)
+and [M6 measurements](PERFORMANCE.md). The historical M0 measurements
+below apply only to that earlier implementation.
 
 The v1 CLI sends representable life transitions through the Verus-checked
 operation. For larger operands or overflowing results the adapter uses
@@ -31,11 +35,14 @@ With the pinned Verus binaries on `PATH`:
 ```sh
 cargo verus focus --locked
 cargo test --locked
-LEAN_MTG_BIN=/absolute/path/to/lean-mtg/.lake/build/bin/mtg \
-  cargo test --locked --test v1 -- --ignored
+export LEAN_MTG_BIN=/absolute/path/to/lean-mtg/.lake/build/bin/mtg
+fixtures=$(printf '%s:' conformance/*.json)
+MTG_CONFORMANCE_FIXTURES=${fixtures%:} \
+  cargo test --locked --test v1 --test conformance -- --ignored
 ```
 
-The last command compares exit codes and JSON on both binaries, including
+The last command compares exit codes and JSON on both binaries (11 raw
+v1 requests and 193 structured requests covering v2–v7), including
 exact integers that exceed `i64`. It ignores only the explanatory `message`
 field on rejected inputs. The Rust adapter rejects compact exponent notation
 that would add more than 1,000,000 decimal zeros; that resource limit and
