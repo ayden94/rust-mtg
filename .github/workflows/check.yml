@@ -1,0 +1,53 @@
+name: Rust and Verus
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Verify and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      RUSTFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Install pinned Rust
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Install pinned Verus
+        shell: bash
+        run: |
+          if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
+            echo "Verus artifact requires a Linux x86-64 runner" >&2
+            exit 1
+          fi
+          cd "$RUNNER_TEMP"
+          verus_release=0.2026.12.06.d8ac11a
+          archive="verus-$verus_release-x86-linux.zip"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/verus-lang/verus/releases/download/release/$verus_release/$archive" \
+            -o "$archive"
+          printf '%s  %s\n' 48b15010f46aa5a8f9bf3452dd8729643db2b99bd536dc74367310e15a156d0e "$archive" |
+            shasum -a 256 -c
+          unzip -q "$archive"
+          printf '%s\n' "$RUNNER_TEMP/verus-x86-linux" >> "$GITHUB_PATH"
+      - name: Verify and test the checked-out commit
+        shell: bash
+        run: |
+          git rev-parse HEAD
+          rustc --version
+          verus --version
+          cargo verus focus --locked
+          cargo test --locked --all-targets
