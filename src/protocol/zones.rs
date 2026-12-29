@@ -1,5 +1,5 @@
 use super::state::{GameObject, ObjectId, Player, State, Zone};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 
@@ -30,6 +30,8 @@ enum Request {
     View { state: State, viewer: Player },
 }
 
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(super) enum TransitionError {
     InvalidState,
     ObjectNotFound,

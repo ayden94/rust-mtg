@@ -236,7 +236,7 @@ pub(super) enum Victim {
 }
 
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
-pub(super) struct RuleRef {
+pub(in crate::protocol) struct RuleRef {
     pub(super) source: ObjectId,
     pub(super) index: Nat,
 }
@@ -291,7 +291,7 @@ impl Cursor {
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Scenario {
+pub(in crate::protocol) struct Scenario {
     pub(super) game: State,
     pub(super) active: Player,
     pub(super) step: TurnStep,

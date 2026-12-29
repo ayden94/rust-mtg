@@ -1,5 +1,6 @@
 mod events;
-mod model;
+pub(super) mod model;
+pub(super) mod reserve;
 mod sba;
 mod triggers;
 mod validity;
@@ -7,14 +8,15 @@ mod validity;
 use super::{play::{mana::{Pool, Pools}, model::{proof_player, wire_player}}, state::{Nat, ObjectId, Player}};
 use crate::progression;
 use model::{Context, Continuation, Cursor, Destination, Event, Frame, Input, MoveCause, Origin, RuleRef, Scenario, Task};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
-#[derive(Clone, Copy)]
-enum Error {
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum Error {
     InvalidState, WrongCursor, WrongPlayer, InvalidChoice, IllegalAbility,
-    IllegalCost, IllegalTarget, InvalidTransition, PrimitiveFailure,
+    IllegalCost, IllegalTarget, InvalidTransition, Primitive { error: super::zones::TransitionError },
 }
 
 impl Error {
@@ -28,7 +30,7 @@ impl Error {
             Self::IllegalCost => "illegal_cost",
             Self::IllegalTarget => "illegal_target",
             Self::InvalidTransition => "invalid_transition",
-            Self::PrimitiveFailure => "primitive_failure",
+            Self::Primitive { .. } => "primitive_failure",
         };
         response(code, code)
     }
@@ -42,9 +44,9 @@ fn trace(events: &mut Vec<Value>, kind: &str, body: Value, rules: &[&str]) {
     events.push(json!({"event":{(kind):body},"rules":rules}));
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-enum Action {
+pub(super) enum Action {
     Pass { actor: Player },
     Activate { actor: Player, source: ObjectId, index: Nat, target: Option<ObjectId>, payment: Box<Pool> },
     ChooseReplacement { actor: Player, rule: RuleRef },
@@ -230,20 +232,54 @@ fn tick(state: &mut Scenario, traces: &mut Vec<Value>) -> Result<(), Error> {
 pub(super) fn execute(raw: Value) -> Result<Value, Value> {
     let request: Request = super::json_input::typed_request(&raw)
         .map_err(|err| response("invalid_request", &err.to_string()))?;
-    let (mut state, mut fuel, command) = match request {
+    let (state, fuel, command) = match request {
         Request::Advance { state, fuel } => (state, fuel, None),
         Request::Act { state, fuel, action } => (state, fuel, Some(action)),
     };
-    validity::validate(&state).map_err(Error::response)?;
+    let (state, events) = run(state, fuel, command).map_err(Error::response)?;
+    Ok(json!({"version":4,"status":status(&state),"state":state,"events":events}))
+}
+
+pub(super) fn status(state: &Scenario) -> &'static str {
+    state.cursor.status()
+}
+
+pub(super) fn priority(state: &Scenario) -> Option<Player> {
+    match state.cursor {
+        Cursor::Priority { player, .. } => Some(player),
+        _ => None,
+    }
+}
+
+pub(super) fn is_valid(state: &Scenario) -> bool { validity::validate(state).is_ok() }
+
+pub(super) fn cannot_activate(state: &Scenario, id: &ObjectId) -> bool {
+    state.permanent(id).is_some_and(|(_, profile)| profile.activated.iter().all(|ability|
+        ability.cost.tap && (state.tapped.contains(id)
+            || (state.creature(id) && state.summoning_sick.contains(id)))))
+}
+
+pub(super) fn has_potential_intervention(state: &Scenario) -> bool {
+    use super::state::Zone;
+    state.game.objects.iter().any(|o| o.zone == Zone::Battlefield && !cannot_activate(state, &o.id))
+}
+
+pub(super) fn run(
+    mut state: Scenario, mut fuel: Nat, command: Option<Action>,
+) -> Result<(Scenario, Vec<Value>), Error> {
+    let reserve = command.as_ref().filter(|_| priority(&state).is_some())
+        .map(|action| reserve::Reserve::prepare(&mut state, action));
+    validity::validate(&state)?;
     let mut events = Vec::new();
     if let Some(command) = command {
-        action(&mut state, command, &mut events).map_err(Error::response)?;
-        validity::validate(&state).map_err(|_| Error::InvalidTransition.response())?;
+        action(&mut state, command, &mut events)?;
+        validity::validate(&state).map_err(|_| Error::InvalidTransition)?;
     }
     while matches!(state.cursor, Cursor::Automatic { .. }) && fuel.0.bits() != 0 {
         fuel.0 -= 1u8;
-        tick(&mut state, &mut events).map_err(Error::response)?;
-        validity::validate(&state).map_err(|_| Error::InvalidTransition.response())?;
+        tick(&mut state, &mut events)?;
+        validity::validate(&state).map_err(|_| Error::InvalidTransition)?;
     }
-    Ok(json!({"version":4,"status":state.cursor.status(),"state":state,"events":events}))
+    if let Some(reserve) = reserve { reserve.restore(&mut state); }
+    Ok((state, events))
 }

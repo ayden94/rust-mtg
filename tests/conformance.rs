@@ -54,6 +54,10 @@ fn tagged_requests_accept_an_allocator_above_u64() {
             include_bytes!("../conformance/v4-mana-differential.json").as_slice(),
             "suspended",
         ),
+        (
+            include_bytes!("../conformance/v5-additive-differential.json").as_slice(),
+            "analysis",
+        ),
     ];
     for (bytes, expected_status) in cases {
         let fixtures: Vec<Fixture> = serde_json::from_slice(bytes).expect("fixture array");
@@ -73,6 +77,38 @@ fn tagged_requests_accept_an_allocator_above_u64() {
         if expected_status != "analysis" {
             assert_eq!(response["state"]["game"]["nextObjectId"], id);
         }
+    }
+}
+
+#[test]
+fn intervention_preserves_the_exhausted_budget_instead_of_rejecting_the_response() {
+    let fixtures: Vec<Fixture> = serde_json::from_slice(include_bytes!(
+        "../conformance/v5-additive-differential.json"
+    ))
+    .expect("shortcut scenarios");
+    let mut request = fixtures
+        .into_iter()
+        .find(|case| case.request["operation"] == "intervene")
+        .expect("valid intervention")
+        .request;
+    for (lane, reason) in [
+        ("automatic", "automaticBudget"),
+        ("actions", "actionBudget"),
+    ] {
+        let previous = request["budget"][lane].take();
+        request["budget"][lane] = 0.into();
+        let input = serde_json::to_vec(&request).expect("request");
+
+        let result = run(OsStr::new(env!("CARGO_BIN_EXE_rust-mtg")), &input);
+
+        assert_eq!(
+            result,
+            (
+                0,
+                serde_json::json!({"version":5,"status":"suspended","reason":reason})
+            )
+        );
+        request["budget"][lane] = previous;
     }
 }
 
