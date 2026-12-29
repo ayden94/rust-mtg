@@ -1,0 +1,229 @@
+use super::*;
+use crate::judge_variants::surviving_priority;
+use std::collections::BTreeSet;
+
+fn winners(game: &Game, seat: Seat) -> Result<Vec<Seat>> {
+    if game.variant != Variant::Teams {
+        return Ok(vec![seat]);
+    }
+    // A teammate who lost earlier still shares the team's final victory.
+    let team = game.player(seat)?.team;
+    game.players
+        .iter()
+        .enumerate()
+        .filter(|(_, player)| player.team == team)
+        .map(|(i, _)| Seat::try_from(i).map_err(|_| capacity()))
+        .collect()
+}
+
+fn finish(tx: &mut Tx, rule: &'static str, outcome: Outcome) {
+    tx.emit(&["104.1", rule], "gameOver", json!({"outcome":outcome}));
+    tx.game.outcome = Some(outcome);
+}
+
+pub(super) fn win(tx: &mut Tx, seat: Seat) -> Result<()> {
+    tx.spend()?;
+    let player = tx.game.player(seat)?;
+    if player.lost || tx.game.outcome.is_some() {
+        return Ok(());
+    }
+    // 801.14 replaces a win with simultaneous losses, not a global
+    // victory. Derive all affected opponents before anyone leaves.
+    if tx.game.range.is_some() {
+        let mut affected = Vec::new();
+        for other in tx.game.apnap() {
+            if tx.game.opponents(seat, other)
+                && range::in_range(&tx.game, seat, other)
+                && !tx.game.player(other)?.cant_lose
+            {
+                affected.push(other);
+            }
+        }
+        tx.emit(
+            &["801.14"],
+            "winReplaced",
+            json!({"player":seat,"losers":affected}),
+        );
+        return if affected.is_empty() {
+            Ok(())
+        } else {
+            leave(tx, &affected)
+        };
+    }
+    if player.cant_win {
+        tx.emit(&["101.2", "104.2b"], "winPrevented", json!({"player":seat}));
+        return Ok(());
+    }
+    let outcome = Outcome::Winners(winners(&tx.game, seat)?);
+    finish(tx, "104.2b", outcome);
+    Ok(())
+}
+
+fn remove_owned(tx: &mut Tx, before: &[Object], removed: &BTreeSet<Id>) -> Result<()> {
+    tx.game.objects.retain(|o| !removed.contains(&o.id));
+    let players = &tx.game.players;
+    let live = |seat: Seat| players.get(usize::from(seat)).is_some_and(|p| !p.lost);
+    tx.game.layers.retain(|effect| {
+        !effect.source.is_some_and(|id| removed.contains(&id))
+            && !effect
+                .changes
+                .iter()
+                .any(|change| matches!(change, Modification::Control(seat) if !live(*seat)))
+    });
+    tx.game
+        .replacements
+        .retain(|r| !r.source.is_some_and(|id| removed.contains(&id)));
+    // An ability controlled by a survivor is independent of its former source.
+    tx.game
+        .stack
+        .retain(|f| live(f.controller) && !(f.spell && removed.contains(&f.source)));
+    tx.game.waiting.retain(|f| live(f.controller));
+    tx.game.extra_turns.retain(|&s| live(s));
+    tx.game.combat.block_seats.retain(|&s| live(s));
+    for object in &mut tx.game.objects {
+        if object
+            .status
+            .attached_to
+            .is_some_and(|id| removed.contains(&id))
+        {
+            object.status.attached_to = None;
+        }
+    }
+    for object in before.iter().filter(|o| removed.contains(&o.id)) {
+        tx.spend()?;
+        settle::observe(
+            tx,
+            before,
+            Occurrence {
+                event: Signal::Leaves,
+                actor: object.controller.ok_or(Stop::InvalidState {
+                    reason: "departureController",
+                })?,
+                object: Some(object.id),
+                related: None,
+            },
+        )?;
+    }
+    Ok(())
+}
+
+fn exile_remaining(tx: &mut Tx) -> Result<()> {
+    let field = layers::evaluate(&tx.game)?;
+    let mut exile = Vec::new();
+    for object in field
+        .iter()
+        .chain(tx.game.objects.iter().filter(|o| o.zone == Zone::Stack))
+    {
+        if object.controller.is_some_and(|seat| !tx.game.live(seat)) {
+            exile.push((object.id, object.owner));
+        }
+    }
+    for (id, player) in exile {
+        tx.game.stack.retain(|f| !f.spell || f.source != id);
+        zones::relocate(
+            tx,
+            Movement {
+                id,
+                player,
+                zone: Zone::Exile,
+                bottom: false,
+            },
+        )?;
+    }
+    Ok(())
+}
+
+fn update_control(tx: &mut Tx, before: &[Object], mut retired: BTreeSet<Id>) -> Result<()> {
+    let after = layers::evaluate(&tx.game)?;
+    for object in after {
+        tx.spend()?;
+        let original = tx.game.object(object.id)?;
+        if original.controller.is_some_and(|s| !tx.game.live(s)) {
+            // Admission requires a live base controller. Flattening an ongoing
+            // control effect would lose the later exile obligation.
+            return Err(unsupported("800.4c", "departedDefaultController"));
+        }
+        if let Some(old) = before.iter().find(|o| o.id == object.id) {
+            if old.controller != object.controller {
+                retired.insert(object.id);
+                tx.game.object_mut(object.id)?.status.sick = true;
+                tx.emit(
+                    &["800.4a", "506.4", "302.6"],
+                    "controlReverted",
+                    json!({"object":object.id,"controller":object.controller}),
+                );
+            }
+        }
+    }
+    let combat = &mut tx.game.combat;
+    combat.attacks.retain(|a| !retired.contains(&a.attacker));
+    combat
+        .blocks
+        .retain(|b| !retired.contains(&b.attacker) && !retired.contains(&b.blocker));
+    combat.blocked.retain(|id| !retired.contains(id));
+    combat.first_strikers.retain(|id| !retired.contains(id));
+    Ok(())
+}
+
+// The caller supplies the entire, already filtered batch. Concessions reach
+// this path directly and must not be filtered by cant_lose a second time.
+pub(super) fn leave(tx: &mut Tx, seats: &[Seat]) -> Result<()> {
+    let before = layers::evaluate(&tx.game)?;
+    for &seat in seats {
+        tx.spend()?;
+        tx.game.player_mut(seat)?.lost = true;
+    }
+    let mut removed = BTreeSet::new();
+    for i in 0..tx.game.objects.len() {
+        tx.spend()?;
+        let object = &tx.game.objects[i];
+        if !tx.game.live(object.owner) {
+            removed.insert(object.id);
+        }
+    }
+    tx.emit(
+        &["104.5", "800.4a", "603.6c"],
+        "playersLeft",
+        json!({"players":seats,"objects":removed}),
+    );
+    remove_owned(tx, &before, &removed)?;
+    exile_remaining(tx)?;
+    update_control(tx, &before, removed)?;
+    let live: Vec<_> = tx.game.players.iter().map(|p| !p.lost).collect();
+    tx.game.waiting.retain(|f| live[usize::from(f.controller)]);
+    tx.game
+        .delayed
+        .retain(|listener| !tx.game.players[usize::from(listener.controller)].lost);
+    tx.game.passed.clear();
+    if !tx.game.live(tx.game.active) {
+        match tx.game.step {
+            Step::DeclareAttackers | Step::DeclareBlockers if tx.game.combat.attacks.is_empty() => {
+                tx.game.combat.declared = true;
+            }
+            Step::FirstDamage | Step::CombatDamage if tx.game.combat.attacks.is_empty() => {
+                tx.game.combat.assigned = true;
+            }
+            _ => {}
+        }
+    }
+    let teams = tx.game.variant == Variant::Teams;
+    let Some(next) = surviving_priority(&live, usize::from(tx.game.priority)) else {
+        finish(tx, if teams { "104.4d" } else { "104.4a" }, Outcome::Draw);
+        return Ok(());
+    };
+    // Retain the turn's original anchor even when there is no active player.
+    let seat = Seat::try_from(next).map_err(|_| capacity())?;
+    if seat != tx.game.priority {
+        tx.game.priority = seat;
+        tx.emit(
+            &["800.4a", "800.4j"],
+            "priorityPassed",
+            json!({"player":seat}),
+        );
+    }
+    if !tx.game.apnap().iter().any(|&s| tx.game.opponents(seat, s)) {
+        let outcome = Outcome::Winners(winners(&tx.game, seat)?);
+        finish(tx, if teams { "104.2c" } else { "104.2a" }, outcome);
+    }
+    Ok(())
+}

@@ -1,0 +1,342 @@
+use super::*;
+use crate::judge_effects::{fight_damage, permanent_target};
+
+mod cards;
+mod permanents;
+
+fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKind) -> Result<bool> {
+    use TargetKind::*;
+    let id = match *target {
+        Target::Player(seat) => {
+            if !range::in_range(game, frame.controller, seat) {
+                return Ok(false);
+            }
+            return Ok(match kind {
+                Any | Player => game.live(seat),
+                Opponent => game.opponents(frame.controller, seat),
+                _ => false,
+            });
+        }
+        Target::Object(id) => id,
+    };
+    let Some(object) = game.objects.iter().find(|o| o.id == id) else {
+        return Ok(false);
+    };
+    if object.zone != Zone::Battlefield
+        && !range::in_range(
+            game,
+            frame.controller,
+            object.controller.unwrap_or(object.owner),
+        )
+    {
+        return Ok(false);
+    }
+    match kind {
+        Spell => Ok(object.zone == Zone::Stack && !(frame.spell && frame.source == id)),
+        GraveyardCard => Ok(object.zone == Zone::Graveyard && !object.token),
+        Player | Opponent => Ok(false),
+        Any | Creature | Permanent => {
+            let Some(o) = permanent(game, id)? else {
+                return Ok(false);
+            };
+            if !range::in_range(game, frame.controller, o.controller.unwrap_or(o.owner))
+                || !attachments::targetable(game, frame, &o)?
+            {
+                return Ok(false);
+            }
+            let face = &o.front;
+            Ok(permanent_target(
+                kind == Any,
+                kind == Creature,
+                face.types.contains(&Kind::Creature),
+                face.types.contains(&Kind::Planeswalker) || face.types.contains(&Kind::Battle),
+                face.keywords.contains(&Keyword::Shroud),
+                face.keywords.contains(&Keyword::Hexproof),
+                game.opponents(frame.controller, o.controller.unwrap_or(o.owner)),
+            ))
+        }
+    }
+}
+
+fn permanent(game: &Game, id: Id) -> Result<Option<Object>> {
+    Ok(layers::evaluate(game)?.into_iter().find(|o| o.id == id))
+}
+
+pub(super) fn subject(game: &Game, frame: &Frame, s: &Subject) -> Result<Option<Target>> {
+    let id = match *s {
+        Subject::Controller => {
+            return Ok(game
+                .live(frame.controller)
+                .then_some(Target::Player(frame.controller)))
+        }
+        Subject::Player(p) => return Ok(game.live(p).then_some(Target::Player(p))),
+        Subject::Source => frame.source,
+        Subject::Related => match frame.related {
+            Some(id) => id,
+            None => return Ok(None),
+        },
+        Subject::Object(id) => id,
+        Subject::Target(i) => {
+            // All instructions, including nested keyword actions, use the
+            // target check made at the start of this resolution (608.2b).
+            // A subsequent move still retires the chosen object identity.
+            if let Some(checked) = &frame.resolved_targets {
+                return match checked.get(i) {
+                    Some(Some(Target::Object(id))) => subject(game, frame, &Subject::Object(*id)),
+                    Some(Some(Target::Player(p))) => subject(game, frame, &Subject::Player(*p)),
+                    _ => Ok(None),
+                };
+            }
+            let Some(t) = frame.targets.get(i) else {
+                return Ok(None);
+            };
+            let kind = frame
+                .target_groups
+                .get(i)
+                .copied()
+                .unwrap_or(frame.target_kind);
+            return Ok(legal(game, frame, t, kind)?.then(|| t.clone()));
+        }
+    };
+    Ok(game
+        .objects
+        .iter()
+        .any(|o| o.id == id)
+        .then_some(Target::Object(id)))
+}
+
+struct Resolution<'a> {
+    frame: &'a Frame,
+}
+
+impl Resolution<'_> {
+    fn get(&self, game: &Game, s: &Subject) -> Result<Option<Target>> {
+        subject(game, self.frame, s)
+    }
+
+    fn object(&self, game: &Game, s: &Subject) -> Result<Option<Id>> {
+        Ok(match self.get(game, s)? {
+            Some(Target::Object(id)) => Some(id),
+            _ => None,
+        })
+    }
+
+    fn adjustment(&self, tx: &Tx, target: Target, kind: Change, amount: u64) -> Adjustment {
+        let frame = self.frame;
+        let departed = tx.departed.get(&frame.source);
+        Adjustment {
+            source: (frame.source != 0).then_some(frame.source),
+            face: departed
+                .map(|(face, _)| face.clone())
+                .or_else(|| frame.last_known.as_deref().cloned())
+                .or_else(|| {
+                    tx.game
+                        .objects
+                        .iter()
+                        .find(|o| o.id == frame.source)
+                        .map(|o| o.front.clone())
+                }),
+            controller: if kind == Change::Damage {
+                departed
+                    .map(|(_, player)| *player)
+                    .or(frame.last_controller)
+                    .unwrap_or(frame.controller)
+            } else {
+                frame.controller
+            },
+            target,
+            kind,
+            amount,
+            combat: false,
+        }
+    }
+
+    fn run(&self, tx: &mut Tx, effects: &[Effect]) -> Result<()> {
+        use Effect::*;
+        for effect in effects {
+            if tx.game.outcome.is_some() {
+                break;
+            }
+            tx.spend()?;
+            let actor = self.frame.controller;
+            match effect {
+                Change {
+                    subject,
+                    kind,
+                    amount,
+                } => {
+                    if let Some(target) = self.get(&tx.game, subject)? {
+                        changes::apply(tx, self.adjustment(tx, target, *kind, *amount))?;
+                    }
+                }
+                Distribute { kind } => {
+                    if self.frame.distribution.len() != self.frame.targets.len() {
+                        return Err(unsupported("601.2d", "missingDivision"));
+                    }
+                    let mut batch = Vec::new();
+                    for (i, &amount) in self.frame.distribution.iter().enumerate() {
+                        tx.spend()?;
+                        if let Some(target) = self.get(&tx.game, &Subject::Target(i))? {
+                            batch.push(self.adjustment(tx, target, *kind, amount));
+                        }
+                    }
+                    changes::simultaneous(tx, batch)?;
+                }
+                Fight { first, second } => {
+                    if let (Some(a), Some(b)) = (
+                        self.object(&tx.game, first)?,
+                        self.object(&tx.game, second)?,
+                    ) {
+                        permanents::fight(tx, a, b)?;
+                    }
+                }
+                Copy { subject, from } => {
+                    if let (Some(id), Some(original)) = (
+                        self.object(&tx.game, subject)?,
+                        self.object(&tx.game, from)?,
+                    ) {
+                        if id != original && tx.game.object(original)?.zone == Zone::Battlefield {
+                            let face = layers::copiable(&tx.game, original)?;
+                            permanents::modify(tx, id, Modification::Copy(Box::new(face)))?;
+                        }
+                    }
+                }
+                Move { subject, .. }
+                | Destroy { subject }
+                | Sacrifice { subject }
+                | Counter { subject }
+                | Tap { subject }
+                | Untap { subject }
+                | Transform { subject }
+                | Modify { subject, .. } => {
+                    if let Some(id) = self.object(&tx.game, subject)? {
+                        permanents::apply(tx, self.frame, id, effect)?;
+                    }
+                }
+                Mana { subject, .. }
+                | Token { subject, .. }
+                | Mill { subject, .. }
+                | Discard { subject, .. }
+                | Scry { subject, .. }
+                | Surveil { subject, .. }
+                | ExtraTurn { subject }
+                | Win { subject }
+                | Lose { subject } => {
+                    if let Some(Target::Player(p)) = self.get(&tx.game, subject)? {
+                        player_effect(tx, p, effect)?;
+                    }
+                }
+                Skip { step } => {
+                    tx.game.skip_steps.push(*step);
+                    tx.emit(&["614.10"], "skipScheduled", json!({"step":step}));
+                }
+                Optional { effects } => {
+                    if tx.choose(actor, "608.2d", vec![json!(false), json!(true)])? == 1 {
+                        self.run(tx, effects)?;
+                    }
+                }
+                Schedule { instruction } => triggers::schedule(tx, self.frame, instruction)?,
+                Shield { instruction } => shields::create(tx, self.frame, instruction)?,
+                Action { instruction } => actions::apply(tx, self.frame, instruction)?,
+                Attach { item, host } => {
+                    if let (Some(attachment), Some(recipient)) =
+                        (self.object(&tx.game, item)?, self.object(&tx.game, host)?)
+                    {
+                        attachments::attach(tx, attachment, recipient)?;
+                    }
+                }
+                Equip { .. } => {
+                    if self.frame.spell
+                        || self.frame.source == 0
+                        || !matches!(self.frame.effects.as_slice(), [Equip { .. }])
+                    {
+                        return Err(unsupported("702.6a", "notEquipActivation"));
+                    }
+                    if let Some(id) = self.object(&tx.game, &Subject::Target(0))? {
+                        attachments::attach(tx, self.frame.source, id)?;
+                    }
+                }
+                Detach { item } => {
+                    if let Some(id) = self.object(&tx.game, item)? {
+                        attachments::detach(tx, id, "701.3d")?;
+                    }
+                }
+                Special { instruction } => keywords::apply(tx, self.frame, instruction)?,
+                Random { instruction } => random::apply(tx, self.frame, instruction)?,
+                Perform { instruction } => mechanics::apply(tx, self.frame, instruction)?,
+                Unsupported { rule } => {
+                    // In a private snapshot this can be opaque, unexecuted
+                    // text. Only a known ID can become a ruling citation.
+                    if !super::super::cr::known_rule(rule) {
+                        return Err(Stop::InvalidRequest {
+                            reason: "unknownRule",
+                        });
+                    }
+                    return Err(unsupported(rule, "declaredUnsupportedEffect"));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn player_effect(tx: &mut Tx, p: Seat, effect: &Effect) -> Result<()> {
+    use Effect::*;
+    match effect {
+        Mana { lane, amount, .. } => {
+            let pool = tx
+                .game
+                .player_mut(p)?
+                .mana
+                .get_mut(usize::from(*lane))
+                .ok_or_else(|| illegal("106.1b", "manaType"))?;
+            *pool = pool.checked_add(*amount).ok_or_else(capacity)?;
+            tx.emit(
+                &["106.4"],
+                "manaAdded",
+                json!({"player":p,"lane":lane,"amount":amount}),
+            );
+        }
+        Token { face, count, .. } => zones::create_batch(tx, p, face.as_ref().clone(), *count)?,
+        Mill { count, .. } | Discard { count, .. } | Scry { count, .. } | Surveil { count, .. } => {
+            cards::apply(tx, p, usize::from(*count), effect)?;
+        }
+        ExtraTurn { .. } => {
+            tx.game.extra_turns.insert(0, p);
+            tx.emit(&["500.7"], "extraTurn", json!({"player":p}));
+        }
+        Win { .. } => variants::win(tx, p)?,
+        Lose { .. } => {
+            if !tx.game.player(p)?.cant_lose {
+                tx.emit(&["104.3e"], "lose", json!({"player":p}));
+                variants::leave(tx, &[p])?;
+            }
+        }
+        _ => return Err(unsupported("608.2c", "playerEffect")),
+    }
+    Ok(())
+}
+
+pub(super) fn resolve(tx: &mut Tx, frame: &Frame) -> Result<()> {
+    if let Some(condition) = &frame.condition {
+        if !triggers::matches(&tx.game, condition, frame.controller)? {
+            tx.emit(
+                &["603.4", "608.2a"],
+                "conditionFailed",
+                json!({"source":frame.source}),
+            );
+            return Ok(());
+        }
+    }
+    let mut targets = Vec::with_capacity(frame.targets.len());
+    for i in 0..frame.targets.len() {
+        tx.spend()?;
+        targets.push(subject(&tx.game, frame, &Subject::Target(i))?);
+    }
+    if !targets.is_empty() && targets.iter().all(Option::is_none) {
+        return Ok(());
+    }
+    let mut resolving = frame.clone();
+    resolving.resolved_targets = Some(targets);
+    Resolution { frame: &resolving }.run(tx, &resolving.effects)
+}

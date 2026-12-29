@@ -7,6 +7,8 @@ use std::process::ExitCode;
 
 mod catalog;
 mod combo;
+mod cr;
+mod game;
 mod json_input;
 mod loops;
 mod mechanics;
@@ -99,12 +101,21 @@ fn execute(request: &Value) -> Option<Value> {
 }
 
 pub fn run() -> io::Result<ExitCode> {
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--cr-inventory") {
+        return cr::run(std::env::args_os().skip(2));
+    }
     if std::env::args_os().nth(1).is_some_and(|arg| arg == "--oracle-inventory") {
         return catalog::run_inventory();
     }
     let mut input = Vec::new();
     io::stdin().lock().read_to_end(&mut input)?;
     let (response, code) = match json_input::parse(&input) {
+        Ok(request) if integer(&request["version"]) == Some(BigInt::from(8)) => {
+            match game::execute(request) {
+                Ok(response) => (response, ExitCode::SUCCESS),
+                Err(response) => (response, ExitCode::FAILURE),
+            }
+        }
         Ok(request) if integer(&request["version"]) == Some(BigInt::from(7)) => {
             match catalog::execute(&request) {
                 Ok(response) => (response, ExitCode::SUCCESS),

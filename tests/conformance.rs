@@ -1,5 +1,6 @@
 use serde::Deserialize;
 use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -110,6 +111,51 @@ fn intervention_preserves_the_exhausted_budget_instead_of_rejecting_the_response
         );
         request["budget"][lane] = previous;
     }
+}
+
+#[test]
+fn scenario_rule_references_resolve_to_reviewed_clauses_or_section_headings() {
+    let rust = OsStr::new(env!("CARGO_BIN_EXE_rust-mtg"));
+    let output = Command::new(rust).arg("--cr-inventory").output().unwrap();
+    assert!(output.status.success());
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let status: BTreeMap<_, _> = report["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| (row["id"].as_str().unwrap(), row["status"].as_str().unwrap()))
+        .collect();
+    let mut seen = BTreeSet::new();
+    for file in std::fs::read_dir("conformance").unwrap() {
+        let path = file.unwrap().path();
+        if path.extension() != Some(OsStr::new("json")) {
+            continue;
+        }
+        let fixtures: Vec<Fixture> = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        for fixture in fixtures {
+            let request = serde_json::to_vec(&fixture.request).unwrap();
+
+            let (exit, response) = run(rust, &request);
+
+            assert!(matches!(exit, 0 | 1), "{}", fixture.label);
+            let events = response["events"].as_array().into_iter().flatten();
+            for item in [&response, &response["analysis"]].into_iter().chain(events) {
+                if let Some(rules) = item.get("rules") {
+                    for rule in rules.as_array().expect("rule list") {
+                        let id = rule.as_str().expect("rule number");
+                        assert!(
+                            matches!(status.get(id), Some(&"partial" | &"heading")),
+                            "{}: unexpected CR reference {id}",
+                            fixture.label
+                        );
+                        seen.insert(id.to_owned());
+                    }
+                }
+            }
+        }
+    }
+    assert!(seen.contains("400.7") && seen.contains("733.4"));
+    println!("Distinct scenario CR references: {}", seen.len());
 }
 
 #[test]

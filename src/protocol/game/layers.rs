@@ -1,0 +1,438 @@
+use super::*;
+use crate::judge_definitions::stat;
+use crate::judge_layers::first_eligible;
+
+mod defining;
+mod subtypes;
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Layer {
+    Copy,
+    Control,
+    Text,
+    Types,
+    Colors,
+    Abilities,
+    Define,
+    Set,
+    Adjust,
+    Switch,
+}
+
+fn layer(change: &Modification) -> Layer {
+    match change {
+        Modification::Copy(_) => Layer::Copy,
+        Modification::Control(_) => Layer::Control,
+        Modification::ReplaceSubtype { .. } => Layer::Text,
+        Modification::AddType(_) | Modification::RemoveType(_) | Modification::AddSubtype(_) => {
+            Layer::Types
+        }
+        Modification::SetColors(_) => Layer::Colors,
+        Modification::Grant(_) | Modification::Remove(_) | Modification::LoseAbilities => {
+            Layer::Abilities
+        }
+        Modification::Define { .. } => Layer::Define,
+        Modification::Set { .. } => Layer::Set,
+        Modification::Adjust { .. } => Layer::Adjust,
+        Modification::Switch => Layer::Switch,
+    }
+}
+
+pub(super) fn selects(selector: &Selector, object: &Object) -> bool {
+    match selector {
+        Selector::All => true,
+        Selector::Object(id) => *id == object.id,
+        Selector::Controller(seat) => Some(*seat) == object.controller,
+        Selector::Type(kind) => object.front.types.contains(kind),
+        Selector::Subtype(name) => object.front.subtypes.contains(name),
+        Selector::Color(color) => object.front.colors.contains(color),
+        Selector::Keyword(keyword) => object.front.keywords.contains(keyword),
+        Selector::Both(left, right) => selects(left, object) && selects(right, object),
+    }
+}
+
+fn insert<T: PartialEq>(values: &mut Vec<T>, value: T) {
+    if !values.contains(&value) {
+        values.push(value);
+    }
+}
+
+// Walk only typed subtype positions in the serialized DSL. In particular
+// card names and arbitrary strings in nested token/ability definitions stay put.
+fn rewrite(value: &mut Value, from: &str, to: &str, marks: &mut Vec<bool>) {
+    fn word(value: &mut Value, from: &str, to: &str, marks: &mut Vec<bool>) {
+        let hit = value.as_str() == Some(from);
+        marks.push(hit);
+        if hit {
+            *value = Value::String(to.to_owned());
+        }
+    }
+    match value {
+        Value::Object(fields) => {
+            for (key, child) in fields.iter_mut() {
+                match key.as_str() {
+                    "subtype" | "addSubtype" => word(child, from, to, marks),
+                    "replaceSubtype" => {
+                        for field in ["from", "to"] {
+                            word(&mut child[field], from, to, marks);
+                        }
+                    }
+                    "subtypes" => {
+                        if let Some(list) = child.as_array_mut() {
+                            let mut unique = Vec::new();
+                            for mut name in list.drain(..) {
+                                word(&mut name, from, to, marks);
+                                insert(&mut unique, name);
+                            }
+                            *list = unique;
+                        }
+                    }
+                    _ => rewrite(child, from, to, marks),
+                }
+            }
+        }
+        Value::Array(items) => {
+            for child in items {
+                rewrite(child, from, to, marks);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn replace_words<T: serde::Serialize + serde::de::DeserializeOwned>(
+    data: &mut T,
+    from: &str,
+    to: &str,
+) -> Result<Vec<bool>> {
+    let mut value = serde_json::to_value(&*data).map_err(|_| capacity())?;
+    let mut marks = Vec::new();
+    rewrite(&mut value, from, to, &mut marks);
+    *data = serde_json::from_value(value).map_err(|_| capacity())?;
+    Ok(marks)
+}
+
+#[derive(Clone)]
+struct Field {
+    objects: Vec<Object>,
+    timestamps: Vec<u64>,
+    effects: Vec<LayerEffect>,
+    registered_effects: usize,
+    // A static effect's ability can disappear before its first applicable layer.
+    // Locks deliberately take precedence once that effect has started.
+    silenced: Vec<bool>,
+    locked: Vec<Option<Vec<usize>>>,
+}
+
+impl Field {
+    fn targets(&self, index: usize) -> Option<Vec<usize>> {
+        if let Some(targets) = &self.locked[index] {
+            return Some(targets.clone());
+        }
+        let e = &self.effects[index];
+        if let Some(id) = e.source {
+            let i = self
+                .objects
+                .iter()
+                .position(|o| o.zone == Zone::Battlefield && o.id == id)?;
+            if self.silenced[i] {
+                return None;
+            }
+        }
+        Some(
+            self.objects
+                .iter()
+                .enumerate()
+                .filter(|(_, o)| o.zone == Zone::Battlefield && selects(&e.selector, o))
+                .map(|(i, _)| i)
+                .collect(),
+        )
+    }
+
+    fn apply(&mut self, i: usize, part: Layer, targets: &[usize]) -> Result<Vec<bool>> {
+        let mut marks = Vec::new();
+        let changes = self.effects[i].changes.clone();
+        for change in changes.iter().filter(|m| layer(m) == part) {
+            for &j in targets {
+                let object = &mut self.objects[j];
+                let face = &mut object.front;
+                match change {
+                    Modification::Copy(copy) => {
+                        face.clone_from(copy);
+                        definitions::copied(face)?;
+                        self.timestamps[j] = self.effects[i].timestamp.max(object.status.timestamp);
+                        // Registered sources describe the materialized face, not
+                        // the card underneath its stored copy snapshot.
+                        self.silenced[j] = i < self.registered_effects;
+                    }
+                    Modification::Control(s) => object.controller = Some(*s),
+                    Modification::ReplaceSubtype { from, to } => {
+                        marks.extend(replace_words(face, from, to)?);
+                        for e in &mut self.effects {
+                            if e.source == Some(object.id) {
+                                marks.extend(replace_words(&mut e.selector, from, to)?);
+                                marks.extend(replace_words(&mut e.changes, from, to)?);
+                            }
+                        }
+                    }
+                    Modification::AddType(k) => insert(&mut face.types, *k),
+                    Modification::RemoveType(k) => {
+                        if face.types.contains(k) {
+                            face.types.retain(|x| x != k);
+                            let mut kept = Vec::new();
+                            for s in face.subtypes.drain(..) {
+                                if subtypes::can_have(&face.types, &s)? {
+                                    kept.push(s);
+                                }
+                            }
+                            face.subtypes = kept;
+                        }
+                    }
+                    Modification::AddSubtype(s) => {
+                        let allowed = subtypes::can_have(&face.types, s)?;
+                        marks.push(allowed);
+                        if allowed {
+                            insert(&mut face.subtypes, s.clone());
+                        }
+                    }
+                    Modification::SetColors(colors) => face.colors.clone_from(colors),
+                    Modification::Grant(k) => insert(&mut face.keywords, *k),
+                    Modification::Remove(k) => face.keywords.retain(|x| x != k),
+                    Modification::LoseAbilities => {
+                        face.keywords.clear();
+                        face.definitions.clear();
+                        face.protection.clear();
+                        face.enchant = None;
+                        face.abilities.clear();
+                        face.triggers.clear();
+                        face.spell = None;
+                        face.mana_lane = None;
+                        face.morph = None;
+                        self.silenced[j] = true;
+                    }
+                    Modification::Define { power, toughness } => {
+                        face.power = *power;
+                        face.toughness = *toughness;
+                    }
+                    Modification::Set { power, toughness } => {
+                        face.power = stat(face.power, None, Some(*power));
+                        face.toughness = stat(face.toughness, None, Some(*toughness));
+                    }
+                    Modification::Adjust { power, toughness } => {
+                        face.power = face.power.checked_add(*power).ok_or_else(capacity)?;
+                        face.toughness = face
+                            .toughness
+                            .checked_add(*toughness)
+                            .ok_or_else(capacity)?;
+                    }
+                    Modification::Switch => std::mem::swap(&mut face.power, &mut face.toughness),
+                }
+            }
+        }
+        Ok(marks)
+    }
+
+    fn signature(
+        &self,
+        i: usize,
+        part: Layer,
+        targets: &Option<Vec<usize>>,
+    ) -> Result<(Value, Vec<bool>)> {
+        let mut copy = self.clone();
+        let marks = match targets {
+            Some(ids) => copy.apply(i, part, ids)?,
+            None => Vec::new(),
+        };
+        Ok((json!(self.effects[i]), marks))
+    }
+
+    fn next(&self, pending: &[usize], part: Layer, budget: &mut usize) -> Result<usize> {
+        let n = pending.len();
+        // The API is a pure projection without a Tx/fuel parameter. Bound its
+        // dependency graph work explicitly, before allocating the matrices.
+        let cost = n
+            .checked_mul(n)
+            .and_then(|v| v.checked_mul(n.max(self.objects.len()).max(self.effects.len())))
+            .ok_or_else(capacity)?;
+        *budget = budget.checked_sub(cost).ok_or_else(capacity)?;
+        if n == 1
+            || matches!(
+                part,
+                Layer::Define | Layer::Set | Layer::Adjust | Layer::Switch
+            )
+        {
+            // No selector or source condition reads numeric P/T.
+            return Ok(0);
+        }
+        let before: Vec<_> = pending.iter().map(|&i| self.targets(i)).collect();
+        let mut edges = vec![vec![false; n]; n];
+        for (a, &prerequisite) in pending.iter().enumerate() {
+            let Some(targets) = &before[a] else { continue };
+            let mut preview = self.clone();
+            preview.apply(prerequisite, part, targets)?;
+            for (b, &dependent) in pending.iter().enumerate().filter(|(b, _)| *b != a) {
+                let after = preview.targets(dependent);
+                edges[b][a] = before[b] != after
+                    || (matches!(part, Layer::Text | Layer::Types)
+                        && self.signature(dependent, part, &before[b])?
+                            != preview.signature(dependent, part, &after)?);
+            }
+        }
+        Self::eligible(&edges)
+    }
+
+    fn eligible(edges: &[Vec<bool>]) -> Result<usize> {
+        let n = edges.len();
+        let mut path = edges.to_vec();
+        for via in 0..n {
+            for a in 0..n {
+                if path[a][via] {
+                    for b in 0..n {
+                        let tail = path[via][b];
+                        path[a][b] |= tail;
+                    }
+                }
+            }
+        }
+        let eligible: Vec<_> = (0..n)
+            .map(|i| (0..n).all(|j| !edges[i][j] || path[j][i]))
+            .collect();
+        first_eligible(&eligible).ok_or(Stop::Indeterminate {
+            rule: "613.8b",
+            reason: "noEligibleEffect",
+        })
+    }
+}
+
+fn project(game: &Game, copy_only: bool, inspect: Option<Object>) -> Result<Vec<Object>> {
+    let mut effects = game.layers.clone();
+    let mut objects: Vec<_> = game
+        .objects
+        .iter()
+        .filter(|o| o.zone == Zone::Battlefield)
+        .cloned()
+        .collect();
+    for o in &mut objects {
+        if o.status.transformed {
+            o.front = o.back.clone().ok_or(Stop::InvalidState {
+                reason: "missingBackFace",
+            })?;
+        }
+        if let Some(copy) = &o.status.copy {
+            effects.push(LayerEffect {
+                id: o.id,
+                timestamp: o.status.timestamp,
+                source: None,
+                selector: Selector::Object(o.id),
+                changes: vec![Modification::Copy(copy.clone())],
+                until_end: false,
+            });
+        }
+    }
+    objects.extend(inspect);
+    for object in &objects {
+        definitions::validate(&object.front)?;
+    }
+    let mut field = Field {
+        silenced: vec![false; objects.len()],
+        timestamps: objects.iter().map(|o| o.status.timestamp).collect(),
+        objects,
+        locked: vec![None; effects.len()],
+        effects,
+        registered_effects: game.layers.len(),
+    };
+    let mut budget = 4_000_000;
+    for part in [
+        Layer::Copy,
+        Layer::Control,
+        Layer::Text,
+        Layer::Types,
+        Layer::Colors,
+        Layer::Abilities,
+        Layer::Define,
+        Layer::Set,
+        Layer::Adjust,
+        Layer::Switch,
+    ] {
+        if matches!(part, Layer::Types | Layer::Colors | Layer::Define) {
+            field.define(game, part, &mut budget)?;
+        }
+        let mut pending: Vec<_> = field
+            .effects
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.changes.iter().any(|m| layer(m) == part))
+            .map(|(i, _)| i)
+            .collect();
+        pending.sort_by_key(|&i| {
+            let e = &field.effects[i];
+            e.source
+                .and_then(|id| field.objects.iter().find(|o| o.id == id))
+                .map_or(e.timestamp, |o| e.timestamp.max(o.status.timestamp))
+        });
+        while !pending.is_empty() {
+            let next = field.next(&pending, part, &mut budget)?;
+            let i = pending.remove(next);
+            if let Some(ids) = field.targets(i) {
+                field.apply(i, part, &ids)?;
+                field.locked[i] = Some(ids);
+            }
+        }
+        if part == Layer::Copy {
+            for (i, o) in field.objects.iter_mut().enumerate() {
+                if o.zone == Zone::Battlefield && o.status.face_down {
+                    o.front = Face {
+                        types: vec![Kind::Creature],
+                        power: 2,
+                        toughness: 2,
+                        ..Face::default()
+                    };
+                    field.silenced[i] = true;
+                }
+            }
+            if copy_only {
+                break;
+            }
+        }
+        if part == Layer::Types {
+            for o in &mut field.objects {
+                if o.zone == Zone::Battlefield {
+                    subtypes::intrinsic_mana(&mut o.front)?;
+                }
+            }
+        }
+        if part == Layer::Adjust {
+            for o in &mut field.objects {
+                if o.zone != Zone::Battlefield {
+                    continue;
+                }
+                let delta = i128::from(o.status.plus) - i128::from(o.status.minus);
+                for stat in [&mut o.front.power, &mut o.front.toughness] {
+                    *stat = i64::try_from(i128::from(*stat) + delta).map_err(|_| capacity())?;
+                }
+            }
+        }
+    }
+    Ok(field.objects)
+}
+
+pub(super) fn evaluate(game: &Game) -> Result<Vec<Object>> {
+    project(game, false, None)
+}
+
+pub(super) fn inspect_card(game: &Game, card: Object) -> Result<Face> {
+    project(game, false, Some(card))?
+        .pop()
+        .map(|o| o.front)
+        .ok_or(Stop::InvalidState {
+            reason: "missingInspectedCard",
+        })
+}
+
+pub(super) fn copiable(game: &Game, id: Id) -> Result<Face> {
+    project(game, true, None)?
+        .into_iter()
+        .find(|o| o.id == id)
+        .map(|o| o.front)
+        .ok_or_else(|| illegal("707.2", "noBattlefieldOriginal"))
+}

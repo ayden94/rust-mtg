@@ -1,16 +1,55 @@
 # rust-mtg
 
-Independent Rust + Verus implementation of the documented `lean-mtg` subset.
-The comparison baseline is `ayden94/lean-mtg` at
+Rust + Verus adjudication engine for a growing subset of the Magic
+Comprehensive Rules (CR). Rust is the development target; no Lean checkout
+is needed to build, run the local suite or query the rule inventory.
+See the [implementation plan and open work](TODO.md) for the progression
+from rule coverage to executable, verified adjudication.
+
+The historical comparison baseline is `ayden94/lean-mtg` at
 `13ba7bb4f8227cf1bf0f30fd0b4e7ec825e67ab2` (M6). A milestone is not at parity
 until both engines accept and reject corresponding fixtures and their claimed
-proof properties and integer domains have been compared.
+proof properties and integer domains have been compared. That comparison
+applies to v1–v7, not to the new integrated engine.
+
+## Run the adjudicator
+
+```sh
+cargo run --locked --release < examples/integrated-combat.json
+cargo run --locked --release < examples/entry-and-intervention.json
+cargo run --locked -- --cr-inventory 400.3
+cargo run --locked -- --cr-inventory --v8
+```
+
+The [v8 adjudicator](ADJUDICATION.md) carries a typed state through land
+play, casting, stack resolution, combat and the next main phase. The first
+example commits 19 commands and leaves the defender on 17 life. The second
+rechecks a delayed trigger after a response and damage prevention. See the
+[proof boundary](VERIFICATION.md) for what the kernels verify. This is a trusted
+rules API, not a parser for arbitrary card text or an authenticated game
+server. Use [the viewer projection](VIEW.md) before sharing hidden state.
+
+## Historical scenario interfaces
 
 The CLI supports isolated life effects (M0), object state
 and moves (M1), game progression (M2), typed combo replay (M3), loop certificates
 and shortcuts (M4), scoped combat and mechanics (M5), then the versioned
 catalog and external comparisons (M6). No bulk card data is included.
 These are distinct scenario contracts, not a complete game of Magic.
+
+**M7** indexes the [2026-11-06 CR and the evidence for each reviewed
+clause](M7-CR.md). Each clause has an audit area. Source citations and
+reviewed runtime prerequisites are separate, bidirectional relationships.
+Neither constitutes a proof. This does not change v1–v7 rulings.
+
+```sh
+cargo run --locked -- --cr-inventory --summary
+cargo run --locked -- --cr-inventory --areas
+cargo run --locked -- --cr-inventory --area casting
+cargo run --locked -- --cr-inventory 601.2f
+cargo run --locked -- --cr-inventory --priorities
+```
+
 **M6.5** extends verification of the existing runtime without introducing
 a new protocol. See the [property ledger](M65-PROOFS.md) for the exact
 scope and remaining assumptions, and [build and runtime costs](M65-COST.md)
@@ -39,6 +78,12 @@ With the pinned Verus binaries on `PATH`:
 ```sh
 cargo verus focus --locked -- --no-cheating
 cargo test --locked --all-targets
+```
+
+Optional historical differential checks require a separately supplied
+reference executable:
+
+```sh
 export LEAN_MTG_BIN=/absolute/path/to/lean-mtg/.lake/build/bin/mtg
 fixtures=$(printf '%s:' conformance/*.json)
 MTG_CONFORMANCE_FIXTURES=${fixtures%:} \

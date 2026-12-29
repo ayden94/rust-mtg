@@ -100,7 +100,7 @@ pub open spec fn total_view(values: Seq<u64>) -> int {
         + values[3] as int + values[4] as int + values[5] as int
 }
 
-fn total(values: &[u64; 6]) -> (total: u128)
+pub fn total(values: &[u64; 6]) -> (total: u128)
     ensures total as int == total_view(values@)
 {
     values[0] as u128 + values[1] as u128 + values[2] as u128

@@ -1,0 +1,158 @@
+703.1	partial	src/protocol/play/automation.rs	Step entry runs untap and draw off stack but omits precombat lore placement.	Compare stack depth before and after an automatic draw and lore increment.
+703.1a	unsupported	src/protocol/play/automation.rs	Step traces never generate beginning-of-step ability frames.	Queue an upkeep trigger rather than resolving it as an automatic action.
+703.2	partial	src/protocol/play/automation.rs	Automatic draws use no controlled frame; there is no corresponding scheme action.	Distinguish the drawing player from a controller of the draw action.
+703.3	partial	src/protocol/play/automation.rs	Draw precedes CheckSba but no step-trigger queue intervenes before priority.	Order draw, loss check, surviving draw triggers, then priority.
+703.4	reference	src/protocol/play/automation.rs	This heading indexes automatic actions rather than adding a step.	Do not emit an extra event for the list itself.
+703.4a	unsupported	src/protocol/play/automation.rs	Untap has no phasing status or remembered controller.	Phase out an eligible permanent and return a previously phased one together.
+703.4b	unsupported	src/protocol/play/automation.rs	There is no day/night designation or previous-turn spell tally.	After a spellless turn change day to night before untapping; leave neither unchanged.
+703.4c	partial	src/protocol/play/automation.rs	Tapped objects are partitioned by active controller without optional untap decisions.	Leave one optional land tapped while untapping the other eligible lands together.
+703.4d	partial	src/protocol/play/automation.rs	Draw moves the first library card or flags failure in a two-player snapshot only.	In a three-seat game draw from the active seat before priority.
+703.4e	unsupported	src/protocol/play/automation.rs	Precombat main has no archenemy role or scheme deck.	Set the top scheme in motion only on the archenemy's precombat main.
+703.4f	unsupported	src/protocol/play/automation.rs	No chapter-aware Saga scan or lore increment occurs at main entry.	After the scheme add lore to a controlled Saga with chapters but not a blank one.
+703.4g	unsupported	src/protocol/play/automation.rs	No Attraction check schedules a visit roll after lore.	With two Attractions roll once after Saga processing; with none skip it.
+703.4h	unsupported	src/protocol/mechanics/scenario.rs	Replay starts at attack declaration without a prior single-defender election.	Choose B at combat start in a restricted three-seat game and exclude C.
+703.4i	partial	src/protocol/mechanics/combat.rs	Active attackers are validated against opposing seats but cannot attack planeswalkers.	Declare an attack on an opposing planeswalker before passing priority.
+703.4j	partial	src/protocol/mechanics/combat.rs	Defenders submit blocks in order but a blocker cannot cover multiple attackers even with permission.	Declare two blocks with a creature allowed one additional block.
+703.4k	partial	src/protocol/mechanics/scenario.rs	Damage submissions follow APNAP and source control but victims exclude battles.	Collect the active player's assignment to a battle before defending assignments.
+703.4m	partial	src/protocol/mechanics/battle.rs	Hits use one board snapshot before settlement but cannot damage planeswalkers.	Apply reciprocal lethal hits and a loyalty loss before checking deaths.
+703.4n	partial	src/protocol/play/model.rs	Cleanup requests the exact excess above seven but has no variable maximum.	With eight cards and maximum five require three distinct discards.
+703.4p	unsupported	src/protocol/play/automation.rs	FinishCleanup goes to loss checks without clearing damage and expiring effects together.	Remove a toughness bonus and marked damage together so the creature survives.
+703.4q	partial	src/turn.rs	end_step drops both pools but the turn cursor omits blocker and damage steps.	Float mana through blocker priority and verify it disappears before assignment.
+705.1	external	src/protocol/combo/model.rs	Physical fairness, side markings and consent to substitutes concern the play group.	Accept a mutually agreed fair parity method at the table.
+705.2	unsupported	src/protocol/combo/model.rs	No flip event distinguishes raw sides from called wins and losses.	Heads-only instructions award no win; a matching call awards only the caller.
+705.3	unsupported	src/protocol/combo/model.rs	Replacements cannot specify a flip side or winner.	Force a win on a normally uncalled flip despite the observed side.
+706.1	unsupported	src/protocol/combo/model.rs	Instructions cannot specify a die kind and roll count.	Resolve three d8 rolls as three results of the requested kind.
+706.1a	unsupported	src/protocol/combo/model.rs	No numeric die domain validates positive side counts or uniform outcomes.	For d6 admit six equiprobable values from one through six; reject d0.
+706.1b	external	src/protocol/combo/model.rs	Consent to an equivalent randomizer is a player agreement.	Check unanimous acceptance of an equally distributed digital d20.
+706.2	unsupported	src/protocol/combo/model.rs	Resolution keeps no separate natural and modified roll values.	Retain natural 4 and final 5 after applying +3 and -2.
+706.2a	unsupported	src/protocol/combo/model.rs	No paid roll modifier offers a mana-activation window.	Allow tapping a land to fund an optional bonus after rolling.
+706.2b	unsupported	src/protocol/combo/model.rs	Choice inputs cannot order rerolls ahead of arithmetic modifiers.	Let the roller choose between rerolls before selecting numeric adjustments.
+706.3	reference	src/protocol/combo/model.rs	Introduces the results-table format without selecting a branch.	Treat the chart as part of the rolling instruction.
+706.3a	unsupported	src/protocol/combo/model.rs	Conditions lack die-result intervals and open-ended branches.	Check exact 1, inclusive 2 through 5, 7 or higher and unmatched 6.
+706.3b	unsupported	src/protocol/combo/model.rs	No ability frame binds a roll, local modifiers and chart outcomes.	Resolve a roll and its modified chart branch without another priority window.
+706.3c	unsupported	src/protocol/combo/model.rs	There is no chart continuation retaining the original dice specification.	Repeat two d6 with the applicable bonus when the chart requests another roll.
+706.4	unsupported	src/protocol/combo/model.rs	Ordinary effects cannot consume a die result without a table.	Gain life equal to the modified result of one d4.
+706.5	unsupported	src/protocol/combo/model.rs	Conditions cannot compare two finalized rolls for doubles.	Count natural 3 boosted to 4 alongside an unmodified 4 as doubles.
+706.6	unsupported	src/protocol/combo/model.rs	No ignored-roll selection filters effects or triggers.	Choose which tied low die to ignore and generate events only for retained rolls.
+706.7	unsupported	src/protocol/combo/model.rs	Trigger patterns lack nonnumeric planar rolls.	Fire a general roll trigger for chaos without doing a numeric comparison.
+706.8	reference	src/protocol/combo/model.rs	The card example introduces storage and reroll terminology.	Use the storage and reroll subclauses for the two related abilities.
+706.8a	unsupported	src/protocol/state.rs	Objects lack stored die identities pairing kind and value.	Keep a d6 showing 4 distinct from a d8 showing 4.
+706.8b	unsupported	src/protocol/combo/model.rs	No operation replaces just the selected stored rolls by kind.	Reroll two stored d6 while keeping the unselected d8 unchanged.
+706.8c	unsupported	src/protocol/combo/model.rs	Ability origins do not link consumers to specific roll stores.	Keep two independent pairs of storage and reroll abilities isolated.
+707.1	reference	src/protocol/mechanics/layers.rs	Introduces copying categories and excludes obsolete search wording.	Do not interpret a same-name search as a copy effect.
+707.2	partial	src/protocol/mechanics/layers.rs	Copy replaces supplied characteristics, keywords and text but never derives a source snapshot or casting decisions.	Copy an animated artifact without its temporary creature type.
+707.2a	partial	src/protocol/mechanics/layers.rs	Copy replaces colors and ability lists once but does not derive them from cost, indicator or rules text.	Copy a color-indicated creature and observe exactly one inherited death trigger.
+707.2b	partial	src/protocol/mechanics/layers.rs	An owned payload stays fixed across evaluations but no action captures it from the original.	Change the original's copiable power after copying and keep the earlier value.
+707.2c	partial	src/protocol/mechanics/layers/evaluation.rs	Evaluation reuses a constant payload but cannot sample a source when a static selector first matches.	Delay eligibility until the source changes, then freeze that version.
+707.3	partial	src/protocol/mechanics/layers/evaluation.rs	FaceDown follows Copy but there is no extraction of the resulting values for another copy.	Copy a concealed copy and obtain its visible values, not its hidden source.
+707.4	partial	src/protocol/mechanics/layers/evaluation.rs	Successive copy layers preserve identity and later stat changes but no spell switches copy sources.	Switch a boosted copy to another creature without a zone trigger or lost bonus.
+707.5	unsupported	src/protocol/mechanics/battle.rs	Token construction lacks an entry-time copy replacement and copied entry hooks.	Copy a creature that enters tapped and draws on entry; observe both effects.
+707.6	unsupported	src/protocol/combo/model.rs	Permanent profiles have no fresh as-entry choice context for copies.	Choose Elf for the original and Goblin for its entering copy.
+707.7	unsupported	src/protocol/mechanics/layers.rs	Copied rule text cannot preserve private links between ability instances.	A copied exile-return pair must not return the original's exiled card.
+707.8	unsupported	src/protocol/mechanics/faces.rs	Public face selection does not feed a copy-source operation and meld is absent.	Copy a back-up permanent and use only its exposed face for an ordinary copy.
+707.8a	unsupported	src/protocol/mechanics/battle.rs	TokenSpec cannot clone both faces and orientation or distinguish replacement-based copying.	Create a back-up two-face token directly but not via a single-face clone replacement.
+707.9	reference	src/protocol/mechanics/layers.rs	Introduces copy exceptions; the following clauses define their effects.	Distinguish a copy exception from a later continuous effect.
+707.9a	unsupported	src/protocol/mechanics/layers.rs	GrantKeyword is separate from Copy and cannot mark a grant as inheritable.	Recopy a creature granted flying by a copy exception and retain flying.
+707.9b	unsupported	src/protocol/mechanics/layers.rs	Ordinary type edits do not become modified copiable values.	Recopy an artifact made additionally an enchantment by the copy instruction.
+707.9c	unsupported	src/protocol/mechanics/layers.rs	Whole-payload replacement cannot preserve selected recipient characteristics.	Keep the recipient's blue color while copying a green creature's other values.
+707.9d	unsupported	src/protocol/mechanics/layers/evaluation.rs	Layer ordering does not filter defining abilities or indicators for excluded characteristics.	A fixed 7/7 copy must omit variable stats; an additive subtype must preserve changeling.
+707.9e	unsupported	src/protocol/combo/model.rs	Replacement processing has no pending copy extras to cancel on recopy.	Supersede an entry copy carrying bonus counters and omit those counters.
+707.9f	unsupported	src/protocol/mechanics/layers.rs	No preview evaluates conditional copy exceptions against the otherwise modified result.	Copy a temporarily animated land and skip the creature-only bonus.
+707.9g	unsupported	src/protocol/combo/model.rs	Triggers cannot be invalidated when a linked entry copy is superseded.	Apply two entry copies and suppress the first copy's linked trigger.
+707.10	unsupported	src/protocol/mechanics/scenario.rs	Frames cannot be duplicated without casting while retaining decisions, paid objects and separate control.	Copy a kicked X spell under another player; preserve X and kicker without a cast event.
+707.10a	unsupported	src/zone_kernel.rs	Zone objects do not distinguish expiring spell copies from card copies.	Remove a graveyard spell copy at settlement but keep a battlefield card copy.
+707.10b	unsupported	src/protocol/combo/model.rs	There is no copied ability identity or shared per-turn resolution count.	Resolve an ability and its copy against the same source and count two resolutions.
+707.10c	unsupported	src/protocol/mechanics/scenario/spells.rs	No copy-target edit distinguishes untouched illegal targets from newly chosen targets.	Retain one stale target while replacing another with a legal target only.
+707.10d	unsupported	src/protocol/mechanics/scenario.rs	No target enumeration generates ordered copies satisfying every target slot.	For two target restrictions create copies only for their intersection in chosen order.
+707.10e	unsupported	src/protocol/mechanics/scenario/spells.rs	No forced copy target handles multiple slots or replacement-expanded candidates.	When two tokens replace one, choose one legal token for every target slot.
+707.10f	unsupported	src/protocol/mechanics/scenario/spells.rs	Spell resolution cannot convert a copied permanent spell into a token.	Resolve a copied creature spell to a token rather than a graveyard card.
+707.10g	unsupported	src/protocol/mechanics/scenario.rs	Spell frames lack either face definition and cannot transfer both to a token.	Copy a back-up permanent spell and preserve both sides and orientation through resolution.
+707.11	partial	src/protocol/mechanics/layers.rs	Object selectors survive name replacement but no named self-reference is bound from ability text.	Resolve a self-naming bonus on its original object after that object changes name.
+707.12	unsupported	src/protocol/mechanics/scenario/spells.rs	Casting requires priority and a hand card rather than a same-zone copy during resolution.	Copy an exiled card there and cast it before the instructing ability finishes.
+707.12a	unsupported	src/protocol/mechanics/scenario.rs	No resolving instruction offers independent cast decisions for several copies.	Accept only the second of three optional copies.
+707.13	unsupported	src/protocol/catalog.rs	Oracle-ID profile lookup cannot create a named object outside the game.	Select a permitted card name without a source object and instantiate its Oracle values.
+707.14	unsupported	src/protocol/combo/model.rs	DeathOrigin retains counters and IDs but not a noted graveyard card's last characteristics.	Record a graveyard spell, move it, then copy its recorded graveyard values.
+708.1	reference	src/protocol/mechanics/faces.rs	Introduces concealed spells and permanents without prescribing a change.	Keep face-down status distinct from showing a back face.
+708.2	partial	src/protocol/mechanics/faces.rs	Down exposes only a supplied face but does not derive it from the granting ability or export copiable values.	Mask a flying creature with a blank visible face and copy only that mask.
+708.2a	unsupported	src/protocol/mechanics/faces.rs	Down requires explicit visible data and supplies no default creature mask.	Conceal without overrides and obtain a nameless textless 2/2 with no subtypes or cost.
+708.2b	unsupported	src/protocol/mechanics/battle/field.rs	There is no guarded action for turning an already concealed permanent down again.	Attempt a second concealment on a custom 3/3 and preserve its first mask.
+708.3	unsupported	src/protocol/mechanics/battle.rs	Starting concealed is possible but entry has no before-entry concealment operation.	Put a creature down directly and suppress its printed entry ability.
+708.4	unsupported	src/protocol/mechanics/scenario/spells.rs	Casting cannot mask a spell before legality checks or carry concealment to entry.	Cast a noncreature as a concealed creature under a noncreature casting ban.
+708.5	unsupported	src/protocol/zones.rs	The viewer lacks controller-only inspection of hidden spells and phased permanents.	Let the controller inspect a phased-out concealed creature but deny its opponent.
+708.6	partial	src/protocol/mechanics/scenario.rs	Distinct face IDs identify objects but concealment origin and previous attack history are absent.	Distinguish two identical masks by source, entry order and last attack.
+708.9	unsupported	src/protocol/mechanics/battle.rs	Removal drops concealed IDs without revealing faces on departure, movement or game end.	Reveal departing hidden creatures and remaining masks at game end; exempt stack-to-field moves.
+708.10	partial	src/protocol/mechanics/battle/field.rs	A concealment layer masks a supplied copy until turn-up but no copy action derives the underlying face.	Hide a copied 5/5 as a 2/2 and recover 5/5 on turning up.
+708.11	unsupported	src/protocol/mechanics/scenario/spells.rs	Paid turn-up changes orientation without applying replacement abilities mid-transition.	Apply an as-turned-up counter before checking zero toughness.
+708.12	unsupported	src/protocol/mechanics/faces.rs	No reveal query reads underlying characteristics independently of continuous effects.	Reveal a concealed creature under a global bonus and read its unmodified power.
+709.1	reference	src/face_transition.rs	Describes a single-backed split layout rather than a front/back orientation.	Classify paired halves separately from modal double faces.
+709.2	unsupported	src/protocol/state.rs	PhysicalCard cannot associate two castable halves with one draw or discard identity.	Draw then discard a split card and count one card for each event.
+709.3	unsupported	src/protocol/play/choices.rs	RequestCast specifies an object but no pre-stack half selection.	Choose the right half before creating the stack object.
+709.3a	unsupported	src/protocol/play/model.rs	spell_to_cast checks one profile rather than isolating the selected half.	Allow the instant half during combat despite a sorcery on the other half.
+709.3b	unsupported	src/protocol/mechanics/scenario.rs	A spell frame has no chosen-half characteristic projection.	Cast the red half and exclude the unused blue half from stack color checks.
+709.3c	unsupported	src/protocol/mechanics/casting.rs	Card copies cannot carry two independent half definitions into casting.	Copy a split card and choose either half of the copy.
+709.4	unsupported	src/protocol/state.rs	There is no nonstack combination of two sets of characteristics.	Return a one-half spell to hand and restore both halves' characteristics.
+709.4a	unsupported	src/protocol/state.rs	A single name field cannot model two matching names with one choice.	Choose either half name alone and match the same library card.
+709.4b	unsupported	src/protocol/state.rs	Costs have no half boundaries for aggregate colors, value and individual symbols.	Combine {1}{U} and {1}{R} as value four while counting two {1} symbols.
+709.4c	unsupported	src/protocol/state.rs	No operation unions the two halves' types and abilities.	Find both instant and sorcery types and both abilities on a mixed card in exile.
+709.4d	unsupported	src/protocol/mechanics/casting.rs	Casting has no fused spell combining both sets on the stack.	Cast both halves fused and check both colors on one spell.
+709.5	unsupported	src/protocol/mechanics/layers.rs	No shared-line layout masks locked names, costs and text while preserving their half provenance.	Copy a Room and hide each locked half's text without losing its definition.
+709.5a	unsupported	src/protocol/state.rs	No common type line supplies both half profiles.	Check that either Room half carries its enchantment type and Room subtype.
+709.5b	unsupported	src/protocol/mechanics/scenario.rs	Frames cannot retain a latent shared-line half for copying.	Copy a left-half Room spell and keep the right half available for later unlocking.
+709.5c	unsupported	src/protocol/mechanics/battle/field.rs	PermanentStatus has no independent left and right unlock flags.	Represent neither, left only, right only and both on the same Room.
+709.5d	unsupported	src/protocol/mechanics/scenario/spells.rs	Entry lacks cast-half history for initializing Room designations.	Cast right to unlock only right; reanimate the card with neither unlocked.
+709.5e	unsupported	src/protocol/play/choices.rs	No main-phase priority action pays a locked half's own cost.	Unlock on an empty stack in the controller's main phase and reject a response attempt.
+709.5f	unsupported	src/protocol/combo/model.rs	Effects cannot choose and unlock an eligible half.	With left open, offer only right to an unlock instruction.
+709.5g	unsupported	src/protocol/combo/model.rs	No effect removes a chosen unlocked designation.	Lock the left half of a fully open Room without closing the right.
+709.5h	unsupported	src/protocol/combo/model.rs	No trigger observes individual designation gains during or after entry.	Fire the right-door trigger on right-side entry and again after locking and reopening.
+709.5i	unsupported	src/protocol/combo/model.rs	Triggers cannot detect a transition to both halves unlocked.	Trigger once for neither-to-both or left-to-both but not neither-to-left.
+709.5j	reference	src/protocol/state.rs	Door is terminology for a Room half, not another object.	Resolve a door reference to a half of the existing permanent.
+710.1	reference	src/face_transition.rs	Describes alternate printing on one face rather than a double-faced card.	Do not classify an inverted text box as a back face.
+710.1a	reference	src/protocol/mechanics/faces.rs	Identifies the normal fields and typical location of a flip ability.	Map the upper name and stats to the initial profile.
+710.1b	unsupported	src/protocol/mechanics/faces.rs	Alternate flip values have no flipped-battlefield visibility predicate.	Show the inverted name only on a flipped permanent, never in hand.
+710.1c	unsupported	src/protocol/mechanics/layers.rs	No flip transition preserves cost and color while maintaining continuous changes.	Flip a boosted red creature and retain its cost, color and bonus.
+710.2	unsupported	src/protocol/mechanics/faces.rs	Face selection cannot exchange only flip-specific fields by zone and status.	Exclude an alternate legendary type from a library search but apply it after flipping.
+710.3	external	src/protocol/mechanics/battle/field.rs	Physical marking of flipped state independently of tapping is a tabletop obligation.	Keep the flip marker legible while rotating a card to tap it.
+710.4	unsupported	src/face_transition.rs	Reversible transformation is not a one-way flip state that resets on movement.	Flip twice without reverting, then blink and recover normal status.
+710.5	unsupported	src/protocol/catalog.rs	No name chooser recognizes a flip card's alternative name.	Accept the inverted name even while the card is unflipped.
+711.1	reference	src/protocol/state.rs	Describes the printed arrangement of level symbols and stat boxes.	Identify two level bands and one initial stat pair on a leveler.
+711.2	unsupported	src/protocol/mechanics/layers.rs	RuleText lacks level symbols binding abilities and base stats in one static effect.	Activate a band's keyword and stats together when its counter condition holds.
+711.2a	unsupported	src/protocol/mechanics/layers.rs	Selectors cannot test a bounded inclusive level-counter range.	For levels 2 through 4 apply flying and 3/3 at both endpoints but not 5.
+711.2b	unsupported	src/protocol/mechanics/layers.rs	No open-ended counter threshold drives level stats and abilities.	At 5 and 12 counters retain the same 5+ band.
+711.3	reference	src/protocol/state.rs	The visual bands group content within one text box.	Count one text box rather than three for a leveler.
+711.4	unsupported	src/protocol/combo/model.rs	Activation profiles lack level up and its independence from band selection.	Activate level up above the final threshold and keep unbanded abilities available.
+711.5	unsupported	src/protocol/mechanics/layers.rs	No level-aware fallback selects initial stats below the first band.	Drop from two counters to one on a level-2 threshold and restore top stats.
+711.6	unsupported	src/protocol/zones.rs	Zone projection has no leveler-specific selection of the printed initial pair.	Move a high-level creature to the graveyard and read its initial toughness.
+711.7	unsupported	src/protocol/combo/model.rs	Neither class levels nor a separate level-counter system can enforce independence.	Raise a Class level without adding level counters or advancing a leveler.
+712.1	reference	src/face_transition.rs	Classifies modal and nonmodal layouts; Transforming is the older nonmodal label.	Keep meld outside the two double-faced categories.
+712.2	partial	src/face_transition.rs	Transforming toggles eligible battlefield faces but cannot cast or move a card transformed.	Compare a battlefield transformation with casting the same back face by permission.
+712.2a	reference	src/protocol/mechanics/faces.rs	Front symbols identify printed sides across sets without a game action.	Map legacy sun and newer upward triangle to Front.
+712.2b	reference	src/protocol/mechanics/faces.rs	Back symbols are printing identifiers rather than transformation conditions.	Recognize a crescent and a downward triangle as back markers.
+712.2c	reference	src/protocol/mechanics/faces.rs	Gray reverse-side stats are reminders, not front characteristics.	Ignore the reminder 6/6 when evaluating a 2/2 front.
+712.3	partial	src/face_transition.rs	Modal layouts expose independent faces but transform rejects every modal permanent even with permission.	Resolve a modal permanent's own authorized transform ability.
+712.3a	reference	src/protocol/mechanics/faces.rs	The single-triangle modal mark denotes the front in printed material.	Interpret the single triangle in the sideways marker as Front.
+712.3b	reference	src/protocol/mechanics/faces.rs	The paired modal triangles identify the reverse printing.	Map the paired triangles to Back without changing game state.
+712.3c	reference	src/protocol/mechanics/faces.rs	The opposite-face hint is descriptive rather than operative text.	Do not add a mana ability from a land hint to the spell face.
+712.4	unsupported	src/protocol/zones.rs	Viewer descriptions carry only one characteristic set, not an authorized two-sided inspection.	Let a hand owner inspect both faces while hiding both from opponents.
+712.5	external	src/protocol/zones.rs	Sleeving, substitutes and physical distinguishability are handled at the table.	Check that a sleeved double-faced card cannot be spotted in a shuffled deck.
+712.6	partial	src/protocol/mechanics/faces.rs	Each face supplies separate battlefield data but stack and other zones lack paired definitions.	Give the faces different abilities and select independently on battlefield and stack.
+712.6a	unsupported	src/protocol/zones.rs	Zone movement retains a single payload without restoring front values outside play.	Exile a back-up permanent and see only the front characteristics there.
+712.6b	unsupported	src/protocol/mechanics/scenario.rs	Stack frames lack nonmodal orientation and a front-cost mana-value calculation.	Cast transformed and read back abilities with the front's mana value.
+712.6c	partial	src/protocol/mechanics/faces.rs	Front projects its own characteristics for supplied permanents but entry cannot establish this view from a card.	Enter front up and exclude reverse keywords and stats before combat.
+712.6d	partial	src/protocol/mechanics/faces.rs	Back exposes reverse characteristics without a front-derived mana value or the copy exception.	Check a back-up nonmodal permanent at front value four and its ordinary copy at zero.
+712.6e	partial	src/protocol/mechanics/faces.rs	Modal battlefield projection selects one face but spell frames cannot project the selected side.	Cast the reverse modal face and retain only that side's traits through entry.
+712.7	partial	src/face_transition.rs	Transform rejects single-sided objects but also excludes modal layouts and has no double-faced token creation.	Reject a single-sided imitator while allowing an eligible two-faced token to transform.
+712.8	unsupported	src/protocol/mechanics/scenario/spells.rs	Casting constructs a spell frame without default front orientation.	Cast a nonmodal card normally and check the stack shows its front.
+712.8a	unsupported	src/protocol/mechanics/scenario/spells.rs	No casting mode places transformed cards or their copies back up on the stack.	Use explicit transformed casting permission on a copy and inspect its reverse spell.
+712.8b	unsupported	src/protocol/mechanics/scenario.rs	Cast actions have no modal face selection before allocation.	Choose the second spell face before creating any stack object.
+712.8c	unsupported	src/protocol/mechanics/casting.rs	One cost and effect profile cannot isolate legality to a selected face.	Allow an instant back at instant timing despite a sorcery front.
+712.8d	unsupported	src/protocol/mechanics/casting.rs	No permission lookup consults the front when proposing a transformed spell.	Allow back casting solely via a front ability whose condition is met.
+712.9	unsupported	src/protocol/play/choices.rs	PlayLand accepts basic land profiles without a modal land-face choice.	Play the land reverse of a spell card and enter reverse up.
+712.10	unsupported	src/protocol/mechanics/scenario/spells.rs	Resolution sends scenario spells to graveyards without transferring orientation to permanents.	Resolve a reverse creature spell and enter on that same side.
+712.11	unsupported	src/zone_kernel.rs	Nonstack moves lack a default front orientation for double-faced arrivals.	Return a previously transformed card from exile front up by default.
+712.11a	unsupported	src/zone_kernel.rs	Moves have no transformed-entry instruction or single-face rejection for it.	Return a two-faced creature back up while leaving a single-faced target in exile.
+712.11b	unsupported	src/zone_kernel.rs	Destination checks omit instant or sorcery face legality and stack fallback.	Keep a sorcery-side arrival in exile; send a failed stack arrival to its owner's graveyard.
+712.12	partial	src/protocol/mechanics/faces.rs	Down masks both printed faces in combat but no concealed casting or entry transition builds that mask.	Cast a double-faced card concealed and show only the granted creature values through entry.
+712.12a	partial	src/face_transition.rs	Down blocks transform and paid turn-up selects Front, but effect-driven turn-up is absent.	Try transforming while hidden, then turn up by effect and verify Front.
+712.13	unsupported	src/protocol/mechanics/layers.rs	FaceDown modifications lack a double-faced exclusion and can overwrite exposed characteristics.	Attempt to conceal a back-up double-faced permanent and preserve all copiable values.
+712.14	unsupported	src/zone_kernel.rs	Visibility treats exile as public without a concealed double-faced exception.	Exile a double-faced card face down and expose neither side to ordinary viewers.
+712.16	unsupported	src/protocol/catalog.rs	Catalog resolution accepts IDs but offers no single-name selection across faces.	Accept either individual face name and reject a combined choice.

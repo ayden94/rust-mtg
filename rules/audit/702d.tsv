@@ -1,0 +1,157 @@
+702.109	reference	src/protocol/mechanics/casting.rs	Dash heading groups payment and post-cast effects.	Follow 109a for both haste and the return deadline.
+702.109a	partial	src/protocol/mechanics/scenario/spells.rs	Alternative mana can be paid, but the frame forgets the choice and cannot grant haste or schedule a return.	Dash a new attacker; return it to its owner next end step only if still present.
+702.110	reference	src/protocol/combo/triggers.rs	Exploit labels the entry trigger and its outcome.	Distinguish the entry choice from a successful sacrifice.
+702.110a	partial	src/protocol/combo/triggers.rs	Optional sacrifice instructions work, but OtherCreatureEnters excludes the source and there is no resolving creature picker.	Let the entrant sacrifice itself, another controlled creature, or nothing.
+702.110b	unsupported	src/protocol/combo/events.rs	Sacrifice moves lack an exploit-resolution link to the originating creature.	Sacrificing in response must not count as exploiting.
+702.111	reference	src/protocol/mechanics/combat.rs	Menace introduces a group restriction on blocks.	Use 111b for the blocker count test.
+702.111a	reference	src/protocol/mechanics/combat.rs	Evasion classifies menace; it adds no separate action.	Check menace during declaration rather than damage assignment.
+702.111b	partial	src/protocol/mechanics/combat.rs	declare_blockers rejects exactly one blocker per menace attacker but only models defenders that are players.	Allow zero or two blockers and reject one even on an attack at a planeswalker.
+702.111c	partial	src/protocol/mechanics/combat.rs	Membership testing collapses repeated menace in combat replay; ordinary turn play has no blocker declaration.	Give two menace grants and verify two legal blockers suffice in a full turn.
+702.112	reference	src/protocol/mechanics/battle.rs	Renown names a damage trigger and persistent designation.	Separate the trigger probe from marker lifetime checks.
+702.112a	partial	src/protocol/mechanics/battle.rs	Player hits identify the damaging creature but never queue a conditional renown counter award.	Deal combat damage twice with renown 2; award two counters only once.
+702.112b	unsupported	src/protocol/mechanics/battle/field.rs	PermanentStatus has no noncopiable renowned marker independent of abilities.	Remove abilities without losing renown; a copy and a blinked return start unmarked.
+702.112c	unsupported	src/protocol/mechanics/battle.rs	No competing renown frames recheck the designation on resolution.	Resolve renown 1 before renown 3 and keep just one counter.
+702.113	reference	src/protocol/mechanics/casting.rs	Awaken connects a casting alternative to land animation.	Compare the same spell with and without its alternate payment.
+702.113a	partial	src/protocol/mechanics/scenario/spells.rs	The caster can select alternate mana, but resolution cannot combine land animation, haste and counters.	Awaken 3 on a basic land yields a hasty 3/3 Elemental still usable as land.
+702.113b	unsupported	src/protocol/mechanics/scenario/spells.rs	Cast requires one fixed target before locking costs; it cannot conditionally add a controlled land.	Allow an otherwise untargeted spell normally; require a land only when awakened.
+702.114	reference	src/protocol/mechanics/layers.rs	Devoid labels a color definition rather than a casting discount.	Use 114a to check color independently of cost.
+702.114a	partial	src/protocol/mechanics/layers/evaluation.rs	Characteristic-defining SetColors can clear battlefield colors but does not evaluate cards elsewhere.	A red-cost devoid card should be colorless in hand and outside the game.
+702.115	reference	src/protocol/mechanics/battle.rs	Ingest groups damage-driven library exile rules.	Look for the victim's library rather than the attacker's.
+702.115a	partial	src/protocol/mechanics/battle.rs	deal distinguishes player damage from creature damage but cannot exile the victim's top card.	Trample one damage through and exile one card from that player.
+702.115b	unsupported	src/protocol/mechanics/battle.rs	A hit has no per-instance ingest dispatch.	Two ingests on one hit should create two separately resolvable exiles.
+702.116	reference	src/protocol/mechanics/combat/progression.rs	Myriad identifies temporary attacking copies.	Trace both copy creation and end-of-combat removal.
+702.116a	partial	src/protocol/mechanics/combat/progression.rs	Combat tracks opponents and defenders but cannot insert optional attacking copies or exile them later.	Attack B, copy against C only, and exile that copy at combat end.
+702.116b	unsupported	src/protocol/mechanics/combat/progression.rs	Attack declaration creates no queue of distinct myriad choices.	With two myriad abilities decline the first copy and accept the second.
+702.117	reference	src/protocol/mechanics/casting.rs	Surge identifies a conditional casting price.	Check the prior spell's caster under 117a.
+702.117a	partial	src/protocol/mechanics/casting.rs	Alternative prices are selectable without a turn cast log or teammate eligibility test.	Permit surge after a teammate's spell but not after only an opponent's.
+702.118	reference	src/protocol/mechanics/combat.rs	Skulk names power-sensitive evasion.	Apply 118b at blocker selection.
+702.118a	reference	src/protocol/mechanics/combat.rs	The evasion category explains when skulk matters.	Treat skulk as blocking legality, not damage prevention.
+702.118b	unsupported	src/protocol/mechanics/combat.rs	declare_blockers never compares attacker and blocker power for skulk.	A power-2 skulker allows a 2-power blocker but not a 3-power one.
+702.118c	unsupported	src/protocol/mechanics/combat.rs	There is no skulk predicate whose repeated grants can collapse.	Double skulk must still allow an equal-power block.
+702.119	reference	src/protocol/mechanics/casting.rs	Emerge groups sacrifice pricing and payment order.	Check ordinary and quality-restricted sacrifices separately.
+702.119a	partial	src/protocol/mechanics/casting.rs	Alternative mana and generic reductions compose, but no chosen creature supplies mana value or gets sacrificed.	Sacrifice a value-4 creature against 5U emerge and pay 1U.
+702.119b	partial	src/protocol/mechanics/casting.rs	The generic discount preserves colored requirements but cannot select sacrifices by permanent quality.	For emerge from artifact accept a noncreature artifact and reject a plain creature.
+702.119c	unsupported	src/protocol/mechanics/scenario/spells.rs	Cost selection has no reserved permanent ID to consume later at payment.	Choose A before locking cost; reject substituting B when paying.
+702.120	reference	src/protocol/mechanics/casting.rs	Escalate introduces a mode-based surcharge.	Compare one mode against a multimode proposal.
+702.120a	partial	src/payments.rs	lock sums distinct additional costs but neither counts modes nor repeats a single selected ID.	Three modes with escalate 2 should add four generic mana.
+702.121	reference	src/protocol/mechanics/combat/progression.rs	Melee indexes the reward for attacking different opponents.	Count defending players, not total attackers.
+702.121a	partial	src/protocol/mechanics/combat/progression.rs	declared_defenders deduplicates attacked seats but never generates a temporary melee boost.	Attack B twice and C once; melee gains +2/+2 until cleanup.
+702.121b	unsupported	src/protocol/mechanics/combat/progression.rs	The declaration path does not create separate melee frames.	Two melee instances against two opponents should each grant +2/+2.
+702.122	reference	src/protocol/combo.rs	Crew groups Vehicle activation, contributors and resolution.	Distinguish paying crew from becoming crewed.
+702.122a	unsupported	src/protocol/combo.rs	Activation taps only its source as a cost, not a power-qualified group that animates a Vehicle.	Crew 3 with other untapped creatures of powers 1 and 2; expire animation this turn.
+702.122b	unsupported	src/protocol/combo/events.rs	Tapped events do not identify crew payment by the contributor.	A creature tapped by an unrelated effect must not count as crewing.
+702.122c	unsupported	src/protocol/combo/model.rs	Activation context lacks a Vehicle-to-contributor relation.	After A pays for V, query V as crewed by A but not unrelated B.
+702.122d	unsupported	src/protocol/combo.rs	No eligibility restriction excludes creatures forbidden to crew.	Reject a barred power-5 creature as sole payment for crew 1.
+702.122e	unsupported	src/protocol/combo/triggers.rs	Trigger patterns omit crew resolution and the paying group needed for conditional triggers.	Resolve crew twice with different crews; inspect only each resolution's own contributors.
+702.123	reference	src/protocol/combo/triggers.rs	Fabricate labels an entry choice between counters and tokens.	Check both branches for a single value of N.
+702.123a	partial	src/protocol/combo/events.rs	Counter placement and artifact creature creation execute separately; no self-entry choice connects them.	Decline fabricate 2 counters and create two colorless 1/1 Servo artifacts instead.
+702.123b	unsupported	src/protocol/combo/triggers.rs	OtherCreatureEnters cannot queue the entrant's own multiple fabricate abilities.	Choose counters for one fabricate and Servos for the other.
+702.124	reference	src/protocol/state.rs	Partner heads several distinct Commander pairing rules.	Check the variant before applying any pairing test.
+702.124a	unsupported	src/protocol/state.rs	State lacks pregame designation of a commander pair with a selected partner variant.	Permit two eligible legends before opening hands, not a midgame partner nomination.
+702.124b	unsupported	src/protocol/state.rs	Command is a zone but no setup validates deck size or places both commanders.	Accept 98 other cards plus the pair; start both in command.
+702.124c	unsupported	src/protocol/state.rs	Card colors do not provide a combined commander color identity query.	A blue and red commander pair permits blue-red but not green identity.
+702.124d	unsupported	src/protocol/state.rs	There are no per-commander cast counts or player damage ledgers.	Casting A twice leaves B untaxed; 11 damage each from A and B is not lethal by commander damage.
+702.124e	unsupported	src/protocol/combo/model.rs	Object references cannot choose between two eligible commanders at effect application.	With both available, choose B on resolution and leave A untouched.
+702.124f	unsupported	src/protocol/state.rs	No pairing validator separates incompatible partner families.	Reject mixing plain partner with a named pairing ability.
+702.124g	unsupported	src/protocol/state.rs	The model lacks both exclusive variant selection and a two-commander limit.	A legend with two pairing abilities may select either but cannot recruit two partners.
+702.124h	unsupported	src/protocol/state.rs	No reciprocal plain-partner eligibility check exists for legendary cards.	Accept two plain partners; reject replacing one with an unqualified legend.
+702.124i	unsupported	src/protocol/state.rs	There is no comparison of qualifying partner labels.	Accept two Survivors partners but reject Survivors paired with Friends forever.
+702.124j	unsupported	src/protocol/combo/triggers.rs	Neither mutual partner names nor the targeted optional entry search are implemented.	Validate reciprocal names; let the targeted player reveal the named card, take it and shuffle.
+702.124k	unsupported	src/protocol/state.rs	No setup rule requires a legendary Background enchantment alongside its enabler.	Reject a Background alone and a nonlegendary Background beside the enabler.
+702.124m	unsupported	src/protocol/state.rs	There is no exact creature-subtype check for a companion's Doctor.	Permit a legendary Time Lord Doctor but reject one also typed Human.
+702.124n	unsupported	src/protocol/mechanics/layers.rs	Selectors cannot distinguish broad partner references from exact variant names.	A generic partner filter includes named partners but excludes Doctor's companion.
+702.125	reference	src/protocol/mechanics/casting.rs	Undaunted labels a discount based on active opposition.	Check the opponent count when locking costs.
+702.125a	partial	src/protocol/mechanics/casting.rs	Generic reductions work but are supplied rather than computed from opponents.	With three opponents reduce 4B to 1B.
+702.125b	partial	src/protocol/mechanics/seating.rs	present filters departed seats but casting never consults it for undaunted.	Let one of three opponents concede before casting and discount by two.
+702.125c	unsupported	src/protocol/mechanics/casting.rs	A single scalar reduction cannot determine how many undaunted instances contribute.	Two instances and three opponents should reduce eight generic to two.
+702.126	reference	src/payments.rs	Improvise concerns payment substitution rather than pricing.	Inspect the locked generic component before tapping artifacts.
+702.126a	unsupported	src/payments.rs	pay requires mana for the entire generic obligation and accepts no artifact taps.	Allow two untapped controlled artifacts plus blue mana to cover 2U.
+702.126b	partial	src/protocol/mechanics/casting.rs	LockedCost separates pricing from payment, but payment has no post-lock substitution stage.	Keep a minimum total of three locked while tapping artifacts for its generic portion.
+702.126c	unsupported	src/payments.rs	No improvise permission exists to deduplicate across grants.	Two grants must not let one artifact cover two generic mana.
+702.127	reference	src/protocol/play/model.rs	Aftermath labels split-half casting restrictions.	Test the graveyard half separately from the other half.
+702.127a	unsupported	src/protocol/play/model.rs	spell_to_cast requires hand origin and has no split-half selection or exile-on-exit replacement.	Reject the aftermath half in hand; exile it even if countered from graveyard.
+702.128	reference	src/protocol/combo.rs	Embalm identifies a graveyard activation and resulting token status.	Separate activation legality from token provenance.
+702.128a	unsupported	src/protocol/combo.rs	activate requires a permanent and cannot exile a graveyard source to create a modified copy.	In an empty-stack main phase embalm a blue Wizard into a white costless Zombie Wizard.
+702.128b	unsupported	src/protocol/combo/events.rs	Token creation records no embalm origin that later effects can query.	Only the directly embalmed token qualifies, not a later copy of it.
+702.129	reference	src/protocol/combo.rs	Eternalize is a distinct graveyard copy mechanic.	Contrast the token's fixed size with embalm.
+702.129a	unsupported	src/protocol/combo.rs	No sorcery-speed graveyard activation exiles its source for a modified black token copy.	Eternalize a 1/2 Elf into a costless black 4/4 Zombie Elf.
+702.130	reference	src/protocol/mechanics/combat.rs	Afflict connects blocked status to life loss.	Use the transition to blocked rather than combat damage.
+702.130a	partial	src/protocol/mechanics/combat.rs	was_blocked records the block but does not trigger life loss for the defending seat.	Block afflict 3 with two creatures and lose three life just once.
+702.130b	unsupported	src/protocol/mechanics/combat/progression.rs	Block completion has no dispatch for each afflict instance.	Afflict 1 and 2 should produce two stack items, not one loss of three.
+702.131	reference	src/protocol/mechanics/scenario.rs	Ascend groups two ways to earn a player designation.	Contrast spell resolution with permanent monitoring.
+702.131a	unsupported	src/protocol/mechanics/scenario/spells.rs	Spell effects cannot count controlled permanents and award a lasting blessing on resolution.	Drop from ten permanents to nine in response and receive no blessing.
+702.131b	unsupported	src/protocol/mechanics/scenario.rs	Field changes do not monitor a continuous ascend threshold.	Reach ten briefly with ascend active and retain the blessing after returning to nine.
+702.131c	unsupported	src/protocol/mechanics/battle.rs	CombatPlayer has no independent blessing flag per seat.	Grant the blessing to two players without revoking either one.
+702.131d	unsupported	src/protocol/mechanics/battle.rs	No blessing event initiates layer reevaluation ahead of trigger matching.	At ten permanents, evaluate a blessing-dependent power bonus before testing a power trigger.
+702.132	reference	src/protocol/play/choices.rs	Assist introduces a second participant during payment.	Separate the helper's window from the caster's.
+702.132a	partial	src/protocol/play/choices.rs	ChooseCast permits caster mana activation but rejects a helper and cannot split generic payment.	For 2G allow the helper first mana actions and up to two generic, leaving green to the caster.
+702.133	reference	src/protocol/play/model.rs	Jump-start names a graveyard route with an extra cost.	Check both the discard and the eventual stack exit.
+702.133a	unsupported	src/protocol/play/choices.rs	Discard is confined to cleanup, not a graveyard cast with mandatory exile on exit.	Jump-start an instant by discarding one card and exile the spell if countered.
+702.134	reference	src/protocol/mechanics/combat/progression.rs	Mentor concerns an attacker helping another attacker.	Separate attack targeting from the later mentor event.
+702.134a	unsupported	src/protocol/mechanics/combat/progression.rs	Attack declaration has no targeted trigger comparing attacker powers or adding a counter.	A 3-power mentor can target an attacking 2/2 but not an attacking 3/3.
+702.134b	unsupported	src/protocol/mechanics/combat/progression.rs	There is no way to assign targets to multiple mentor triggers independently.	Give one mentor two instances and select different smaller attackers.
+702.134c	unsupported	src/protocol/combo/triggers.rs	No successful mentor-resolution event links a source to its target.	Observe mentoring on resolution, never on choosing a target that later leaves.
+702.135	reference	src/protocol/combo/triggers.rs	Afterlife labels death-triggered Spirit creation.	Check token properties separately from trigger multiplicity.
+702.135a	partial	src/protocol/combo/triggers.rs	SourceDies can execute repeated token instructions, but combo tokens lack flying and Spirit color data.	Kill an afterlife 2 source and inspect both 1/1 white-black flying Spirits.
+702.135b	partial	src/protocol/combo/triggers.rs	Each SourceDies entry queues its own indexed frame, but no afterlife binding supplies the Spirit payloads.	Stack afterlife 1 and 2 separately and resolve the two-token frame first.
+702.136	reference	src/protocol/combo/events.rs	Riot groups entry modifications rather than follow-up triggers.	Inspect the permanent as it enters.
+702.136a	unsupported	src/protocol/combo/events.rs	The replacement list cannot choose between an extra entry counter and haste.	Decline the riot counter and attack immediately with the new creature.
+702.136b	unsupported	src/protocol/combo/events.rs	No independent entry decisions are offered for multiple riots.	Use two riot choices to gain both a counter and haste.
+702.137	reference	src/protocol/mechanics/casting.rs	Spectacle labels a life-loss-dependent price.	Check turn history rather than current life total.
+702.137a	partial	src/protocol/mechanics/casting.rs	An alternative mana cost can be locked but no opponent life-loss history gates it.	Enable spectacle after an opponent loses then regains life, not after only self-loss.
+702.138	reference	src/protocol/mechanics/scenario/spells.rs	Escape covers graveyard casting and effects of that casting history.	Compare escaped and ordinary copies of the same card.
+702.138a	partial	src/protocol/mechanics/scenario/spells.rs	Alternative cost payment works for hand spells only; cast cannot select a graveyard card.	Permit the escape cost from graveyard but not as a hand discount.
+702.138b	unsupported	src/protocol/mechanics/scenario.rs	Spell frames and battlefield records have no linked escape provenance.	A graveyard spell cast by another permission must not count as escaped.
+702.138c	unsupported	src/protocol/combo/events.rs	Entry lacks an escape-conditioned counter replacement and linked trigger independent of actual counter gain.	Prevent every escape counter and still fire the linked entry trigger.
+702.138d	unsupported	src/protocol/mechanics/layers.rs	Keyword grants cannot select a permanent by escaped status.	Grant flying to the escaped permanent but not its normally cast counterpart.
+702.139	reference	src/protocol/play/model.rs	Companion groups deck qualification and a special action.	Verify pregame disclosure separately from later hand access.
+702.139a	unsupported	src/protocol/play/choices.rs	No pregame companion check or once-only paid outside-to-hand action exists.	Reveal one qualified companion, then pay three during an empty-stack own main phase without passing priority.
+702.139b	unsupported	src/protocol/state.rs	No starting-deck snapshot distinguishes sideboard removal from commander set-aside.	Exclude a disqualifying sideboard card but count a disqualifying commander.
+702.139c	unsupported	src/protocol/state.rs	There is no game-membership transition for a companion admitted from outside.	Discard a fetched companion and retain it as an ordinary in-game graveyard card.
+702.139d	unsupported	src/protocol/play/choices.rs	No Commander exception allows companion admission through a special action.	In Commander admit the chosen companion without permitting arbitrary outside cards.
+702.140	reference	src/protocol/mechanics/scenario/spells.rs	Mutate introduces a targeted cast with two resolution paths.	Exercise both target outcomes before inspecting merged traits.
+702.140a	partial	src/protocol/mechanics/scenario/spells.rs	Casting accepts a target and alternate payment but never enforces matching ownership or non-Human type.	Allow an owned non-Human controlled by another player; reject an owned Human.
+702.140b	unsupported	src/protocol/mechanics/scenario/spells.rs	A lost target leaves the spell unapplied in graveyard rather than resolving as a creature.	Remove the target in response and put the caster's creature onto the battlefield alone.
+702.140c	unsupported	src/protocol/mechanics/scenario/spells.rs	Resolution has no ordered component merge or choice of which card goes on top.	Mutate underneath a token and observe one permanent without another entry event.
+702.140d	unsupported	src/protocol/combo/triggers.rs	No trigger pattern recognizes a completed mutating merge.	Trigger once for a successful merge and never for an illegal-target fallback.
+702.140e	unsupported	src/protocol/mechanics/layers.rs	Copy replaces characteristics and abilities together rather than aggregating abilities across components.	Put a flyer underneath a 2/2 and retain the top body's stats plus flying.
+702.140f	unsupported	src/protocol/mechanics/scenario.rs	No spell-to-merged-permanent association carries ongoing modifications forward.	Apply a lasting bonus to the mutating spell and check the merged creature retains it.
+702.141	reference	src/protocol/combo.rs	Encore links graveyard activation to temporary forced attackers.	Check opponent assignments as well as token disposal.
+702.141a	unsupported	src/protocol/combo.rs	No graveyard exile activation makes hasty copies with individual attack obligations and delayed sacrifices.	Encore against B and C; require a copy to attack each if able and sacrifice both next end step.
+702.142	reference	src/protocol/combo.rs	Boast adds activation restrictions and an event name.	Test activation separately from resolution.
+702.142a	unsupported	src/protocol/combo.rs	activate checks neither prior attacks nor a per-turn use limit.	Reject before attacking and reject a second boast even after an extra combat.
+702.142b	unsupported	src/protocol/combo/triggers.rs	Generic activation traces cannot trigger listeners specifically on boasting.	Counter an activated boast and still observe the boast event.
+702.143	reference	src/protocol/state.rs	Foretell combines hidden exile, later casting and disclosure.	Track card identity across the special action and cast.
+702.143a	unsupported	src/protocol/play/choices.rs	No priority action pays two for private exile with delayed alternate casting permission.	Foretell on your turn, inspect privately, then reject casting until another turn.
+702.143b	unsupported	src/protocol/play/choices.rs	No stack-free foretell action is available during priority.	Foretell with a spell pending and keep the stack unchanged.
+702.143c	unsupported	src/protocol/mechanics/scenario.rs	No foretell-origin tag follows the exiled card onto the stack independently of price.	Cast a foretold card for free and still recognize the spell as foretold.
+702.143d	unsupported	src/protocol/state.rs	Exiled objects cannot acquire a granted foretell cost, inspection permission or turn stamp.	Mark a non-foretell card in exile and let its owner use the granted cost next turn.
+702.143e	unsupported	src/protocol/state.rs	Object IDs do not encode foretell order and granted prices among concealed exiles.	Distinguish two identical face-down cards by exile order and separate granted costs.
+702.143f	unsupported	src/protocol/mechanics/scenario.rs	Departure and game-over paths lack reveal events for hidden foretold cards.	Reveal only the departing owner's foretold cards, then all remaining ones at game end.
+702.144	reference	src/protocol/mechanics/scenario/spells.rs	Demonstrate concerns a conditional second spell copy.	Distinguish copying from casting again.
+702.144a	unsupported	src/protocol/mechanics/scenario/spells.rs	Casting pushes one spell without a cast-triggered copy decision or opponent retargeting.	Decline the first copy to prevent both, or let caster and opponent retarget independently.
+702.145	reference	src/protocol/mechanics/faces.rs	Daybound and nightbound share a face-transition family.	Check both orientations against the same world state.
+702.145a	reference	src/protocol/mechanics/faces.rs	The face pairing describes layout, not a transformation event.	Associate daybound with the front and nightbound with the reverse.
+702.145b	partial	src/face_transition.rs	Transforming fronts can flip, but night neither selects entry orientation nor restricts other transform causes.	Enter back up at night and reject an unrelated transform spell on the daybound front.
+702.145c	partial	src/protocol/mechanics/faces.rs	transform_permanent handles a legal front flip but no immediate night check invokes it.	Gain daybound front up at night and flip before the next state-based check.
+702.145d	unsupported	src/protocol/mechanics/scenario.rs	No global unset-to-day transition follows control of a daybound permanent.	Start with neither designation and establish day on the first daybound entrant.
+702.145e	partial	src/face_transition.rs	A back face can transform to front, but no daylight condition authorizes or limits this operation.	Return a nightbound back to front at dawn, not via an unrelated effect.
+702.145f	partial	src/protocol/mechanics/faces.rs	The back-to-front operation exists but daytime mismatches are not corrected automatically.	Gain nightbound back up during day and flip immediately without priority or an SBA.
+702.145g	unsupported	src/protocol/mechanics/scenario.rs	No initialization checks for nightbound in the absence of any daybound permanent.	With neither state set, establish night for nightbound alone but day if both appear.
+702.146	reference	src/protocol/mechanics/faces.rs	Disturb describes transformed casting rather than an ordinary battlefield flip.	Check the visible face on stack and on entry.
+702.146a	partial	src/protocol/mechanics/scenario/spells.rs	Alternative payment exists but casting is hand-only and has no transformed stack orientation.	Cast the back from graveyard for disturb and use its target requirements.
+702.146b	partial	src/protocol/mechanics/faces.rs	A back-up battlefield face can be projected but no resolving disturb spell creates it.	Resolve a disturbed Aura back up without a separate transform event.
+702.147	reference	src/protocol/mechanics/combat/progression.rs	Decayed links a blocking prohibition to attack consequences.	Probe defense and offense separately.
+702.147a	unsupported	src/protocol/mechanics/combat/progression.rs	Combat lacks a decayed blocker veto and an attack-created sacrifice deadline.	Reject a decayed blocker and sacrifice an unblocked decayed attacker at combat end.
+702.148	reference	src/protocol/mechanics/casting.rs	Cleave connects an alternative price with a text change.	Compare the spell's instructions under both prices.
+702.148a	partial	src/protocol/mechanics/casting.rs	A different cost is payable, but SpellEffect does not change with selection or remove bracketed instructions.	Pay cleave to remove a bracketed search restriction; retain it at normal cost.
+702.148b	unsupported	src/protocol/mechanics/layers.rs	The text layer handles subtype substitution, not a cleave edit to stack instructions.	Apply bracket removal as a text edit rather than removing an ability.
+702.149	reference	src/protocol/mechanics/combat/progression.rs	Training covers coordinated attacks and a later counter event.	Distinguish attacking from successfully training.
+702.149a	partial	src/protocol/mechanics/combat.rs	declare_attackers sees the attacking group and powers but never awards a training counter.	Attack with a 2/2 beside two 3/3s and award only one counter per training instance.
+702.149b	unsupported	src/protocol/mechanics/combat/progression.rs	No separate training frames are created for repeated abilities.	Attack with double training beside a stronger creature and resolve two frames.
+702.149c	unsupported	src/protocol/combo/events.rs	Actual counter amounts are committed without a training-resolution event linking them to the source.	Prevent the training counter and suppress the trains trigger; doubling counters still triggers once.
+702.150	reference	src/payments.rs	Compleated ties a payment choice to initial loyalty.	Inspect how each Phyrexian symbol was paid.
+702.150a	unsupported	src/payments.rs	Mana lanes cannot record life-paid Phyrexian symbols for an entry loyalty adjustment.	Start from seven loyalty and pay life for two symbols; enter with three.
+702.151	reference	src/protocol/combo.rs	Reconfigure groups attachment actions and a conditional type change.	Check both activation directions and creature status.
+702.151a	unsupported	src/protocol/combo.rs	No attach or detach operation enforces sorcery timing, another controlled creature and current attachment.	Attach to another friendly creature in main phase; reject detaching twice or in response.
+702.151b	unsupported	src/protocol/mechanics/layers.rs	AddType cannot suppress creature type for the duration of an Equipment attachment.	Attach by another effect, lose creature type, then restore it on detachment.

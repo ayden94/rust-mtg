@@ -1,0 +1,104 @@
+use super::model::{Attack, Block, Face, Id, Seat, Target, Zone};
+use super::program::{Effect, Proposal};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Command {
+    pub actor: Seat,
+    pub action: Action,
+    #[serde(default)]
+    pub choices: Vec<usize>,
+    #[serde(default)]
+    pub keep_mana: Vec<Id>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Action {
+    Face {
+        instruction: Box<super::faces::Instruction>,
+    },
+    Check {},
+    Apply {
+        effects: Vec<Effect>,
+    },
+    Move {
+        object: Id,
+        zone: Zone,
+        player: Seat,
+        #[serde(default)]
+        bottom: bool,
+    },
+    Pass {},
+    Concede {},
+    PlayLand {
+        object: Id,
+    },
+    Mana {
+        source: Id,
+    },
+    Cast {
+        card: Id,
+        proposal: Box<Proposal>,
+    },
+    Activate {
+        source: Id,
+        ability: usize,
+        proposal: Box<Proposal>,
+    },
+    Attack {
+        attacks: Vec<Attack>,
+    },
+    Block {
+        blocks: Vec<Block>,
+    },
+    Assign {
+        hits: Vec<Hit>,
+    },
+    Cleanup {
+        discard: Vec<Id>,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hit {
+    pub source: Id,
+    pub victim: Target,
+    pub amount: u64,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Movement {
+    pub id: Id,
+    pub zone: Zone,
+    pub player: Seat,
+    pub bottom: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Occurrence {
+    pub event: super::program::Signal,
+    pub actor: Seat,
+    pub object: Option<Id>,
+    pub related: Option<Id>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Adjustment {
+    pub source: Option<Id>,
+    pub face: Option<Face>,
+    pub controller: Seat,
+    pub target: Target,
+    pub kind: super::program::Change,
+    pub amount: u64,
+    pub combat: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Event {
+    pub rules: Vec<&'static str>,
+    pub event: &'static str,
+    pub details: serde_json::Value,
+}

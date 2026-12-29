@@ -1,0 +1,310 @@
+use super::model::{Face, Id, Keyword, Kind, Mana, Seat, Step, Target, Zone};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TargetKind {
+    #[default]
+    Any,
+    Creature,
+    Permanent,
+    Player,
+    Opponent,
+    Spell,
+    GraveyardCard,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct Cost {
+    pub required: Mana,
+    pub generic: u64,
+    pub life: u64,
+    pub tap: bool,
+    pub sacrifice: bool,
+    pub discard: u8,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct Ability {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selection: Option<super::modes::Selection>,
+    pub cost: Option<Cost>,
+    pub alternatives: Vec<Cost>,
+    pub additional: Vec<Cost>,
+    pub mandatory: Vec<Cost>,
+    pub increase: u64,
+    pub reduction: u64,
+    pub minimum: u64,
+    pub variable: bool,
+    pub target_kind: TargetKind,
+    pub min_targets: u8,
+    pub max_targets: u8,
+    pub divide: Option<u64>,
+    pub modes: Vec<Vec<Effect>>,
+    pub effects: Vec<Effect>,
+    pub sorcery_only: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct Proposal {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selection: Option<super::modes::Choices>,
+    pub mode: Option<usize>,
+    pub alternative: Option<usize>,
+    pub additional: Vec<usize>,
+    pub x: u64,
+    pub targets: Vec<Target>,
+    pub distribution: Vec<u64>,
+    pub mana_sources: Vec<Id>,
+    pub payment: Mana,
+    pub discard: Vec<Id>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub enum Subject {
+    Controller,
+    Source,
+    Related,
+    Target(usize),
+    Player(Seat),
+    Object(Id),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Change {
+    GainLife,
+    LoseLife,
+    Damage,
+    Draw,
+    Poison,
+    Plus,
+    Minus,
+    Loyalty,
+    Defense,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Effect {
+    Schedule {
+        instruction: Box<super::triggers::Instruction>,
+    },
+    Shield {
+        instruction: Box<super::shields::Instruction>,
+    },
+    Action {
+        instruction: Box<super::actions::Instruction>,
+    },
+    Attach {
+        item: Subject,
+        host: Subject,
+    },
+    Detach {
+        item: Subject,
+    },
+    Equip {
+        quality: Option<super::attachments::Quality>,
+    },
+    Perform {
+        instruction: Box<super::mechanics::Instruction>,
+    },
+    Random {
+        instruction: Box<super::random::Instruction>,
+    },
+    Special {
+        instruction: Box<super::keywords::Instruction>,
+    },
+    Change {
+        subject: Subject,
+        kind: Change,
+        amount: u64,
+    },
+    Distribute {
+        kind: Change,
+    },
+    Move {
+        subject: Subject,
+        zone: Zone,
+    },
+    Destroy {
+        subject: Subject,
+    },
+    Sacrifice {
+        subject: Subject,
+    },
+    Tap {
+        subject: Subject,
+    },
+    Untap {
+        subject: Subject,
+    },
+    Transform {
+        subject: Subject,
+    },
+    Counter {
+        subject: Subject,
+    },
+    Mana {
+        subject: Subject,
+        lane: u8,
+        amount: u64,
+    },
+    Token {
+        subject: Subject,
+        face: Box<Face>,
+        count: u16,
+    },
+    Copy {
+        subject: Subject,
+        from: Subject,
+    },
+    Modify {
+        subject: Subject,
+        change: Modification,
+    },
+    Mill {
+        subject: Subject,
+        count: u16,
+    },
+    Discard {
+        subject: Subject,
+        count: u16,
+    },
+    Scry {
+        subject: Subject,
+        count: u16,
+    },
+    Surveil {
+        subject: Subject,
+        count: u16,
+    },
+    Fight {
+        first: Subject,
+        second: Subject,
+    },
+    ExtraTurn {
+        subject: Subject,
+    },
+    Skip {
+        step: Step,
+    },
+    Win {
+        subject: Subject,
+    },
+    Lose {
+        subject: Subject,
+    },
+    Optional {
+        effects: Vec<Effect>,
+    },
+    Unsupported {
+        rule: String,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Selector {
+    All,
+    Object(Id),
+    Controller(Seat),
+    Type(Kind),
+    Subtype(String),
+    Color(u8),
+    Keyword(Keyword),
+    Both(Box<Selector>, Box<Selector>),
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Modification {
+    Copy(Box<Face>),
+    Control(Seat),
+    ReplaceSubtype { from: String, to: String },
+    AddType(Kind),
+    RemoveType(Kind),
+    AddSubtype(String),
+    SetColors(Vec<u8>),
+    Grant(Keyword),
+    Remove(Keyword),
+    LoseAbilities,
+    Define { power: i64, toughness: i64 },
+    Set { power: i64, toughness: i64 },
+    Adjust { power: i64, toughness: i64 },
+    Switch,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LayerEffect {
+    pub id: Id,
+    pub timestamp: u64,
+    pub source: Option<Id>,
+    pub selector: Selector,
+    pub changes: Vec<Modification>,
+    #[serde(default)]
+    pub until_end: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Rewrite {
+    Prevent,
+    Reduce(u64),
+    Add(u64),
+    Multiply(u64),
+    Redirect(Target),
+    Replace(Change),
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Replacement {
+    pub id: Id,
+    pub source: Option<Id>,
+    pub kind: Change,
+    pub target: Option<Target>,
+    pub rewrite: Rewrite,
+    #[serde(default)]
+    pub once: bool,
+    #[serde(default)]
+    pub optional: bool,
+    #[serde(default)]
+    pub until_end: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Signal {
+    DrawStep,
+    BeginningCombat,
+    EndCombat,
+    Enters,
+    Leaves,
+    Dies,
+    Draws,
+    Damage,
+    GainLife,
+    Cast,
+    Upkeep,
+    Attacks,
+    EndStep,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Trigger {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub condition: Option<super::triggers::Condition>,
+    pub event: Signal,
+    #[serde(default)]
+    pub itself: bool,
+    #[serde(default)]
+    pub controlled: bool,
+    pub effects: Vec<Effect>,
+}

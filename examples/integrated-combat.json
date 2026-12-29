@@ -1,0 +1,203 @@
+{
+  "version": 8,
+  "operation": "adjudicate",
+  "state": {
+    "players": [
+      {
+        "life": 20
+      },
+      {
+        "life": 20
+      }
+    ],
+    "active": 0,
+    "priority": 0,
+    "turn": 2,
+    "nextId": 10,
+    "objects": [
+      {
+        "id": 1,
+        "card": 1,
+        "owner": 0,
+        "zone": "hand",
+        "front": {
+          "types": [
+            "land"
+          ],
+          "manaLane": 3
+        }
+      },
+      {
+        "id": 2,
+        "card": 2,
+        "owner": 0,
+        "zone": "hand",
+        "front": {
+          "name": "runner",
+          "types": [
+            "creature"
+          ],
+          "power": 3,
+          "toughness": 3,
+          "keywords": [
+            "haste"
+          ],
+          "spell": {
+            "cost": {
+              "generic": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  "actions": [
+    {
+      "actor": 0,
+      "action": {
+        "type": "playLand",
+        "object": 1
+      }
+    },
+    {
+      "actor": 0,
+      "action": {
+        "type": "cast",
+        "card": 2,
+        "proposal": {
+          "manaSources": [
+            10
+          ],
+          "payment": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "actor": 0,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 1,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 0,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 1,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 0,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 1,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 0,
+      "action": {
+        "type": "attack",
+        "attacks": [
+          {
+            "attacker": 12,
+            "defender": {
+              "player": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "actor": 0,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 1,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 1,
+      "action": {
+        "type": "block",
+        "blocks": []
+      }
+    },
+    {
+      "actor": 0,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 1,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 0,
+      "action": {
+        "type": "assign",
+        "hits": [
+          {
+            "source": 12,
+            "victim": {
+              "player": 1
+            },
+            "amount": 3
+          }
+        ]
+      }
+    },
+    {
+      "actor": 0,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 1,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 0,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 1,
+      "action": {
+        "type": "pass"
+      }
+    }
+  ]
+}

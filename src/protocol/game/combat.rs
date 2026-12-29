@@ -1,0 +1,264 @@
+use super::*;
+use crate::judge_defenders::{legal_group, required_attacks};
+use defenders::Restriction;
+use std::collections::{BTreeMap, BTreeSet};
+
+mod damage;
+mod requirements;
+pub(super) use damage::assign;
+
+fn has(o: &Object, k: Keyword) -> bool {
+    o.front.keywords.contains(&k)
+}
+
+fn creature(o: &Object) -> bool {
+    o.front.types.contains(&Kind::Creature) && !o.front.types.contains(&Kind::Battle)
+}
+
+fn can_attack(o: &Object, actor: Seat) -> bool {
+    creature(o)
+        && o.controller == Some(actor)
+        && !o.status.tapped
+        && (!o.status.sick || has(o, Keyword::Haste))
+        && !has(o, Keyword::CantAttack)
+        && !has(o, Keyword::Defender)
+}
+
+fn defender(field: &[Object], target: &Target) -> Result<Option<Seat>> {
+    match *target {
+        Target::Player(seat) => Ok(Some(seat)),
+        Target::Object(id) => match field.iter().find(|o| o.id == id) {
+            Some(o) if o.front.types.contains(&Kind::Battle) => {
+                Err(unsupported("508.1b", "battleProtector"))
+            }
+            Some(o) if o.front.types.contains(&Kind::Planeswalker) => Ok(o.controller),
+            _ => Ok(None),
+        },
+    }
+}
+
+pub(super) fn attack(tx: &mut Tx, actor: Seat, attacks: Vec<Attack>) -> Result<()> {
+    if tx.game.step != Step::DeclareAttackers || actor != tx.game.active || tx.game.combat.declared
+    {
+        return Err(illegal("508.1", "attackerWindow"));
+    }
+    let field = layers::evaluate(&tx.game)?;
+    let mut seen = BTreeSet::new();
+    let mut defenders = BTreeMap::new();
+    for a in &attacks {
+        tx.spend()?;
+        if !seen.insert(a.attacker)
+            || !field
+                .iter()
+                .any(|o| o.id == a.attacker && can_attack(o, actor))
+        {
+            return Err(illegal("508.1a", "ineligibleAttacker"));
+        }
+        let Some(seat) = defender(&field, &a.defender)?.filter(|&s| tx.game.opponents(actor, s))
+        else {
+            return Err(illegal("508.1b", "illegalDefender"));
+        };
+        if !range::in_range(&tx.game, actor, seat) {
+            return Err(illegal("801.3", "defenderOutOfRange"));
+        }
+        if matches!(a.defender, Target::Object(_)) {
+            defenders.insert(a.attacker, seat);
+        }
+    }
+    let has_opponent = tx
+        .game
+        .apnap()
+        .iter()
+        .any(|&s| tx.game.opponents(actor, s) && range::in_range(&tx.game, actor, s));
+    let mut limit = usize::MAX;
+    let mut alone = BTreeSet::new();
+    for &rule in &tx.game.combat_rules {
+        match rule {
+            Restriction::AttackerLimit { player, maximum } if actor == player => {
+                limit = limit.min(usize::from(maximum));
+            }
+            Restriction::CantAttackAlone { attacker } => {
+                alone.insert(attacker);
+            }
+            _ => {}
+        }
+    }
+    if !legal_group(seen.len(), limit, !seen.is_disjoint(&alone)) {
+        return Err(illegal("508.1c", "attackGroup"));
+    }
+    let (mut eligible, mut required, mut solo_required, mut satisfied) = (0usize, 0, 0, 0);
+    for o in &field {
+        tx.spend()?;
+        if has_opponent && can_attack(o, actor) {
+            eligible += 1;
+            if has(o, Keyword::MustAttack) {
+                required += 1;
+                solo_required += usize::from(!alone.contains(&o.id));
+                satisfied += usize::from(seen.contains(&o.id));
+            }
+        }
+        if seen.contains(&o.id) && !has(o, Keyword::Vigilance) {
+            tx.game.object_mut(o.id)?.status.tapped = true;
+        }
+    }
+    if satisfied < required_attacks(eligible.min(limit), required, solo_required) {
+        return Err(illegal("508.1d", "attackRequirement"));
+    }
+    tx.emit(
+        &["508.1f", "508.1k"],
+        "attackersDeclared",
+        json!({"attacks":attacks}),
+    );
+    tx.game.combat = Combat {
+        declared: true,
+        had_attackers: !attacks.is_empty(),
+        attacks,
+        defenders,
+        ..Combat::default()
+    };
+    let post = layers::evaluate(&tx.game)?;
+    for id in seen {
+        tx.spend()?;
+        settle::observe(
+            tx,
+            &post,
+            Occurrence {
+                event: Signal::Attacks,
+                actor,
+                object: Some(id),
+                related: Some(id),
+            },
+        )?;
+    }
+    Ok(())
+}
+
+fn can_block(o: &Object, actor: Seat) -> bool {
+    o.controller == Some(actor) && creature(o) && !o.status.tapped && !has(o, Keyword::CantBlock)
+}
+
+fn can_intercept(b: &Object, a: &Object) -> bool {
+    !has(a, Keyword::Unblockable)
+        && (!has(a, Keyword::Flying) || has(b, Keyword::Flying) || has(b, Keyword::Reach))
+}
+
+fn allowed_pair(b: &Object, a: &Object, rules: &[Restriction]) -> bool {
+    attachments::can_block(&a.front, &b.front)
+        && !rules.iter().any(|rule| {
+            matches!(*rule, Restriction::CantBlockAttacker { blocker, attacker }
+                if b.id == blocker && a.id == attacker)
+        })
+}
+
+pub(super) fn block(tx: &mut Tx, actor: Seat, blocks: Vec<Block>) -> Result<()> {
+    if tx.game.step != Step::DeclareBlockers || tx.game.combat.declared {
+        return Err(illegal("509.1", "blockerWindow"));
+    }
+    let field = layers::evaluate(&tx.game)?;
+    let mut seats = BTreeSet::new();
+    let mut attackers = BTreeMap::new();
+    for a in tx.game.combat.attacks.clone() {
+        tx.spend()?;
+        let Some(o) = field
+            .iter()
+            .find(|o| o.id == a.attacker && creature(o) && o.controller == Some(tx.game.active))
+        else {
+            continue;
+        };
+        let seat = tx
+            .game
+            .combat
+            .defenders
+            .get(&a.attacker)
+            .copied()
+            .or(defender(&field, &a.defender)?)
+            .ok_or_else(|| unsupported("506.4c", "formerDefendingPlayer"))?;
+        if tx.game.opponents(tx.game.active, seat) {
+            seats.insert(seat);
+            if actor == seat {
+                attackers.insert(o.id, o);
+            }
+        }
+    }
+    let order: Vec<_> = tx
+        .game
+        .apnap()
+        .into_iter()
+        .filter(|s| seats.contains(s) && !tx.game.combat.block_seats.contains(s))
+        .collect();
+    if order.first().copied().unwrap_or(tx.game.active) != actor {
+        return Err(illegal("802.4", "defenderOrder"));
+    }
+    let blockers: BTreeMap<_, _> = field
+        .iter()
+        .filter(|o| can_block(o, actor))
+        .map(|o| (o.id, o))
+        .collect();
+    let mut used = BTreeSet::new();
+    let mut counts = BTreeMap::<Id, usize>::new();
+    for b in &blocks {
+        tx.spend()?;
+        if !used.insert(b.blocker)
+            || !blockers
+                .get(&b.blocker)
+                .zip(attackers.get(&b.attacker))
+                .is_some_and(|(blocker, attacker)| {
+                    can_intercept(blocker, attacker)
+                        && allowed_pair(blocker, attacker, &tx.game.combat_rules)
+                })
+        {
+            return Err(illegal("509.1b", "ineligibleBlock"));
+        }
+        *counts.entry(b.attacker).or_default() += 1;
+    }
+    let mut required = BTreeSet::new();
+    let mut general = tx
+        .game
+        .combat_rules
+        .iter()
+        .any(|r| matches!(r, Restriction::MustBlockAttacker { .. }));
+    for a in attackers.values() {
+        tx.spend()?;
+        let menace = has(a, Keyword::Menace);
+        if !legal_group(counts.get(&a.id).copied().unwrap_or(0), usize::MAX, menace) {
+            return Err(illegal("702.111b", "menace"));
+        }
+        let mut possible = Vec::new();
+        for b in blockers.values() {
+            tx.spend()?;
+            if can_intercept(b, a) {
+                if allowed_pair(b, a, &tx.game.combat_rules) {
+                    possible.push(*b);
+                } else {
+                    general = true;
+                }
+            }
+        }
+        // Ground and flying attackers have nested eligibility sets. Every
+        // feasible must-block creature can therefore block together on the
+        // feasible attacker with the largest set, including a menace pair.
+        if !menace || possible.len() >= 2 {
+            required.extend(
+                possible
+                    .iter()
+                    .filter(|b| has(b, Keyword::MustBlock))
+                    .map(|b| b.id),
+            );
+        }
+    }
+    if general {
+        requirements::check(tx, &attackers, &blockers, &blocks)?;
+    } else if !required.is_subset(&used) {
+        return Err(illegal("509.1c", "blockRequirement"));
+    }
+    tx.emit(
+        &["509.1g", "509.1h", "802.4"],
+        "blockersDeclared",
+        json!({"actor":actor,"blocks":blocks}),
+    );
+    tx.game.combat.blocked.extend(counts.keys().copied());
+    tx.game.combat.blocks.extend(blocks);
+    tx.game.combat.block_seats.push(actor);
+    tx.game.combat.declared = order.len() <= 1;
+    Ok(())
+}

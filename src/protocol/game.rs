@@ -1,0 +1,286 @@
+//! Trusted adjudication snapshots. The input is not a player's private view.
+mod action;
+mod actions;
+mod admission;
+mod attachments;
+mod casting;
+mod changes;
+mod combat;
+mod construction;
+mod defenders;
+mod definitions;
+mod effects;
+mod entry;
+mod faces;
+mod forced;
+mod formats;
+mod growth;
+mod keywords;
+mod layers;
+mod mechanics;
+mod model;
+mod modes;
+mod priority;
+mod program;
+mod random;
+mod range;
+mod settle;
+mod setup;
+mod shields;
+mod shortcut;
+mod team;
+mod transaction;
+mod triggers;
+mod turns;
+mod variants;
+mod view;
+mod zones;
+
+use crate::judge::{self, Receipt, Reversal};
+use action::*;
+use model::*;
+use program::*;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use transaction::*;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    version: u8,
+    operation: String,
+    state: Game,
+    actions: Vec<Command>,
+    fuel: Option<u64>,
+}
+
+impl Tx {
+    fn stage(game: &Game, choices: Vec<usize>, fuel: u64) -> Self {
+        Self {
+            game: game.clone(),
+            events: Vec::new(),
+            choices: choices.into(),
+            fuel,
+            commander_checked: Default::default(),
+            departed: Default::default(),
+            mana_log: Vec::new(),
+            aura_target: None,
+            simultaneous_gains: None,
+            irreversible: false,
+        }
+    }
+
+    fn conclude(&mut self) -> Result<()> {
+        if self.game.outcome.is_none() {
+            settle::stabilize(self)?;
+        }
+        if !self.choices.is_empty() {
+            return Err(illegal("101.4", "unusedChoices"));
+        }
+        self.game.validate()
+    }
+
+    fn keep(&mut self, actor: Seat, ids: &[Id]) -> Result<()> {
+        for &source in ids {
+            casting::mana(self, actor, source)?;
+        }
+        self.game.passed.clear();
+        self.game.priority = actor;
+        self.emit(&["734.1", "734.2"], "retainedMana", json!({"sources":ids}));
+        settle::stabilize(self)?;
+        self.game.validate()
+    }
+}
+
+fn execute_action(before: Game, command: Command, fuel: &mut u64) -> Receipt<Game, Event, Stop> {
+    let Command {
+        action,
+        actor,
+        choices,
+        keep_mana,
+    } = command;
+    let casting = matches!(action, Action::Cast { .. } | Action::Activate { .. });
+    let mut tx = Tx::stage(&before, choices, *fuel);
+    let proposal = priority::apply(&mut tx, actor, action);
+    let reversible_cast = casting && matches!(proposal, Err(Stop::Illegal { .. }));
+    let decision = proposal.and_then(|()| tx.conclude());
+    *fuel = tx.fuel;
+    match decision {
+        Ok(()) => judge::finish(before, Ok((tx.game, tx.events))),
+        Err(error @ Stop::Illegal { .. }) if reversible_cast => {
+            // Only independent, actually activated tap sources can survive
+            // reversal. Never replay the failed proposal's speculative state.
+            let keep: Vec<_> = tx
+                .mana_log
+                .iter()
+                .copied()
+                .filter(|id| keep_mana.contains(id))
+                .collect();
+            let independent =
+                keep.len() == keep_mana.len() && keep_mana.iter().all(|id| keep.contains(id));
+            match judge::reversal(tx.irreversible, !keep_mana.is_empty(), independent) {
+                Reversal::Restore => judge::finish(before, Err(error)),
+                Reversal::Unavailable => judge::finish(
+                    before,
+                    Err(Stop::Indeterminate {
+                        rule: "734.1",
+                        reason: "unavailableReversal",
+                    }),
+                ),
+                Reversal::Retain => {
+                    let mut retained = Tx::stage(&before, Vec::new(), *fuel);
+                    let result = retained.keep(actor, &keep);
+                    *fuel = retained.fuel;
+                    match result {
+                        Ok(()) => Receipt {
+                            state: retained.game,
+                            events: retained.events,
+                            failure: Some(error),
+                        },
+                        Err(stop) => judge::finish(before, Err(stop)),
+                    }
+                }
+            }
+        }
+        Err(stop) => judge::finish(before, Err(stop)),
+    }
+}
+
+fn adjudicate(request: Request) -> Result<Value> {
+    let mut game = request.state;
+    game.validate()?;
+    let mut fuel = request.fuel.unwrap_or(4096);
+    let mut events = Vec::new();
+    let mut committed = 0usize;
+    let mut result = None;
+    for (index, mut command) in request.actions.into_iter().enumerate() {
+        let mut restart = None;
+        // Imported snapshots may still have SBAs or pending triggers. Settle
+        // before the first priority action, outside that action's rollback.
+        // A resolver instruction, automatic turn action or concession is
+        // not itself a grant of priority.
+        if index == 0
+            && game.outcome.is_none()
+            && !game.waiting_for_turn_action()
+            && matches!(
+                command.action,
+                Action::Pass {}
+                    | Action::Cast { .. }
+                    | Action::Face { .. }
+                    | Action::Activate { .. }
+                    | Action::Mana { .. }
+                    | Action::PlayLand { .. }
+            )
+        {
+            let supplied_choices = command.choices.len();
+            let mut initial = Tx::stage(&game, std::mem::take(&mut command.choices), fuel);
+            let settled = settle::stabilize(&mut initial);
+            fuel = initial.fuel;
+            if let Err(stop) = settled {
+                result = Some(json!(stop));
+                break;
+            }
+            if initial.choices.len() < supplied_choices {
+                restart = Some(game);
+            }
+            command.choices = initial.choices.into();
+            game = initial.game;
+            events.extend(initial.events);
+        }
+        if game.outcome.is_some() {
+            break;
+        }
+        let receipt = execute_action(game, command, &mut fuel);
+        game = receipt.state;
+        events.extend(receipt.events);
+        if let Some(stop) = receipt.failure {
+            if matches!(stop, Stop::ChoiceRequired { .. } | Stop::Suspended { .. }) {
+                if let Some(checkpoint) = restart {
+                    // The caller retries the complete command with the
+                    // original choice prefix, including any pre-priority SBA.
+                    game = checkpoint;
+                    events.clear();
+                }
+            }
+            result = Some(json!(stop));
+            break;
+        }
+        committed += 1;
+        if game.outcome.is_some() {
+            break;
+        }
+    }
+    let mut response = result.unwrap_or_else(
+        || json!({"status":if game.outcome.is_some() { "gameOver" } else { "applied" }}),
+    );
+    response["evaluated"] = json!(layers::evaluate(&game)?);
+    response["state"] = json!(game);
+    response["events"] = json!(events);
+    response["committed"] = json!(committed);
+    response["remainingFuel"] = json!(fuel);
+    Ok(response)
+}
+
+pub(super) fn execute(input: Value) -> std::result::Result<Value, Value> {
+    match input["operation"].as_str() {
+        Some("growthShortcut") => return growth::execute(input),
+        Some("range") => return range::execute(input),
+        Some("variant") => return formats::execute(input),
+        Some("characteristics") => return characteristics(&input),
+        Some("deck") => return construction::execute(input),
+        Some("forcedLoop") => return forced::execute(input),
+        Some("team") => return team::execute(input),
+        Some("setup") => return setup::execute(input),
+        Some("view") => return view::execute(input),
+        Some("shortcut") => return shortcut::execute(input),
+        _ => {}
+    }
+    let request: Request = super::json_input::typed_request(&input)
+        .map_err(|e| json!({"version":8,"status":"invalidRequest","reason":e.to_string()}))?;
+    if request.version != 8 || request.operation != "adjudicate" || request.actions.len() > 1024 {
+        return Err(json!({"version":8,"status":"invalidRequest","reason":"operationOrSize"}));
+    }
+    let mut response = adjudicate(request).unwrap_or_else(|stop| json!(stop));
+    response["version"] = json!(8);
+    response["edition"] = json!("2026-11-06");
+    if matches!(
+        response["status"].as_str(),
+        Some("illegal" | "invalidState" | "invalidRequest")
+    ) {
+        Err(response)
+    } else {
+        Ok(response)
+    }
+}
+
+fn characteristics(input: &Value) -> std::result::Result<Value, Value> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Query {
+        version: u8,
+        operation: String,
+        state: Game,
+        object: Id,
+    }
+    let invalid = || json!({"version":8,"status":"invalidRequest"});
+    let query: Query = super::json_input::typed_request(input).map_err(|_| invalid())?;
+    if query.version != 8 || query.operation != "characteristics" {
+        return Err(invalid());
+    }
+    let mut result = match query
+        .state
+        .validate()
+        .and_then(|()| definitions::inspect(&query.state, query.object))
+    {
+        Ok(face) => {
+            json!({"status":"applied","object":query.object,"face":face,"rules":["604.3","613.1"]})
+        }
+        Err(stop) => json!(stop),
+    };
+    result["version"] = json!(8);
+    result["edition"] = json!("2026-11-06");
+    match result["status"].as_str() {
+        Some("illegal" | "invalidState" | "invalidRequest") => Err(result),
+        _ => Ok(result),
+    }
+}
