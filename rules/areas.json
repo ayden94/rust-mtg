@@ -1,0 +1,387 @@
+[
+  {
+    "name": "gameSetup",
+    "route": "reference",
+    "anchor": "src/protocol/play/model.rs",
+    "reason": "Separate game setup, format and seating requirements from trusted snapshot admission.",
+    "families": ["100","102","103"]
+  },
+  {
+    "name": "precedence",
+    "route": "existingPath",
+    "anchor": "src/protocol/combo/triggers.rs",
+    "reason": "Compare simultaneous choice order and rule precedence across the scenario models.",
+    "families": ["101"]
+  },
+  {
+    "name": "outcomes",
+    "route": "existingPath",
+    "anchor": "src/turn.rs",
+    "reason": "Check victory and loss predicates beyond the two-player life and draw markers.",
+    "families": ["104","119"]
+  },
+  {
+    "name": "manaAndCosts",
+    "route": "existingPath",
+    "anchor": "src/payments.rs",
+    "reason": "Check symbol interpretation and cost assembly separately from exact lane arithmetic.",
+    "families": ["106","107","118"]
+  },
+  {
+    "name": "objectIdentity",
+    "route": "existingPath",
+    "anchor": "src/zone_kernel.rs",
+    "reason": "Inspect object identities, ownership, control, tokens and permanent transitions.",
+    "families": ["108","109","110","111"]
+  },
+  {
+    "name": "stackObjects",
+    "route": "existingPath",
+    "anchor": "src/protocol/combo/model.rs",
+    "reason": "Compare spell and ability semantics with typed stack frames.",
+    "families": ["112","113","405"]
+  },
+  {
+    "name": "targeting",
+    "route": "existingPath",
+    "anchor": "src/protocol/mechanics/scenario/spells.rs",
+    "reason": "Check selection and legality again at resolution.",
+    "families": ["115"]
+  },
+  {
+    "name": "priority",
+    "route": "existingPath",
+    "anchor": "src/turn.rs",
+    "reason": "Compare special actions and legal timing with explicit priority cursors.",
+    "families": ["116","117"]
+  },
+  {
+    "name": "damage",
+    "route": "existingPath",
+    "anchor": "src/protocol/mechanics/battle.rs",
+    "reason": "Distinguish proposed damage from its results and later loss checks.",
+    "families": ["120"]
+  },
+  {
+    "name": "draw",
+    "route": "existingPath",
+    "anchor": "src/protocol/play/automation.rs",
+    "reason": "Check draw instructions and failed-draw markers against the draw step.",
+    "families": ["121"]
+  },
+  {
+    "name": "counters",
+    "route": "existingPath",
+    "anchor": "src/protocol/combo/events.rs",
+    "reason": "Check counter events and supported counter kinds separately.",
+    "families": ["122"]
+  },
+  {
+    "name": "annotations",
+    "route": "modelExtension",
+    "anchor": "src/protocol/state.rs",
+    "reason": "No dedicated emblem or sticker state in the ordinary snapshot.",
+    "families": ["114","123"]
+  },
+  {
+    "name": "printedMetadata",
+    "route": "reference",
+    "anchor": "src/protocol/state.rs",
+    "reason": "Distinguish printed or identifying information from evaluated game characteristics.",
+    "families": ["200","203","206","213"]
+  },
+  {
+    "name": "characteristics",
+    "route": "existingPath",
+    "anchor": "src/protocol/mechanics/layers.rs",
+    "reason": "Compare printed descriptors and evaluated values, including copiable properties.",
+    "families": ["105","201","202","204","205","207","208","707"]
+  },
+  {
+    "name": "specialAttributes",
+    "route": "modelExtension",
+    "anchor": "src/protocol/state.rs",
+    "reason": "Loyalty and defense exist as descriptors, not dedicated rule engines; hand and life modifiers also need evaluation.",
+    "families": ["209","210","211","212"]
+  },
+  {
+    "name": "permanentTypes",
+    "route": "existingPath",
+    "anchor": "src/protocol/combo/model.rs",
+    "reason": "Check type-specific actions against the limited ordinary permanent model.",
+    "families": ["300","301","302","303","305"]
+  },
+  {
+    "name": "spellTypes",
+    "route": "existingPath",
+    "anchor": "src/protocol/play/model.rs",
+    "reason": "Check the hand spell profiles and timing gates.",
+    "families": ["304","307"]
+  },
+  {
+    "name": "specialTypes",
+    "route": "modelExtension",
+    "anchor": "src/protocol/mechanics.rs",
+    "reason": "Needs type-specific state or behavior beyond the ordinary typed profiles.",
+    "families": ["306","308","309","310"]
+  },
+  {
+    "name": "variantTypes",
+    "route": "variant",
+    "anchor": "src/protocol/state.rs",
+    "reason": "Check variant-specific card and zone contracts separately.",
+    "families": ["311","312","313","314","315"]
+  },
+  {
+    "name": "zones",
+    "route": "existingPath",
+    "anchor": "src/zone_kernel.rs",
+    "reason": "Check each destination, visibility rule and exception to new identity.",
+    "families": ["400","401","402","403","404","406","408"]
+  },
+  {
+    "name": "ante",
+    "route": "variant",
+    "anchor": "src/protocol/state.rs",
+    "reason": "The zone enum has no ante.",
+    "families": ["407"]
+  },
+  {
+    "name": "turnSteps",
+    "route": "existingPath",
+    "anchor": "src/turn.rs",
+    "reason": "Compare the ordinary step sequence and automatic actions with the scheduler.",
+    "families": ["500","501","502","503","504","505","512","513","514","703"]
+  },
+  {
+    "name": "combat",
+    "route": "existingPath",
+    "anchor": "src/protocol/mechanics/combat.rs",
+    "reason": "Check the combat recipe and its windows against declarations and damage.",
+    "families": ["506","507","508","509","510","511"]
+  },
+  {
+    "name": "casting",
+    "route": "existingPath",
+    "anchor": "src/protocol/play/choices.rs",
+    "reason": "Compare the v3 negotiation and v6 atomic commit to each proposal substep.",
+    "families": ["601"]
+  },
+  {
+    "name": "activation",
+    "route": "existingPath",
+    "anchor": "src/protocol/combo.rs",
+    "reason": "Check typed activation costs, priority and mana bypass.",
+    "families": ["602","605"]
+  },
+  {
+    "name": "triggers",
+    "route": "existingPath",
+    "anchor": "src/protocol/combo/triggers.rs",
+    "reason": "Check registration, last known information and ordering before priority.",
+    "families": ["603"]
+  },
+  {
+    "name": "layers",
+    "route": "existingPath",
+    "anchor": "src/protocol/mechanics/layers/evaluation.rs",
+    "reason": "Check the represented effect vocabulary, applicability and dependency order.",
+    "families": ["604","611","612","613"]
+  },
+  {
+    "name": "abilityLinks",
+    "route": "modelExtension",
+    "anchor": "src/protocol/combo/model.rs",
+    "reason": "No general linked-ability or loyalty accounting primitive.",
+    "families": ["606","607"]
+  },
+  {
+    "name": "resolution",
+    "route": "existingPath",
+    "anchor": "src/protocol/combo/events.rs",
+    "reason": "Check instruction ordering and supported one-shot effects against committed events.",
+    "families": ["608","609","610","700"]
+  },
+  {
+    "name": "eventRewriting",
+    "route": "existingPath",
+    "anchor": "src/protocol/combo/events.rs",
+    "reason": "Check proposal, prevention, reapplication guards and affected-player ordering.",
+    "families": ["614","615","616"]
+  },
+  {
+    "name": "stateBased",
+    "route": "existingPath",
+    "anchor": "src/protocol/combo/sba.rs",
+    "reason": "Check each condition against the implemented v3, v4 and v6 batches.",
+    "families": ["704"]
+  },
+  {
+    "name": "randomOutcomes",
+    "route": "modelExtension",
+    "anchor": "src/protocol/combo/model.rs",
+    "reason": "No general coin or die result instruction.",
+    "families": ["705","706"]
+  },
+  {
+    "name": "faces",
+    "route": "existingPath",
+    "anchor": "src/face_transition.rs",
+    "reason": "Compare visible faces and identity through transformation and turn-up.",
+    "families": ["708","712"]
+  },
+  {
+    "name": "cardLayouts",
+    "route": "modelExtension",
+    "anchor": "src/protocol/mechanics/faces.rs",
+    "reason": "Requires specialized layout, designation or progression state.",
+    "families": ["709","710","711","713","714","715","716","717","718","719","720","721","722","723","731"]
+  },
+  {
+    "name": "gameControl",
+    "route": "modelExtension",
+    "anchor": "src/protocol/play/model.rs",
+    "reason": "Needs player-control, restart, subgame or turn-interruption semantics.",
+    "families": ["724","725","728","730"]
+  },
+  {
+    "name": "sharedDesignations",
+    "route": "modelExtension",
+    "anchor": "src/protocol/play/model.rs",
+    "reason": "Needs persistent designation, radiation or day/night state.",
+    "families": ["726","727","729","732"]
+  },
+  {
+    "name": "shortcuts",
+    "route": "existingPath",
+    "anchor": "src/protocol/loops.rs",
+    "reason": "Check replay, intervention and termination conditions on the supported segments.",
+    "families": ["733"]
+  },
+  {
+    "name": "rollback",
+    "route": "existingPath",
+    "anchor": "src/protocol/play/choices.rs",
+    "reason": "Distinguish atomic rejection from general reversible actions.",
+    "families": ["734"]
+  },
+  {
+    "name": "multiplayer",
+    "route": "existingPath",
+    "anchor": "src/protocol/mechanics/seating.rs",
+    "reason": "Check ordinary seats, turn order, opponents and departures.",
+    "families": ["800","802","806"]
+  },
+  {
+    "name": "teamAndRange",
+    "route": "variant",
+    "anchor": "src/protocol/mechanics/seating.rs",
+    "reason": "Needs range, team, shared-turn or variant seating semantics.",
+    "families": ["801","803","804","805","807","808","809","810","811"]
+  },
+  {
+    "name": "casualVariants",
+    "route": "variant",
+    "anchor": "src/protocol/mechanics.rs",
+    "reason": "Scenario admission does not select a casual variant ruleset.",
+    "families": ["900","901","902","903","904","905"]
+  },
+  {
+    "name": "keywordNotation",
+    "route": "reference",
+    "anchor": "src/protocol/combo/model.rs",
+    "reason": "Resolve keyword labels to typed behavior rather than interpreting reminder text.",
+    "families": ["701.1","702.1"]
+  },
+  {
+    "name": "directActions",
+    "route": "existingPath",
+    "anchor": "src/protocol/combo/events.rs",
+    "reason": "Compare activation, cast, creation, movement, discard and tap effects with typed instructions.",
+    "families": ["701.2","701.5","701.7","701.8","701.9","701.13","701.18","701.21","701.24","701.26","701.27"]
+  },
+  {
+    "name": "libraryActions",
+    "route": "modelExtension",
+    "anchor": "src/zone_kernel.rs",
+    "reason": "Needs reveal, look, choose, search or library ordering operations beyond recorded shuffles.",
+    "families": ["701.17","701.20","701.22","701.23","701.25","701.29","701.30","701.57"]
+  },
+  {
+    "name": "choiceActions",
+    "route": "modelExtension",
+    "anchor": "src/protocol/combo/model.rs",
+    "reason": "Needs additional simultaneous, political or player-choice instructions.",
+    "families": ["701.4","701.12","701.15","701.38","701.55"]
+  },
+  {
+    "name": "objectActions",
+    "route": "modelExtension",
+    "anchor": "src/protocol/combo/model.rs",
+    "reason": "Needs distinct attachment, counter, combat, status or replacement instructions.",
+    "families": ["701.3","701.6","701.10","701.11","701.14","701.16","701.19","701.34","701.35","701.36","701.37","701.39","701.41","701.43","701.44","701.46","701.47","701.50","701.59","701.60","701.61","701.63","701.64","701.68","701.69","701.70"]
+  },
+  {
+    "name": "layoutActions",
+    "route": "modelExtension",
+    "anchor": "src/protocol/mechanics/faces.rs",
+    "reason": "Needs nonstandard face, merge, token or attachment transitions.",
+    "families": ["701.28","701.40","701.42","701.53","701.58","701.62"]
+  },
+  {
+    "name": "variantActions",
+    "route": "variant",
+    "anchor": "src/protocol/play/model.rs",
+    "reason": "Check actions requiring a special zone, deck or variant.",
+    "families": ["701.31","701.32","701.33","701.45","701.49","701.51","701.52"]
+  },
+  {
+    "name": "specialActions",
+    "route": "modelExtension",
+    "anchor": "src/protocol/combo/model.rs",
+    "reason": "Requires specialized mechanics beyond ordinary effect instructions.",
+    "families": ["701.48","701.54","701.56","701.65","701.66","701.67","701.71","701.72"]
+  },
+  {
+    "name": "combatKeywords",
+    "route": "existingPath",
+    "anchor": "src/protocol/mechanics.rs",
+    "reason": "Twelve named v6 keywords; check each restriction and exception independently.",
+    "families": ["702.2","702.3","702.4","702.7","702.9","702.10","702.12","702.15","702.17","702.19","702.20","702.111"]
+  },
+  {
+    "name": "castingKeywords",
+    "route": "modelExtension",
+    "anchor": "src/protocol/mechanics/casting.rs",
+    "reason": "Needs named cost, payment, proposal or alternate-zone casting semantics.",
+    "families": ["702.8","702.27","702.29","702.32","702.33","702.34","702.35","702.37","702.40","702.41","702.42","702.47","702.48","702.49","702.51","702.53","702.54","702.56","702.61","702.62","702.65","702.66","702.71","702.74","702.76","702.77","702.78","702.81","702.84","702.85","702.86","702.88","702.94","702.96","702.97","702.102","702.103","702.109","702.117","702.119","702.120","702.126","702.127","702.128","702.129","702.132","702.133","702.137","702.138","702.140","702.142","702.143","702.146","702.148","702.150","702.152","702.153","702.156","702.157","702.160","702.162","702.166","702.167","702.168","702.170","702.172","702.173","702.174","702.175","702.176","702.180","702.185","702.187","702.188","702.190","702.194","702.196"]
+  },
+  {
+    "name": "attackAndBlockKeywords",
+    "route": "modelExtension",
+    "anchor": "src/protocol/mechanics/combat.rs",
+    "reason": "Additional evasion, prevention, attack or block constraints need explicit support.",
+    "families": ["702.11","702.13","702.14","702.16","702.18","702.21","702.22","702.23","702.25","702.28","702.31","702.36","702.39","702.45","702.59","702.64","702.68","702.69","702.70","702.80","702.83","702.90","702.91","702.104","702.105","702.115","702.116","702.118","702.121","702.125","702.130","702.134","702.149","702.164","702.171","702.181","702.189"]
+  },
+  {
+    "name": "permanentKeywords",
+    "route": "modelExtension",
+    "anchor": "src/protocol/mechanics/layers.rs",
+    "reason": "Needs additional characteristics, attachment, protection, copy or transformation behavior.",
+    "families": ["702.5","702.6","702.26","702.38","702.43","702.44","702.55","702.60","702.67","702.73","702.82","702.87","702.89","702.92","702.95","702.98","702.106","702.113","702.114","702.122","702.145","702.151","702.155","702.161","702.163","702.169","702.182","702.183","702.184"]
+  },
+  {
+    "name": "triggerKeywords",
+    "route": "modelExtension",
+    "anchor": "src/protocol/combo/triggers.rs",
+    "reason": "Requires specialized event conditions, tracking or deferred instructions.",
+    "families": ["702.24","702.30","702.46","702.50","702.52","702.57","702.58","702.63","702.72","702.75","702.79","702.93","702.99","702.100","702.101","702.107","702.108","702.110","702.112","702.123","702.131","702.135","702.136","702.141","702.144","702.147","702.154","702.165","702.177","702.178","702.179","702.191","702.192","702.193","702.195"]
+  },
+  {
+    "name": "specialKeywords",
+    "route": "variant",
+    "anchor": "src/protocol/mechanics.rs",
+    "reason": "Check pregame designation, external decks or specialized keyword state outside ordinary scenarios.",
+    "families": ["702.124","702.139","702.158","702.159","702.186"]
+  }
+]

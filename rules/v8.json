@@ -1,0 +1,426 @@
+[
+  {
+    "ids": ["100.2a","100.4a","201.2","201.3b","903.5a","903.5b","903.5c"],
+    "module": "src/protocol/game/construction.rs",
+    "test": "tests/judge_construction.rs",
+    "kernel": "src/judge_construction.rs#count_with_limit",
+    "scope": "Check deck and sideboard counts including declared name equivalence and Commander restrictions.",
+    "limit": "Counts are checked; actual card facts and format policy are supplied."
+  },
+  {
+    "ids": ["101.4","608.2d"],
+    "module": "src/protocol/game/transaction.rs",
+    "test": "tests/judge_integration.rs",
+    "kernel": "src/judge.rs#finish",
+    "scope": "An unanswered ordered choice publishes no staging suffix.",
+    "limit": "Host authentication and ordering of each choice are separate."
+  },
+  {
+    "ids": ["103.3","103.4","103.5","103.5c","103.8"],
+    "module": "src/protocol/game/setup.rs",
+    "test": "tests/judge_setup.rs",
+    "kernel": "src/judge_setup.rs#opening_counts",
+    "scope": "Opening hands, recorded mulligans, bottom counts and first upkeep.",
+    "limit": "No proof of shuffle fairness or arbitrary pregame actions."
+  },
+  {
+    "ids": ["104.3a","800.4a","800.4j"],
+    "module": "src/protocol/game/variants.rs",
+    "test": "tests/judge_variants.rs",
+    "kernel": "src/judge_variants.rs#surviving_priority",
+    "scope": "Continue priority at a surviving seat after simultaneous departures.",
+    "limit": "Limited control reversion; no range of influence."
+  },
+  {
+    "ids": ["115.3"],
+    "module": "src/protocol/game/modes.rs",
+    "test": "tests/judge_modes.rs",
+    "kernel": "src/judge_modes.rs#fresh_in_group",
+    "scope": "Target collision checks within each target instance.",
+    "limit": "No grouped distribution."
+  },
+  {
+    "ids": ["117.3d","117.4","500.2"],
+    "module": "src/protocol/game/priority.rs",
+    "test": "tests/judge_admission.rs",
+    "kernel": "src/judge.rs#pass",
+    "scope": "Consecutive live-seat passes hand off priority, resolve the top frame or advance a step.",
+    "limit": "The proof assumes correctly projected seat masks."
+  },
+  {
+    "ids": ["301.5","301.6","303.4a","303.4f","702.6a","702.6c","702.16b","702.16c","702.16d","702.16e","702.16f","704.5m","704.5n","704.5p"],
+    "module": "src/protocol/game/attachments.rs",
+    "test": "tests/judge_attachments.rs",
+    "kernel": "src/judge_attachments.rs#allowed",
+    "scope": "Check object attachment type and identity; protection at targeting, blocking, damage and SBA.",
+    "limit": "Protection quality and enchant restriction projections are adapter facts, not verified text."
+  },
+  {
+    "ids": ["305.1","305.2"],
+    "module": "src/protocol/game/priority.rs",
+    "test": "tests/judge_integration.rs",
+    "kernel": "src/judge.rs#play_land",
+    "scope": "Hand land plays require active main, an empty stack and remaining allowance.",
+    "limit": "Does not prove the complete permission evaluation."
+  },
+  {
+    "ids": ["400.2","401.2","402.3","708.5"],
+    "module": "src/protocol/game/view.rs",
+    "test": "tests/judge_view.rs",
+    "kernel": "src/judge_view.rs#visibility",
+    "scope": "Separate private presentation, controlled face-down objects and public counts.",
+    "limit": "Visibility kernel only; authentication and serialized redaction are host/adapter obligations."
+  },
+  {
+    "ids": ["400.3","400.7","400.8","400.10","122.2"],
+    "module": "src/protocol/game/zones.rs",
+    "test": "tests/judge_zones.rs",
+    "kernel": "src/judge_zones.rs#destination",
+    "scope": "Redirect private destinations; determine fresh versus retained identity.",
+    "limit": "Does not prove every identity exception or all attachment choices."
+  },
+  {
+    "ids": ["500.7","502.3","504.1","508.8"],
+    "module": "src/protocol/game/turns.rs",
+    "test": "tests/judge_turns.rs",
+    "kernel": "src/judge_turns.rs#next_turn",
+    "scope": "Run actual extra turns and preserve the previous regular-turn anchor.",
+    "limit": "Turn increment only is proved; scheduler uses explicit input order."
+  },
+  {
+    "ids": ["506.4c","802.4"],
+    "module": "src/protocol/game/combat.rs",
+    "test": "tests/judge_defenders.rs",
+    "kernel": "src/judge_defenders.rs#legal_group",
+    "scope": "Retain defender seat when an attacked planeswalker leaves.",
+    "limit": "Seat provenance is outside the blocker group proof."
+  },
+  {
+    "ids": ["508.1d","509.1c"],
+    "module": "src/protocol/game/defenders.rs",
+    "test": "tests/judge_defenders.rs",
+    "kernel": "src/judge_defenders.rs#required_attacks",
+    "scope": "Enforce represented declaration constraints with limited search.",
+    "limit": "No arbitrary costs or combat requirement algebra."
+  },
+  {
+    "ids": ["510.1","510.2","702.19b"],
+    "module": "src/protocol/game/combat/damage.rs",
+    "test": "tests/judge_combat.rs",
+    "kernel": "src/judge_combat.rs#lethal_needed",
+    "scope": "Check assigned lethal damage before trample, using marked damage and deathtouch.",
+    "limit": "Battle defenders and some simultaneous replacement choices are unsupported."
+  },
+  {
+    "ids": ["510.4","702.4a","702.7a"],
+    "module": "src/protocol/game/combat/damage.rs",
+    "test": "tests/judge_combat.rs",
+    "kernel": "src/judge_combat.rs#strike_eligible",
+    "scope": "Use first-strike history for the second damage step.",
+    "limit": "Membership and history are supplied."
+  },
+  {
+    "ids": ["514.1","514.2","514.3a"],
+    "module": "src/protocol/game/turns.rs",
+    "test": "tests/judge_turns.rs",
+    "kernel": "src/judge_turns.rs#excess",
+    "scope": "Minimum cleanup discard count, cleanup and priority exception.",
+    "limit": "Does not establish the entire scheduler."
+  },
+  {
+    "ids": ["601.2b","601.2f","118.8","118.9","903.8"],
+    "module": "src/protocol/game/casting.rs",
+    "test": "tests/judge_casting.rs",
+    "kernel": "src/judge_casting.rs#generic",
+    "scope": "Checked cost additions, X, increase, commander tax, reduction and minimum mana floor.",
+    "limit": "Fixed lanes only; selection and order of adjustments are adapter inputs."
+  },
+  {
+    "ids": ["601.2c","601.2d"],
+    "module": "src/protocol/game/casting.rs",
+    "test": "tests/judge_casting.rs",
+    "kernel": "src/judge_casting.rs#allocate_share",
+    "scope": "Every selected target consumes a positive share and the sum must exhaust the specified amount.",
+    "limit": "One target group and fixed allocation total."
+  },
+  {
+    "ids": ["601.2g","601.2h","601.2i","119.4","602.2b","605.3b"],
+    "module": "src/protocol/game/casting.rs",
+    "test": "tests/judge_casting.rs",
+    "kernel": "src/judge_casting.rs#debit",
+    "scope": "Verify exact mana and pre-payment life affordability before commitment.",
+    "limit": "Does not prove replacement fidelity, nonmana instruction order or every activation window."
+  },
+  {
+    "ids": ["601.3","601.4","113.6b","602.2a"],
+    "module": "src/protocol/game/modes.rs",
+    "test": "tests/judge_modes.rs",
+    "kernel": "src/judge_modes.rs#eligible",
+    "scope": "Check typed casting and activation permissions, zone, timing and cost predicates.",
+    "limit": "Only the modeled eligibility gate, not all effect interactions."
+  },
+  {
+    "ids": ["603.4","603.7","603.7a","603.7b","603.7c","603.7d","603.7e","608.2a"],
+    "module": "src/protocol/game/triggers.rs",
+    "test": "tests/judge_triggers.rs",
+    "kernel": "src/judge_triggers.rs#transition",
+    "scope": "Collect and expire typed delayed triggers; recheck intervening conditions.",
+    "limit": "Choice grouping, observation provenance and conditions are not proved."
+  },
+  {
+    "ids": ["604.3","604.3a"],
+    "module": "src/protocol/game/definitions.rs",
+    "test": "tests/judge_definitions.rs",
+    "kernel": "src/judge_definitions.rs#formula",
+    "scope": "Evaluate represented all-zone characteristic definitions.",
+    "limit": "Arithmetic and stat combination only, not all formula sources."
+  },
+  {
+    "ids": ["608.2b","115.4","702.11b","702.18a"],
+    "module": "src/protocol/game/effects.rs",
+    "test": "tests/judge_effects.rs",
+    "kernel": "src/judge_effects.rs#permanent_target",
+    "scope": "Recheck represented permanent target characteristics on resolution.",
+    "limit": "Hexproof and shroud are scoped to battlefield objects."
+  },
+  {
+    "ids": ["613.1","613.7","613.8","707.2"],
+    "module": "src/protocol/game/layers.rs",
+    "test": "tests/judge_layers.rs",
+    "kernel": "src/judge_layers.rs#first_eligible",
+    "scope": "Select earliest eligible effect after the evaluator derives dependencies; project copiable characteristics.",
+    "limit": "Proof covers the selection, not dependency discovery."
+  },
+  {
+    "ids": ["614.5","614.6","615.6","616.1","120.4b","119.9","119.10","702.15e"],
+    "module": "src/protocol/game/changes.rs",
+    "test": "tests/judge_changes.rs",
+    "kernel": "src/judge_changes.rs#remaining",
+    "scope": "Order represented replacements, bound prevention, and aggregate simultaneous lifelink by source.",
+    "limit": "Arithmetic proof only. No general entry replacement order or arbitrary shields."
+  },
+  {
+    "ids": ["614.12","614.12a","616.1b","616.1c","707.5"],
+    "module": "src/protocol/game/entry.rs",
+    "test": "tests/judge_entry.rs",
+    "kernel": "src/judge_entry.rs#first_class",
+    "scope": "Rank eligible control, entry-copy and ordinary replacements before observing an entrant.",
+    "limit": "Not general replacement eligibility, not simultaneous entrants."
+  },
+  {
+    "ids": ["615.2","615.3","615.4","615.7","615.8"],
+    "module": "src/protocol/game/shields.rs",
+    "test": "tests/judge_shields.rs",
+    "kernel": "src/judge_shields.rs#spend",
+    "scope": "Consume remaining prevention across damage events and expire end-of-turn shields.",
+    "limit": "No general interaction of shared shields with simultaneous redirects."
+  },
+  {
+    "ids": ["700.2a","700.2d","700.2h","700.2i"],
+    "module": "src/protocol/game/modes.rs",
+    "test": "tests/judge_modes.rs",
+    "kernel": "src/judge_modes.rs#occurrence",
+    "scope": "Select multiple modes and apply occurrence budgets.",
+    "limit": "No triggering-mode chooser or general retargeting."
+  },
+  {
+    "ids": ["701.3a","701.3b"],
+    "module": "src/protocol/game/attachments.rs",
+    "test": "tests/judge_attachments.rs",
+    "kernel": "src/judge_attachments.rs#reattach",
+    "scope": "Reattachment updates the timestamp only on an actual change.",
+    "limit": "Object to object attachments only."
+  },
+  {
+    "ids": ["701.12a","701.12c"],
+    "module": "src/protocol/game/actions.rs",
+    "test": "tests/judge_actions.rs",
+    "kernel": "src/judge_actions.rs#life_exchange",
+    "scope": "All-or-none life exchange and checked delta before adjustment.",
+    "limit": "No overlapping life replacement chains."
+  },
+  {
+    "ids": ["701.12b"],
+    "module": "src/protocol/game/actions.rs",
+    "test": "tests/judge_actions.rs",
+    "kernel": "src/judge_actions.rs#control_pair",
+    "scope": "Pair eligibility and control-changing exchange.",
+    "limit": "No moving attacked defenders between controllers in combat."
+  },
+  {
+    "ids": ["701.14a","701.14c"],
+    "module": "src/protocol/game/effects/permanents.rs",
+    "test": "tests/judge_effects.rs",
+    "kernel": "src/judge_effects.rs#fight_damage",
+    "scope": "Use both pre-fight powers and double damage for a self-fight.",
+    "limit": "No general simultaneous event algebra."
+  },
+  {
+    "ids": ["701.23a","701.23b","701.24a","701.24e"],
+    "module": "src/protocol/game/keywords.rs",
+    "test": "tests/judge_keywords.rs",
+    "kernel": "src/judge_keywords.rs#inverse_of",
+    "scope": "Check supplied orders for typed searches and shuffles.",
+    "limit": "Only specified search profiles; permutations do not establish randomness."
+  },
+  {
+    "ids": ["701.27g"],
+    "module": "src/protocol/game/effects/permanents.rs",
+    "test": "tests/judge_faces.rs",
+    "kernel": "src/judge_faces.rs#next_transform",
+    "scope": "Ignore stale self-transformation instructions using the transform epoch.",
+    "limit": "No alternate conversion layout."
+  },
+  {
+    "ids": ["701.30a","701.30b","701.30c","701.30d"],
+    "module": "src/protocol/game/actions/cards.rs",
+    "test": "tests/judge_actions.rs",
+    "kernel": "src/judge_actions.rs#wins_clash",
+    "scope": "Clash with top cards and mana values.",
+    "limit": "Only represented mana-value classes."
+  },
+  {
+    "ids": ["701.34a"],
+    "module": "src/protocol/game/mechanics.rs",
+    "test": "tests/judge_mechanics.rs",
+    "kernel": "src/judge_mechanics.rs#proliferate_delta",
+    "scope": "Determine supported counter additions for represented recipients.",
+    "limit": "No unrepresented counters or arbitrary counter replacement classes."
+  },
+  {
+    "ids": ["701.39a"],
+    "module": "src/protocol/game/mechanics.rs",
+    "test": "tests/judge_mechanics.rs",
+    "kernel": "src/judge_mechanics.rs#least_toughness",
+    "scope": "Bolster selects a controlled creature using evaluated toughness.",
+    "limit": "Characteristics are supplied by the layer evaluator."
+  },
+  {
+    "ids": ["701.46a"],
+    "module": "src/protocol/game/mechanics.rs",
+    "test": "tests/judge_mechanics.rs",
+    "kernel": "src/judge_mechanics.rs#adapt_delta",
+    "scope": "Propose +1/+1 counters only if there are currently none.",
+    "limit": "Replacements and unrepresented adapt exceptions stay outside the kernel."
+  },
+  {
+    "ids": ["702.37c","702.37e","708.8"],
+    "module": "src/protocol/game/faces.rs",
+    "test": "tests/judge_faces.rs",
+    "kernel": "src/judge_faces.rs#turn_up",
+    "scope": "Check priority, actual controller, morph, successful payment and update timestamp.",
+    "limit": "Mana-only turn-up; eligibility projection is external."
+  },
+  {
+    "ids": ["704.3","704.5f","704.5g","704.5h","702.12b","603.10a","603.3b"],
+    "module": "src/protocol/game/settle.rs",
+    "test": "tests/judge_settle.rs",
+    "kernel": "src/judge_settle.rs#creature_fate",
+    "scope": "Classify represented deaths, observe pre-removal field and order pending triggers.",
+    "limit": "Fixed point, batching and LKI projection use the adapter."
+  },
+  {
+    "ids": ["704.5q"],
+    "module": "src/protocol/game/settle.rs",
+    "test": "tests/judge_settle.rs",
+    "kernel": "src/judge_settle.rs#cancel_pairs",
+    "scope": "Remove equal quantities of opposite P/T counters.",
+    "limit": "No general counter cap."
+  },
+  {
+    "ids": ["705.1","705.2","705.3"],
+    "module": "src/protocol/game/random.rs",
+    "test": "tests/judge_random.rs",
+    "kernel": "src/judge_random.rs#wins",
+    "scope": "Resolve coin calls and forced wins from recorded outcomes.",
+    "limit": "No fairness proof."
+  },
+  {
+    "ids": ["706.1a","706.2b","706.6"],
+    "module": "src/protocol/game/random.rs",
+    "test": "tests/judge_random.rs",
+    "kernel": "src/judge_random.rs#lowest",
+    "scope": "Validate die results and determine an attained minimum for ignored rolls.",
+    "limit": "Modifiers are declared, planar dice are not modeled."
+  },
+  {
+    "ids": ["707.9d"],
+    "module": "src/protocol/game/definitions.rs",
+    "test": "tests/judge_definitions.rs",
+    "kernel": "src/judge_definitions.rs#keep_stats",
+    "scope": "Filter definitions when copying with stat exceptions.",
+    "limit": "Exception metadata is supplied, not parsed from text."
+  },
+  {
+    "ids": ["733.1b"],
+    "module": "src/protocol/game/growth.rs",
+    "test": "tests/judge_growth.rs",
+    "kernel": "src/judge_growth.rs#reserve",
+    "scope": "Guarded single-lane mana growth and exact interior replay.",
+    "limit": "The proof checks arithmetic, not the external witness admission."
+  },
+  {
+    "ids": ["733.2a","733.2b","733.2c"],
+    "module": "src/protocol/game/shortcut.rs",
+    "test": "tests/judge_loop.rs",
+    "kernel": "src/judge_loop.rs#certify",
+    "scope": "Replay exact full-state recurrence and take an interior checkpoint.",
+    "limit": "Conditional on typed encoding and deterministic replay; no growth shortcut here."
+  },
+  {
+    "ids": ["733.4","733.5","104.4b"],
+    "module": "src/protocol/game/forced.rs",
+    "test": "tests/judge_loop.rs",
+    "kernel": "src/judge_loop.rs#forced",
+    "scope": "Only a replayed mandatory life retrigger and both declines authorize a draw.",
+    "limit": "Two-seat ordinary duel, single automatic life frame, no replacement effects."
+  },
+  {
+    "ids": ["734.1","734.2"],
+    "module": "src/protocol/game/transaction.rs",
+    "test": "tests/judge_admission.rs",
+    "kernel": "src/judge.rs#reversal",
+    "scope": "Restore the action checkpoint or retain independently activated tap mana.",
+    "limit": "No general reversal of hidden information changes."
+  },
+  {
+    "ids": ["801.2","801.2d","801.4","801.5a","801.5b","801.5c","801.6","801.7","801.10","801.13b","801.14","801.15","801.16","801.17"],
+    "module": "src/protocol/game/range.rs",
+    "test": "tests/judge_range.rs",
+    "kernel": "src/judge_range.rs#within",
+    "scope": "Check cyclic influence on a frozen seat ring and answer scope questions.",
+    "limit": "Only uniform radius; queries alone do not execute the affected rules."
+  },
+  {
+    "ids": ["810.8a","810.8c","704.6a","704.6b"],
+    "module": "src/protocol/game/team.rs",
+    "test": "tests/judge_team.rs",
+    "kernel": "src/judge_team.rs#settle",
+    "scope": "Adjudicate simultaneous team losses and protected teams.",
+    "limit": "Separate Two-Headed Giant resource state, not a shared-turn scheduler."
+  },
+  {
+    "ids": ["810.9","119.4b"],
+    "module": "src/protocol/game/team.rs",
+    "test": "tests/judge_team.rs",
+    "kernel": "src/judge_team.rs#pay_pair",
+    "scope": "Check both shared life contributions against a single total.",
+    "limit": "Resource-only team ruling."
+  },
+  {
+    "ids": ["901.9","901.9a","901.9b","901.9c","901.9d"],
+    "module": "src/protocol/game/formats/planar.rs",
+    "test": "tests/judge_formats.rs",
+    "kernel": "src/judge_formats.rs#roll_price",
+    "scope": "Planar die actions and costs over explicit supplementary decks.",
+    "limit": "No proof of card programs, random inputs or cross-stack handoff."
+  },
+  {
+    "ids": ["904.7","904.9","904.10","904.11","704.6e"],
+    "module": "src/protocol/game/formats/schemes.rs",
+    "test": "tests/judge_formats.rs",
+    "kernel": "src/judge_formats.rs#scheme_returns",
+    "scope": "Scheme entry and cleanup with explicit trigger information.",
+    "limit": "Not an automatic implementation of arbitrary scheme text."
+  }
+]

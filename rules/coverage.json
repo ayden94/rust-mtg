@@ -1,0 +1,527 @@
+[
+  {
+    "ids": ["101.4","603.2","603.3","603.3a","603.3b"],
+    "module": "src/protocol/combo/triggers.rs",
+    "scope": "v4 collect supported triggers, order by controller and active seat, and stack them.",
+    "gap": "No general simultaneous choice system, delayed triggers or triggers on triggering.",
+    "assessment": {"evidence":"scenario","test":"conformance/v4-apnap-differential.json"}
+  },
+  {
+    "ids": ["103.8a","508.8"],
+    "module": "src/turn.rs",
+    "scope": "v3 first turn skips draw; empty combat skips blockers and damage.",
+    "gap": "Requires the supplied turn number and the v3 assumption of no attackers.",
+    "assessment": {"evidence":"kernel","contract":"advance_turn","test":"tests/m65_turn.rs"}
+  },
+  {
+    "ids": ["104.3a","800.4a"],
+    "module": "src/protocol/mechanics/battle.rs",
+    "scope": "v6 departing seats in combat and reassigned control.",
+    "gap": "No general right to concede at any time, or complete departure cleanup.",
+    "assessment": {"evidence":"scenario","test":"conformance/v6-conformance.json"}
+  },
+  {
+    "ids": ["104.3b","104.4a","119.6","704.5a","704.5b"],
+    "module": "src/turn.rs",
+    "scope": "v3 same-state two-player losses from life and an empty draw marker before priority.",
+    "gap": "No proof of the external marker, loss prevention or alternate loss rules.",
+    "assessment": {"evidence":"kernel","contract":"check_sba","test":"tests/m65_turn.rs"}
+  },
+  {
+    "ids": ["104.3c","504.1"],
+    "module": "src/protocol/play/automation.rs",
+    "scope": "v3 draw one card or emit a failed draw before the loss check.",
+    "gap": "No multi-card draw instruction or draw replacement.",
+    "assessment": {"evidence":"scenario","test":"conformance/v3-differential.json"}
+  },
+  {
+    "ids": ["104.4b","733.4","733.5"],
+    "module": "src/loop_certificate.rs",
+    "scope": "v5 mandatory trigger chains require a certificate and no pending intervention to draw.",
+    "gap": "Assumes faithful signal classification and intervention projection.",
+    "assessment": {"evidence":"conditional","contract":"decide","test":"tests/m65_loops.rs"}
+  },
+  {
+    "ids": ["106.4"],
+    "module": "src/turn.rs",
+    "scope": "v3 clear the pool and record the previous amount on step exit.",
+    "gap": "No retention effects or proof of every way to produce mana.",
+    "assessment": {"evidence":"kernel","contract":"end_step","test":"tests/m65_turn.rs"}
+  },
+  {
+    "ids": ["107.4"],
+    "module": "src/protocol/play/mana.rs",
+    "scope": "v3 fixed colored, colorless and generic amounts.",
+    "gap": "No hybrid, Phyrexian or snow costs.",
+    "assessment": {"evidence":"scenario","test":"conformance/v3-differential.json"}
+  },
+  {
+    "ids": ["107.4a","107.4b","107.4c","601.2h"],
+    "module": "src/payments.rs",
+    "scope": "Fixed colored, colorless and generic mana payments: exact total and conserved remainder.",
+    "gap": "Does not prove cost ordering or nonmana payments; X must already be fixed.",
+    "assessment": {"evidence":"kernel","contract":"pay","test":"tests/m65_payments.rs"}
+  },
+  {
+    "ids": ["108.3","109.4","122.2","400.7"],
+    "module": "src/zone_kernel.rs",
+    "scope": "v2 ordinary moves retain the supplied physical card and owner, issue a fresh ID, constrain control and clear counters.",
+    "gap": "Does not determine starting ownership, exceptions or zone-change triggers.",
+    "assessment": {"evidence":"kernel","contract":"move_one","test":"tests/m65_zones.rs"}
+  },
+  {
+    "ids": ["111.2","701.7"],
+    "module": "src/protocol/combo/events.rs",
+    "scope": "v4 creation of typed tokens and trigger processing.",
+    "gap": "No arbitrary token copies or replacement of ownership.",
+    "assessment": {"evidence":"scenario","test":"conformance/v4-apnap-differential.json"}
+  },
+  {
+    "ids": ["117.1a","601.3"],
+    "module": "src/protocol/play/model.rs",
+    "scope": "v3 admits hand spells with instant or active-main empty-stack timing.",
+    "gap": "No general evaluation of permission or prohibition effects.",
+    "assessment": {"evidence":"scenario","test":"tests/v3.rs"}
+  },
+  {
+    "ids": ["117.1d","605.3a","605.3b"],
+    "module": "src/protocol/play/choices.rs",
+    "scope": "v3 basic land activation at priority or while choosing payment immediately adds mana.",
+    "gap": "No arbitrary mana request inside resolution.",
+    "assessment": {"evidence":"scenario","test":"conformance/v3-differential.json"}
+  },
+  {
+    "ids": ["117.2c","500.1","500.3","502.3","502.4","503.1","505.1","514.3"],
+    "module": "src/protocol/play/automation.rs",
+    "scope": "v3 automatic untap and ordinary step entry and cleanup.",
+    "gap": "No untap restrictions, extra phases or cleanup priority exceptions.",
+    "assessment": {"evidence":"scenario","test":"conformance/v3-differential.json"}
+  },
+  {
+    "ids": ["117.3","601.2","601.2c","601.2i"],
+    "module": "src/protocol/play/choices.rs",
+    "scope": "v3 negotiate target, commit a paid life spell and return to a priority check.",
+    "gap": "No modes, arbitrary target groups, cast triggers or general casting rollback.",
+    "assessment": {"evidence":"scenario","test":"conformance/v3-differential.json"}
+  },
+  {
+    "ids": ["117.3d","117.4","500.2"],
+    "module": "src/turn.rs",
+    "scope": "v3 two consecutive passes select resolution or end the step.",
+    "gap": "No multiplayer pass cycle, mana announcement or full resolution proof.",
+    "assessment": {"evidence":"kernel","contract":"pass_priority","test":"tests/m65_turn.rs"}
+  },
+  {
+    "ids": ["117.5","704.3"],
+    "module": "src/turn.rs",
+    "scope": "v3 stop priority on supported losses; otherwise hand it back or finish cleanup.",
+    "gap": "Not a proof of the v4 trigger queue or a general fixed point.",
+    "assessment": {"evidence":"kernel","contract":"check_sba","test":"tests/m65_turn.rs"}
+  },
+  {
+    "ids": ["118.9"],
+    "module": "src/payments.rs",
+    "scope": "v6 successful cost locking requires an offered alternative or normal cost.",
+    "gap": "Adapter constructs and sorts the available options; no general alternative costs.",
+    "assessment": {"evidence":"kernel","contract":"lock","test":"tests/m65_payments.rs"}
+  },
+  {
+    "ids": ["119.3"],
+    "module": "src/numbers.rs",
+    "scope": "v1 exact signed target delta and preservation of the other total.",
+    "gap": "No general rule preventing life changes or replacing life events.",
+    "assessment": {"evidence":"kernel","contract":"apply_effect","test":"tests/m65_numbers.rs"}
+  },
+  {
+    "ids": ["120.3","120.4"],
+    "module": "src/protocol/combo/events.rs",
+    "scope": "v4 redirected damage, life and damage marks.",
+    "gap": "Not the full damage pipeline or all recipient types.",
+    "assessment": {"evidence":"scenario","test":"conformance/v4-trigger-differential.json"}
+  },
+  {
+    "ids": ["305.1","305.2"],
+    "module": "src/protocol/play/choices.rs",
+    "scope": "v3 one basic land from hand in the active main phase with empty stack.",
+    "gap": "No additional land allowances or play from other zones.",
+    "assessment": {"evidence":"inspection"}
+  },
+  {
+    "ids": ["400.2","401.2","402.3"],
+    "module": "src/zone_kernel.rs",
+    "scope": "v2 hide both libraries and the opposing hand from baseline descriptions.",
+    "gap": "No look or reveal permissions, hand ordering, hidden public objects or authentication.",
+    "assessment": {"evidence":"kernel","contract":"descriptions","test":"tests/m65_zones.rs"}
+  },
+  {
+    "ids": ["400.3"],
+    "module": "src/zone_kernel.rs",
+    "scope": "v2 expects the caller to normalize the destination.",
+    "gap": "A foreign private destination is rejected, not redirected.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["400.7e","603.6","603.6c","603.10a"],
+    "module": "src/protocol/combo/triggers.rs",
+    "scope": "v4 capture own-death context and track first graveyard identity.",
+    "gap": "Not every zone-change or last-known-information rule.",
+    "assessment": {"evidence":"scenario","test":"conformance/v4-apnap-differential.json"}
+  },
+  {
+    "ids": ["401.3"],
+    "module": "src/zone_kernel.rs",
+    "scope": "v2 count objects in a selected library.",
+    "gap": "Viewer authentication and special access permissions are external.",
+    "assessment": {"evidence":"kernel","contract":"count","test":"tests/m65_zones.rs"}
+  },
+  {
+    "ids": ["404.3","514.1"],
+    "module": "src/protocol/play/choices.rs",
+    "scope": "v3 explicit ordered cleanup discards.",
+    "gap": "Fixed hand limit; no general simultaneous graveyard ordering.",
+    "assessment": {"evidence":"inspection"}
+  },
+  {
+    "ids": ["504.2","507.2","511.1","513.1"],
+    "module": "src/protocol/play/automation.rs",
+    "scope": "v3 route step entry through the active player loss check.",
+    "gap": "Only the ordinary, empty combat turn path.",
+    "assessment": {"evidence":"inspection"}
+  },
+  {
+    "ids": ["508.1","508.1f","510.1"],
+    "module": "src/protocol/mechanics/combat.rs",
+    "scope": "v6 attacker declarations and combat damage assignments for simultaneous application.",
+    "gap": "No combat taxes, battles, planeswalkers or general damage replacement.",
+    "assessment": {"evidence":"scenario","test":"conformance/v6-conformance.json"}
+  },
+  {
+    "ids": ["508.1a","509.1a"],
+    "module": "src/protocol/mechanics/combat.rs",
+    "scope": "v6 checks creature eligibility, controller, tapping and valid opposing attacks.",
+    "gap": "No battle or planeswalker defenders, or general declaration requirements.",
+    "assessment": {"evidence":"scenario","test":"src/protocol/mechanics/tests.rs"}
+  },
+  {
+    "ids": ["510.2"],
+    "module": "src/protocol/mechanics/battle.rs",
+    "scope": "v6 simultaneous lethal hits precede death processing.",
+    "gap": "No replacement of the damage batch.",
+    "assessment": {"evidence":"scenario","test":"src/protocol/mechanics/tests.rs"}
+  },
+  {
+    "ids": ["510.4","702.7a"],
+    "module": "src/protocol/mechanics/combat/progression.rs",
+    "scope": "v6 first strike damage step and participation history.",
+    "gap": "Only the modeled combat roster and keywords.",
+    "assessment": {"evidence":"scenario","test":"conformance/v6-conformance.json"}
+  },
+  {
+    "ids": ["601.1","601.1a"],
+    "module": "src/protocol/play/model.rs",
+    "scope": "Typed actions distinguish land plays from spell casts.",
+    "gap": "No Oracle wording migration or generic play instruction.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["601.2a"],
+    "module": "src/protocol/play/choices.rs",
+    "scope": "v3 commits a fresh stack object and controller.",
+    "gap": "Stack insertion is deferred until payment; no general proposal-time layer changes.",
+    "assessment": {"evidence":"scenario","test":"tests/v3.rs"}
+  },
+  {
+    "ids": ["601.2b","118.8"],
+    "module": "src/protocol/mechanics/casting.rs",
+    "scope": "v6 selects at most one alternative and distinct optional costs, plus mandatory additions.",
+    "gap": "No modes, splice, hybrid, Phyrexian or variable choices.",
+    "assessment": {"evidence":"scenario","test":"tests/m65_payments.rs"}
+  },
+  {
+    "ids": ["601.2d"],
+    "module": "src/protocol/play/model.rs",
+    "scope": "v3 and v6 support at most one target per spell.",
+    "gap": "No allocation among targets.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["601.2e"],
+    "module": "src/protocol/play/choices.rs",
+    "scope": "v3 checks caster, target and eligibility before paying.",
+    "gap": "No complete proposal or rollback engine.",
+    "assessment": {"evidence":"scenario","test":"conformance/v3-differential.json"}
+  },
+  {
+    "ids": ["601.2f"],
+    "module": "src/payments.rs",
+    "scope": "v6 lock constrains the success case for fixed mana additions, increases, reduction and floor.",
+    "gap": "Sorting and effect selection are external; no nonmana cost ordering.",
+    "assessment": {"evidence":"kernel","contract":"lock","test":"tests/m65_payments.rs"}
+  },
+  {
+    "ids": ["601.2g"],
+    "module": "src/protocol/play/choices.rs",
+    "scope": "v3 land mana can be added during the pending cast before payment.",
+    "gap": "No general activation window after locking the cost; v6 uses an existing pool.",
+    "assessment": {"evidence":"scenario","test":"tests/v3.rs"}
+  },
+  {
+    "ids": ["601.3a","601.3b","601.3c","601.3d","601.3e","601.3f","601.6a"],
+    "module": "src/protocol/play/model.rs",
+    "scope": "Eligibility uses a static hand profile.",
+    "gap": "No prospective characteristics, conditional flash, permission overrides or concealed exile casting.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["601.4","601.5"],
+    "module": "src/protocol/mechanics/casting.rs",
+    "scope": "v6 checks a fixed target and explicit costs.",
+    "gap": "No search over later choices to determine earlier permissions.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["601.6"],
+    "module": "src/protocol/play/choices.rs",
+    "scope": "Rechecking a static profile does not model a changing prohibition.",
+    "gap": "No legality boundary between proposal and payment, or rule-driven reversal.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["601.7","601.7a","601.7b"],
+    "module": "src/protocol/play/choices.rs",
+    "scope": "Only the casting player submits a selection.",
+    "gap": "No opponent-made or shared casting choices.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["601.8"],
+    "module": "src/protocol/mechanics/casting.rs",
+    "scope": "Cost modifiers are data on individual hand spells.",
+    "gap": "No cost-changing spells that affect other casts.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["602.2a","602.2b","605.1a","608.2d","701.26"],
+    "module": "src/protocol/combo.rs",
+    "scope": "v4 typed mana and stack activations, untap and optional resolution choices.",
+    "gap": "No general ability classification or hidden-zone activations.",
+    "assessment": {"evidence":"scenario","test":"conformance/v4-mana-differential.json"}
+  },
+  {
+    "ids": ["608.2b"],
+    "module": "src/protocol/mechanics/scenario/spells.rs",
+    "scope": "v6 recheck target after another spell removes the creature.",
+    "gap": "Not multi-target resolution.",
+    "assessment": {"evidence":"scenario","test":"conformance/v6-conformance.json"}
+  },
+  {
+    "ids": ["608.2c","608.2n","704.4"],
+    "module": "src/protocol/play/automation.rs",
+    "scope": "v3 resolve life instructions in order and move the spell before a loss check.",
+    "gap": "Only typed life spells.",
+    "assessment": {"evidence":"scenario","test":"conformance/v3-differential.json"}
+  },
+  {
+    "ids": ["613.1","613.7","613.8"],
+    "module": "src/protocol/mechanics/layers/evaluation.rs",
+    "scope": "v6 typed layers, timestamps, selector dependencies and locked targets.",
+    "gap": "No general dependency inference for arbitrary effects.",
+    "assessment": {"evidence":"scenario","test":"src/protocol/mechanics/tests.rs"}
+  },
+  {
+    "ids": ["614.1","614.5","614.6","616.1","616.1e","616.1f"],
+    "module": "src/protocol/combo/events.rs",
+    "scope": "v4 choose among applicable local replacements and re-evaluate without reuse.",
+    "gap": "Not all replacement priorities or simultaneous player choices.",
+    "assessment": {"evidence":"scenario","test":"conformance/v4-mana-differential.json"}
+  },
+  {
+    "ids": ["615.1"],
+    "module": "src/protocol/combo/events.rs",
+    "scope": "v4 typed prevention before event commit.",
+    "gap": "No general prevention shields.",
+    "assessment": {"evidence":"inspection"}
+  },
+  {
+    "ids": ["701.8","701.21"],
+    "module": "src/protocol/combo/events.rs",
+    "scope": "v4 sacrifice the source and destroy a selected object.",
+    "gap": "No general regeneration or alternate destruction outcomes.",
+    "assessment": {"evidence":"scenario","test":"conformance/v4-trigger-differential.json"}
+  },
+  {
+    "ids": ["701.24a"],
+    "module": "src/zone_kernel.rs",
+    "scope": "v2 supplied orders preserve objects and other zones; no sampling claim.",
+    "gap": "Checks a recorded permutation, not randomness or secrecy of sampling.",
+    "assessment": {"evidence":"kernel","contract":"shuffle","test":"tests/m65_zones.rs"}
+  },
+  {
+    "ids": ["701.24b","701.24e"],
+    "module": "src/zone_kernel.rs",
+    "scope": "v2 checks a supplied order.",
+    "gap": "No exclusion of searched cards or dispatch of shuffle triggers.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["701.27","712.15"],
+    "module": "src/face_transition.rs",
+    "scope": "v6 transforming battlefield object preserves identity and controller.",
+    "gap": "No general conversion, eligibility computation or effect lifetime proof.",
+    "assessment": {"evidence":"kernel","contract":"transform","test":"tests/m65_faces.rs"}
+  },
+  {
+    "ids": ["702.12b","704.5h"],
+    "module": "src/protocol/mechanics/battle.rs",
+    "scope": "v6 deathtouch and indestructibility in creature death checks.",
+    "gap": "No general destruction or damage history across turns.",
+    "assessment": {"evidence":"inspection"}
+  },
+  {
+    "ids": ["702.19a"],
+    "module": "src/protocol/mechanics/combat.rs",
+    "scope": "v6 trample with a deathtouch source requires lethal assignment before player damage.",
+    "gap": "Only the modeled player defenders.",
+    "assessment": {"evidence":"scenario","test":"src/protocol/mechanics/tests.rs"}
+  },
+  {
+    "ids": ["704.1","704.2"],
+    "module": "src/protocol/combo/sba.rs",
+    "scope": "v4 automatic batches do not create stack objects for the actions themselves.",
+    "gap": "Only the implemented conditions and scheduler windows.",
+    "assessment": {"evidence":"scenario","test":"conformance/v4-counter-differential.json"}
+  },
+  {
+    "ids": ["704.1a"],
+    "module": "src/protocol/combo/model.rs",
+    "scope": "Trigger patterns match three event kinds.",
+    "gap": "No generic state triggers distinct from automatic actions.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["704.5","704.5f"],
+    "module": "src/protocol/combo/sba.rs",
+    "scope": "v4 creature death on reduced toughness.",
+    "gap": "Only the supported SBA batch, not all entries in the list.",
+    "assessment": {"evidence":"scenario","test":"conformance/v4-counter-differential.json"}
+  },
+  {
+    "ids": ["704.5c","704.5e","704.5i","704.5j","704.5k"],
+    "module": "src/protocol/combo/sba.rs",
+    "scope": "Neither the v4 adjustment list nor the v6 death batch has these checks.",
+    "gap": "No poison, copy cleanup, loyalty, legend or world check.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["704.5d","704.5m","704.5q"],
+    "module": "src/protocol/combo/sba.rs",
+    "scope": "v4 removes off-field tokens, checks an enchanted creature and cancels paired counters.",
+    "gap": "Limited token profiles, creature-only attachment and two counter kinds.",
+    "assessment": {"evidence":"inspection"}
+  },
+  {
+    "ids": ["704.5g"],
+    "module": "src/protocol/mechanics/battle.rs",
+    "scope": "v6 checks lethal marked damage after the batch.",
+    "gap": "No general regeneration.",
+    "assessment": {"evidence":"scenario","test":"conformance/v6-conformance.json"}
+  },
+  {
+    "ids": ["704.5n","704.5p","704.5z"],
+    "module": "src/protocol/combo/sba.rs",
+    "scope": "Only a creature reference on an enchanted profile is tracked.",
+    "gap": "No Equipment, Fortification, general detachment or Role arbitration.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["704.5r","704.5s","704.5t","704.5u"],
+    "module": "src/protocol/combo/sba.rs",
+    "scope": "Counter checks handle opposite pairs and effective toughness.",
+    "gap": "No arbitrary cap, Saga, dungeon or sector check.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["704.5v","704.5w","704.5x","704.5y"],
+    "module": "src/protocol/mechanics/battle.rs",
+    "scope": "Battlefield SBA processing selects creatures.",
+    "gap": "No battle defense, Siege or protector checks.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["704.5aa"],
+    "module": "src/protocol/combo/sba.rs",
+    "scope": "v4 has no speed resource.",
+    "gap": "No speed initialization.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["704.6","704.6a","704.6b","704.6c","704.6d","704.6e","704.6f"],
+    "module": "src/protocol/mechanics/seating.rs",
+    "scope": "The roster tracks individual seats without a variant selector.",
+    "gap": "No team, Commander, scheme or phenomenon SBA dispatch.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["704.7"],
+    "module": "src/protocol/combo/sba.rs",
+    "scope": "The batch commits individual adjustments.",
+    "gap": "No replacement of multiple identical SBA results as one.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["704.8"],
+    "module": "src/protocol/mechanics/battle.rs",
+    "scope": "v6 matches death triggers against an evaluated field before removing the batch.",
+    "gap": "Only the typed subtype triggers and represented battlefield state.",
+    "assessment": {"evidence":"scenario","test":"src/protocol/mechanics/tests.rs"}
+  },
+  {
+    "ids": ["708.7"],
+    "module": "src/face_transition.rs",
+    "scope": "v6 paid turn-up checks supplied control and payment and keeps identity.",
+    "gap": "No proof of externally supplied controller or face eligibility.",
+    "assessment": {"evidence":"kernel","contract":"paid_turn_up","test":"tests/m65_faces.rs"}
+  },
+  {
+    "ids": ["708.8"],
+    "module": "src/protocol/mechanics/faces.rs",
+    "scope": "v6 restore visible characteristics after paid turn-up.",
+    "gap": "Not all copy and continuous effect interactions.",
+    "assessment": {"evidence":"scenario","test":"conformance/v6-conformance.json"}
+  },
+  {
+    "ids": ["733.1b","733.2a"],
+    "module": "src/replay_lift.rs",
+    "scope": "v5 full-state jumps for guarded growth from arbitrary offsets.",
+    "gap": "Requires observed path, codec and callback laws; no nested or cross-turn loops.",
+    "assessment": {"evidence":"conditional","contract":"certified_jump","test":"tests/m65_loops.rs"}
+  },
+  {
+    "ids": ["733.1c","733.3","733.6"],
+    "module": "src/protocol/loops.rs",
+    "scope": "v5 accepts fixed segments only.",
+    "gap": "No tournament policy, fragmented recurrence or general conditional alternatives.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["733.2b","733.2c"],
+    "module": "src/loop_certificate.rs",
+    "scope": "v5 two-player accept or shorten and checkpoint authorization.",
+    "gap": "Only checkpoint authorization is proved. Responder identity, action change and execution are adapter responsibilities.",
+    "assessment": {"evidence":"conditional","contract":"decide","test":"tests/m65_loops.rs"}
+  },
+  {
+    "ids": ["734.1","734.2"],
+    "module": "src/protocol/play/choices.rs",
+    "scope": "v3 can reject a single action or cancel a pending choice.",
+    "gap": "No transaction log to reverse prior payments, mana activations and their consequences, then restore priority.",
+    "assessment": {"evidence":"unsupported"}
+  },
+  {
+    "ids": ["903.8"],
+    "module": "src/protocol/mechanics/casting.rs",
+    "scope": "v6 models hand spells.",
+    "gap": "No commander casting from the command zone or commander tax.",
+    "assessment": {"evidence":"unsupported"}
+  }
+]

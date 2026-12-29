@@ -1,0 +1,383 @@
+use super::*;
+use crate::judge_settle::{cancel_pairs, creature_fate, CreatureFate};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub(super) fn observe(tx: &mut Tx, field: &[Object], occurrence: Occurrence) -> Result<()> {
+    let object = match occurrence.event {
+        Signal::Draws | Signal::GainLife | Signal::Upkeep | Signal::EndStep => None,
+        _ => occurrence.object,
+    };
+    for source in field {
+        tx.spend()?;
+        let controller = source.controller.ok_or(Stop::InvalidState {
+            reason: "triggerController",
+        })?;
+        for trigger in &source.front.triggers {
+            tx.spend()?;
+            if trigger.event != occurrence.event
+                || trigger.itself && object != Some(source.id)
+                || trigger.controlled && occurrence.actor != controller
+            {
+                continue;
+            }
+            if let Some(condition) = &trigger.condition {
+                if !triggers::matches(&tx.game, condition, controller)? {
+                    continue;
+                }
+            }
+            tx.game.waiting.push(Frame {
+                transform_epoch: None,
+                target_groups: Vec::new(),
+                condition: trigger.condition.clone(),
+                resolved_targets: None,
+                source: source.id,
+                controller,
+                spell: false,
+                targets: Vec::new(),
+                effects: trigger.effects.clone(),
+                target_kind: TargetKind::Any,
+                distribution: Vec::new(),
+                last_known: Some(Box::new(source.front.clone())),
+                last_controller: Some(controller),
+                related: occurrence.related,
+            });
+            tx.emit(
+                &["603.2", "603.3a"],
+                "triggered",
+                json!({"source": source.id, "controller": controller, "signal": occurrence.event,
+                    "actor": occurrence.actor, "object": object, "related": occurrence.related}),
+            );
+        }
+    }
+    triggers::observe(tx, field, &occurrence)
+}
+
+fn loss_rule(player: &Player, variant: Variant) -> Option<&'static str> {
+    if player.lost || player.cant_lose {
+        None
+    } else if player.life <= 0 {
+        Some("704.5a")
+    } else if player.failed_draw {
+        Some("704.5b")
+    } else if player.poison >= 10 {
+        Some("704.5c")
+    } else if variant == Variant::Commander
+        && player.commander_damage.values().any(|&damage| damage >= 21)
+    {
+        Some("704.6c")
+    } else {
+        None
+    }
+}
+
+fn permanent_rule(object: &Object) -> Result<Option<&'static str>> {
+    let face = &object.front;
+    let status = &object.status;
+    if face.types.contains(&Kind::Battle) {
+        return Err(unsupported("704.5x", "battleProtectorNotRepresented"));
+    }
+    if face.subtypes.iter().any(|s| s == "Saga") {
+        return Err(unsupported("704.5s", "chapterAbilitiesNotRepresented"));
+    }
+    if face.types.contains(&Kind::Planeswalker) && status.loyalty == 0 {
+        return Ok(Some("704.5i"));
+    }
+    if face.types.contains(&Kind::Creature) {
+        return Ok(
+            match creature_fate(
+                face.toughness,
+                status.damage,
+                status.deathtouch,
+                face.keywords.contains(&Keyword::Indestructible),
+            ) {
+                CreatureFate::Survives => None,
+                CreatureFate::ZeroToughness => Some("704.5f"),
+                CreatureFate::LethalDamage => Some("704.5g"),
+                CreatureFate::Deathtouch => Some("704.5h"),
+            },
+        );
+    }
+    Ok(None)
+}
+
+fn push_waiting(tx: &mut Tx) -> Result<()> {
+    let mut groups = BTreeMap::<Seat, Vec<Frame>>::new();
+    for frame in std::mem::take(&mut tx.game.waiting) {
+        tx.spend()?;
+        if tx.game.live(frame.controller) {
+            groups.entry(frame.controller).or_default().push(frame);
+        }
+    }
+    for seat in tx.game.apnap() {
+        let Some(mut frames) = groups.remove(&seat) else {
+            continue;
+        };
+        while !frames.is_empty() {
+            tx.spend()?;
+            let index = tx.choose(seat, "603.3b", frames.iter().map(|f| json!(f)).collect())?;
+            let mut frame = frames.remove(index);
+            if frame.transform_epoch.is_none() {
+                frame.transform_epoch = tx
+                    .game
+                    .objects
+                    .iter()
+                    .find(|o| o.id == frame.source)
+                    .map(|o| o.status.transforms);
+            }
+            tx.emit(
+                &["603.3", "603.3b"],
+                "putOnStack",
+                json!({"source": frame.source, "controller": seat}),
+            );
+            tx.game.stack.insert(0, frame);
+        }
+    }
+    Ok(())
+}
+
+fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
+    let mut burial = BTreeMap::<Id, &'static str>::new();
+    let mut detach = Vec::new();
+    let mut legends = BTreeMap::<(Seat, &str), Vec<Id>>::new();
+    let mut worlds = Vec::new();
+    for o in field {
+        tx.spend()?;
+        match attachments::check(o, field)? {
+            attachments::Check::Keep => {}
+            attachments::Check::Detach(rule) => detach.push((o.id, rule)),
+            attachments::Check::Bury => {
+                burial.insert(o.id, "704.5m");
+            }
+        }
+        if let Some(rule) = permanent_rule(o)? {
+            burial.insert(o.id, rule);
+        }
+        if o.front.legendary && !o.front.name.is_empty() {
+            let controller = o.controller.ok_or(Stop::InvalidState {
+                reason: "legendController",
+            })?;
+            legends
+                .entry((controller, &o.front.name))
+                .or_default()
+                .push(o.id);
+        }
+        if o.front.world {
+            worlds.push((o.status.timestamp, o.id));
+        }
+    }
+    if worlds.len() > 1 {
+        worlds.sort_unstable();
+        let newest = worlds[worlds.len() - 1];
+        let tied = worlds[worlds.len() - 2].0 == newest.0;
+        for (_, id) in worlds {
+            if tied || id != newest.1 {
+                burial.entry(id).or_insert("704.5k");
+            }
+        }
+    }
+
+    let moved: BTreeSet<_> = tx.events[event_start..]
+        .iter()
+        .filter(|e| e.event == "moved")
+        .filter_map(|e| e.details["newId"].as_u64())
+        .collect();
+    let mut commanders = Vec::new();
+    let order = tx.game.apnap();
+    let mut losers = Vec::new();
+    for &seat in &order {
+        tx.spend()?;
+        if let Some(rule) = loss_rule(tx.game.player(seat)?, tx.game.variant) {
+            losers.push(seat);
+            tx.emit(&[rule], "stateBasedLoss", json!({"player":seat}));
+        }
+        tx.game.player_mut(seat)?.failed_draw = false;
+        for (_, ids) in legends
+            .iter()
+            .filter(|((controller, _), ids)| *controller == seat && ids.len() > 1)
+        {
+            let keep = tx.choose(seat, "704.5j", ids.iter().map(|id| json!(id)).collect())?;
+            for &id in ids.iter().filter(|&&id| id != ids[keep]) {
+                burial.entry(id).or_insert("704.5j");
+            }
+        }
+        if tx.game.variant == Variant::Commander {
+            let eligible: Vec<_> = tx
+                .game
+                .objects
+                .iter()
+                .filter(|o| {
+                    o.owner == seat
+                        && o.commander
+                        && matches!(o.zone, Zone::Graveyard | Zone::Exile)
+                        && moved.contains(&o.id)
+                        && !tx.commander_checked.contains(&o.id)
+                })
+                .map(|o| o.id)
+                .collect();
+            for id in eligible {
+                tx.spend()?;
+                tx.commander_checked.insert(id);
+                if tx.choose(
+                    seat,
+                    "903.9a",
+                    vec![json!({"stay":id}), json!({"command":id})],
+                )? == 1
+                {
+                    commanders.push((id, seat));
+                }
+            }
+        }
+    }
+
+    let ceased: Vec<_> = tx
+        .game
+        .objects
+        .iter()
+        .filter(|o| o.token && o.zone != Zone::Battlefield)
+        .map(|o| o.id)
+        .collect();
+    let mut changed =
+        !burial.is_empty() || !losers.is_empty() || !ceased.is_empty() || !commanders.is_empty();
+    for (id, rule) in detach {
+        attachments::detach(tx, id, rule)?;
+        changed = true;
+    }
+    for o in field {
+        tx.spend()?;
+        let (plus, minus) = (o.status.plus, o.status.minus);
+        if plus != 0 && minus != 0 {
+            let remaining = cancel_pairs(plus, minus);
+            let status = &mut tx.game.object_mut(o.id)?.status;
+            (status.plus, status.minus) = remaining;
+            tx.emit(
+                &["704.5q"],
+                "cancelCounters",
+                json!({"object":o.id,"pairs":plus.min(minus)}),
+            );
+            changed = true;
+        }
+        if o.status.deathtouch {
+            tx.game.object_mut(o.id)?.status.deathtouch = false;
+        }
+    }
+    for id in ceased {
+        tx.spend()?;
+        tx.game.objects.retain(|o| o.id != id);
+        tx.game.stack.retain(|f| !f.spell || f.source != id);
+        tx.emit(&["704.5d"], "tokenCeased", json!({"object":id}));
+    }
+    for (id, owner) in commanders {
+        zones::relocate(
+            tx,
+            Movement {
+                id,
+                zone: Zone::Command,
+                player: owner,
+                bottom: false,
+            },
+        )?;
+    }
+    for seat in order {
+        let mut objects: Vec<_> = field
+            .iter()
+            .filter(|o| o.owner == seat && burial.contains_key(&o.id))
+            .collect();
+        while !objects.is_empty() {
+            tx.spend()?;
+            let index = tx.choose(seat, "404.3", objects.iter().map(|o| json!(o.id)).collect())?;
+            let o = objects.remove(index);
+            let rule = burial[&o.id];
+            tx.emit(&[rule, "704.3"], "stateBasedMove", json!({"object":o.id}));
+            let waiting = tx.game.waiting.len();
+            let events = tx.events.len();
+            let new_id = zones::relocate(
+                tx,
+                Movement {
+                    id: o.id,
+                    zone: Zone::Graveyard,
+                    player: seat,
+                    bottom: false,
+                },
+            )?;
+            // A single movement observes its own field. Replace its registrations
+            // with observations from before *any* member of this batch changed.
+            tx.game.waiting.truncate(waiting);
+            let mut traces = tx.events.split_off(events);
+            traces.retain(|e| e.event != "triggered");
+            tx.events.extend(traces);
+            let actor = o.controller.ok_or(Stop::InvalidState {
+                reason: "departingController",
+            })?;
+            for event in [Signal::Leaves, Signal::Dies] {
+                if event == Signal::Dies && tx.game.object(new_id)?.zone != Zone::Graveyard {
+                    continue;
+                }
+                observe(
+                    tx,
+                    field,
+                    Occurrence {
+                        event,
+                        actor,
+                        object: Some(o.id),
+                        related: Some(new_id),
+                    },
+                )?;
+            }
+        }
+    }
+    if !losers.is_empty() {
+        variants::leave(tx, &losers)?;
+    }
+    Ok(changed)
+}
+
+// Each supported SBA removes a player, a permanent, a token, a commander
+// outside command, or a counter pair. Later components may grow when earlier
+// ones shrink (notably when a commander dies), so compare lexicographically.
+fn rank(game: &Game) -> (usize, usize, usize, usize, usize, usize) {
+    (
+        game.players.iter().filter(|p| !p.lost).count(),
+        game.objects
+            .iter()
+            .filter(|o| o.zone == Zone::Battlefield)
+            .count(),
+        game.objects.len(),
+        game.objects
+            .iter()
+            .filter(|o| o.commander && o.zone != Zone::Command)
+            .count(),
+        game.objects
+            .iter()
+            .filter(|o| o.status.plus > 0 && o.status.minus > 0)
+            .count(),
+        game.objects
+            .iter()
+            .filter(|o| o.status.attached_to.is_some())
+            .count(),
+    )
+}
+
+pub(super) fn stabilize(tx: &mut Tx) -> Result<()> {
+    let mut start = 0;
+    while tx.game.outcome.is_none() {
+        tx.spend()?;
+        let next_start = tx.events.len();
+        let field = layers::evaluate(&tx.game)?;
+        let before = rank(&tx.game);
+        if batch(tx, &field, start)? {
+            if tx.game.outcome.is_none() && rank(&tx.game) >= before {
+                return Err(Stop::Indeterminate {
+                    rule: "704.3",
+                    reason: "nondecreasingStateBasedBatch",
+                });
+            }
+        } else {
+            if tx.game.waiting.is_empty() {
+                break;
+            }
+            push_waiting(tx)?;
+        }
+        start = next_start;
+    }
+    Ok(())
+}

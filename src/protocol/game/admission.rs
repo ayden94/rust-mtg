@@ -1,0 +1,154 @@
+use super::*;
+use std::collections::HashSet;
+
+fn invalid(reason: &'static str) -> Stop {
+    Stop::InvalidState { reason }
+}
+
+fn validate_face(face: &Face) -> Result<()> {
+    if face.mana_lane.is_some_and(|n| n >= 6) || face.colors.iter().any(|&c| c >= 5) {
+        return Err(invalid("color"));
+    }
+    for ability in face.spell.iter().chain(&face.abilities) {
+        if ability.min_targets > ability.max_targets
+            || (ability.divide.is_some() && ability.max_targets == 0)
+        {
+            return Err(invalid("targetBounds"));
+        }
+    }
+    Ok(())
+}
+
+impl Game {
+    pub fn validate(&self) -> Result<()> {
+        if !(2..=8).contains(&self.players.len()) || self.turn == 0 || self.next_id == 0 {
+            return Err(invalid("playersOrTurn"));
+        }
+        if self.objects.len() > 4096
+            || self.stack.len() + self.waiting.len() > 1024
+            || self.layers.len() > 128
+            || self.replacements.len() > 128
+        {
+            return Err(capacity());
+        }
+        if self.variant == Variant::Teams && self.players.iter().any(|p| p.team.is_none()) {
+            return Err(invalid("missingTeam"));
+        }
+        self.player(self.active)?;
+        self.player(self.priority)?;
+        if let Some(anchor) = self.resume_after {
+            self.player(anchor)?;
+        }
+        for &seat in &self.extra_turns {
+            self.player(seat)?;
+        }
+        if self.outcome.is_none() && !self.live(self.priority) {
+            return Err(invalid("departedPriority"));
+        }
+        let mut passed = HashSet::new();
+        if self
+            .passed
+            .iter()
+            .any(|&p| !self.live(p) || p == self.priority || !passed.insert(p))
+        {
+            return Err(invalid("passHistory"));
+        }
+        let mut expected = self.priority;
+        for &seat in self.passed.iter().rev() {
+            if self.next(seat)? != expected {
+                return Err(invalid("passHistory"));
+            }
+            expected = seat;
+        }
+        let mut objects = HashSet::new();
+        let mut cards = HashSet::new();
+        let mut spells = HashSet::new();
+        for object in &self.objects {
+            if object.id == 0
+                || object.id >= self.next_id
+                || !objects.insert(object.id)
+                || !cards.insert(object.card)
+            {
+                return Err(invalid("objectIdentity"));
+            }
+            self.player(object.owner)?;
+            let controlled = matches!(object.zone, Zone::Battlefield | Zone::Stack);
+            if object.controller.is_some() != controlled
+                || object.controller.is_some_and(|seat| !self.live(seat))
+                || (object.status.transformed && object.back.is_none())
+            {
+                return Err(invalid("controllerOrFace"));
+            }
+            validate_face(&object.front)?;
+            if let Some(back) = &object.back {
+                validate_face(back)?;
+            }
+            if let Some(copy) = &object.status.copy {
+                validate_face(copy)?;
+            }
+            if object.zone == Zone::Stack {
+                spells.insert(object.id);
+            }
+        }
+        for frame in self.stack.iter().chain(&self.waiting) {
+            if !frame.target_groups.is_empty() && frame.target_groups.len() != frame.targets.len() {
+                return Err(invalid("targetGroups"));
+            }
+            if let Some(seat) = frame.last_controller {
+                self.player(seat)?;
+            }
+            if !self.live(frame.controller) {
+                return Err(invalid("frameController"));
+            }
+        }
+        for frame in self.stack.iter().filter(|f| f.spell) {
+            if !spells.remove(&frame.source)
+                || self.object(frame.source)?.controller != Some(frame.controller)
+            {
+                return Err(invalid("stackIdentity"));
+            }
+        }
+        if !spells.is_empty() || self.waiting.iter().any(|f| f.spell) {
+            return Err(invalid("orphanSpell"));
+        }
+        let mut ids = HashSet::new();
+        for layer in &self.layers {
+            if !ids.insert(layer.id) || layer.changes.is_empty() {
+                return Err(invalid("layer"));
+            }
+            for change in &layer.changes {
+                if let Modification::Control(seat) = change {
+                    self.player(*seat)?;
+                }
+            }
+        }
+        ids.clear();
+        if self.replacements.iter().any(|r| !ids.insert(r.id)) {
+            return Err(invalid("replacementIdentity"));
+        }
+        range::validate(self)?;
+        for listener in &self.delayed {
+            listener.validate(self)?;
+        }
+        shields::validate(self)?;
+        defenders::validate(self)?;
+        entry::validate(self)?;
+        Ok(())
+    }
+
+    pub fn waiting_for_turn_action(&self) -> bool {
+        match self.step {
+            Step::DeclareAttackers | Step::DeclareBlockers => !self.combat.declared,
+            Step::FirstDamage | Step::CombatDamage => !self.combat.assigned,
+            Step::Cleanup => !self.cleanup_priority,
+            Step::Untap => true,
+            Step::Upkeep
+            | Step::Draw
+            | Step::PrecombatMain
+            | Step::BeginningCombat
+            | Step::EndCombat
+            | Step::PostcombatMain
+            | Step::End => false,
+        }
+    }
+}

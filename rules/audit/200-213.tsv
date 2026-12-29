@@ -1,0 +1,120 @@
+200.1	reference	src/protocol/state.rs	Inventory of possible card parts, not a requirement for one field per physical part.	Allow two face descriptions on one card.
+200.2	reference	src/protocol/state.rs	Points to the characteristic definition rather than making every card part copiable.	Distinguish power from artist credit in a copy review.
+200.3	partial	src/protocol/mechanics/battle.rs	Trigger resolution creates a creature from characteristics without a physical card; spell and card copies lack equivalent construction.	Copy a spell with its colors but no collector number.
+201.1	external	src/protocol/state.rs	The location of a printed title concerns card layout.	Moving the title on a frame leaves identity unchanged.
+201.2	unsupported	src/protocol/catalog.rs	Oracle ID lookup does not resolve localized names to English names.	Compare a French Island with an English Island as namesakes.
+201.2a	unsupported	src/protocol/state.rs	A single name string lacks overlap semantics and zones reject empty names.	Compare A/B with B/C as equal and two nameless objects as unequal.
+201.2b	unsupported	src/protocol/state.rs	No group predicate requires nonempty pairwise disjoint name sets.	Three distinctly named Demons and a nameless Demon fail a four-name check.
+201.2c	unsupported	src/protocol/state.rs	No directional different-name check distinguishes a nameless subject from a nameless comparator.	A differs from a nameless object but not conversely.
+201.3	reference	src/protocol/catalog.rs	Introduces interchangeable names as a distinct relation from literal spelling.	Document two equivalent English titles as one name class.
+201.3a	unsupported	src/protocol/catalog.rs	No equivalence lookup feeds name-sensitive abilities or rules.	A prohibition naming one interchangeable title catches the other.
+201.3b	unsupported	src/protocol/catalog/inventory.rs	Inventory deduplicates IDs but does not aggregate interchangeable deck entries or their legality.	Reject three copies under one title plus two under its alias at a four-copy limit.
+201.3c	external	src/protocol/catalog.rs	Printing an original edition cross-reference is a physical production convention.	Check a later printing points to the original set and number.
+201.4	unsupported	src/protocol/catalog.rs	Registered profiles offer no Oracle-wide card-name choice or token-only exclusion.	Allow Forest but reject a token label absent from Oracle card names.
+201.4a	unsupported	src/protocol/catalog.rs	No name-choice filter uses Oracle characteristics independently of format or active layers.	Reject Island as an artifact name even if animated into an artifact.
+201.4b	unsupported	src/protocol/mechanics/faces.rs	Layouts lack independently selectable split halves and half-specific qualification.	For a split instant and sorcery choose just the instant half when naming an instant.
+201.4c	unsupported	src/protocol/mechanics/faces.rs	No flip layout supplies modified characteristics for alternative-title selection.	Accept a flipped legendary title under a legendary-name restriction.
+201.4d	unsupported	src/protocol/mechanics/faces.rs	Battlefield orientation does not provide a back-only name eligibility query.	Name a land back under a land restriction despite a spell front.
+201.4e	unsupported	src/face_transition.rs	No paired definition exposes the combined meld title for selection.	Allow a combined creature name even when one component is a land.
+201.4f	unsupported	src/protocol/catalog.rs	Alternative spell titles and their modified attributes are absent from name choices.	Check Adventure, Omen and preparation titles against their own spell types.
+201.4g	unsupported	src/protocol/catalog.rs	There is no chosen-name state covering all interchangeable titles.	Choose title B and match cards titled either A or B in its class.
+201.5	partial	src/protocol/combo/model.rs	ObjectRef::Source binds instructions to one ID, but no named text is resolved into that binding.	Rename one of two namesakes and have its self-untap affect only itself.
+201.5a	unsupported	src/protocol/combo/model.rs	Context lacks a separate granting source retained through ability copies and public moves.	Copy a granted ability and track the original grantor when that ability exiles it.
+201.5b	unsupported	src/protocol/mechanics/layers.rs	GrantKeyword cannot transfer a named activated ability and rebind its self-reference.	Have B gain A's self-pump and verify B grows instead of A.
+201.5c	unsupported	src/protocol/catalog.rs	No text interpretation expands a shortened self-name to the full title.	Resolve a first-name self-reference to the full legendary source.
+201.6	unsupported	src/protocol/catalog.rs	No secondary-title normalization distinguishes decorative titles from interchangeable names.	Use only the Oracle title for deck counts and resolve promotional self-text to it.
+202.1	external	src/protocol/state.rs	Mana symbol placement varies by physical frame.	Moving a printed cost beside the art leaves it unchanged.
+202.1a	partial	src/payments.rs	Payment checks six required lanes and the generic remainder but cannot exchange life for Phyrexian symbols.	Require blue and colorless for {1}{U}{C}; allow life for {U/P}.
+202.1b	partial	src/payments.rs	Lock rejects an absent normal cost without an alternative but does not infer absence from card characteristics.	Distinguish missing cost from payable {0} and allow a costless land play.
+202.2	unsupported	src/protocol/state.rs	Object colors are supplied independently rather than calculated from mana symbols.	Derive red from {2}{R} on a neutral frame.
+202.2a	partial	src/protocol/mechanics/layers.rs	HasColor checks the five Color variants but no symbol decoder populates them.	Check W, U, B, R and G individually against the five color selectors.
+202.2b	unsupported	src/protocol/state.rs	No cost evaluation establishes colorlessness when colored symbols are absent.	Derive an empty color set from {3}{C} with no other color source.
+202.2c	unsupported	src/protocol/state.rs	No distinct-color union is computed from a multicolored cost.	Derive exactly white and black from {W}{B}{W}.
+202.2d	unsupported	src/protocol/play/mana.rs	Fixed payment lanes cannot recover the color contributions of hybrid or Phyrexian symbols.	Derive blue, red and green from {U/R}{G/P} even when paying life.
+202.2e	unsupported	src/protocol/state.rs	The indicator field never seeds object colors for costless cards.	A costless face with a green indicator must match green.
+202.2f	partial	src/protocol/mechanics/layers.rs	SetColors replaces a permanent's colors including with none; nonbattlefield color changes are absent.	Turn a blue permanent colorless and separately recolor a spell on the stack.
+202.3	unsupported	src/payments.rs	Payment totals check expenditure, not the mana value of an object's original cost.	Query {3}{U}{U} as five after a cost reduction.
+202.3a	unsupported	src/protocol/state.rs	An absent mana cost has no value calculation or face exception dispatch.	Return zero for a normal land but consult front costs for meld.
+202.3b	unsupported	src/protocol/mechanics/faces.rs	Back selection lacks front-cost inheritance and copied-back value handling.	Compare a transformed four-value permanent with a zero-value copy of its back.
+202.3c	unsupported	src/face_transition.rs	No meld provenance distinguishes summed component costs from a copy.	Meld fronts worth two and five; expect seven on the original and zero on its copy.
+202.3d	unsupported	src/protocol/mechanics/casting.rs	Spell selection tracks neither split halves nor fusion for mana value.	For halves worth two and three expect five in hand, two casting the first, five fused.
+202.3e	unsupported	src/protocol/mechanics/scenario.rs	Spell frames do not retain an X choice for zone-dependent valuation.	With X chosen as four, {X}{X}{R} has value nine on stack and one in hand.
+202.3f	unsupported	src/protocol/play/mana.rs	No symbol-level maximum exists for hybrid valuation.	Count {2/B}{W/U} as three even when paid with two mana.
+202.3g	unsupported	src/protocol/play/mana.rs	No Phyrexian symbol contributes a value independent of payment method.	Pay life for both symbols in {G/P}{G/P} and retain value two.
+202.4	partial	src/protocol/mechanics/casting.rs	Required and selected extra mana join one locked payment separately from normal cost; nonmana extras are absent.	Cast a one-mana spell with extra mana and a sacrifice while preserving value one.
+203.1	external	src/protocol/state.rs	Illustration placement and depicted actions are visual information only.	A winged illustration alone must not grant flying.
+204.1	external	src/protocol/state.rs	The indicator's shape and position describe a print convention.	Recognize a multicolor disk beside the type line as an indicator.
+204.2	unsupported	src/protocol/mechanics/layers.rs	HasColor reads colors without evaluating the indicator's full set.	A blue-red indicator must satisfy both color tests before later effects.
+205.1	reference	src/protocol/state.rs	Describes the type line's three categories rather than a type-changing operation.	Separate Legendary, Creature and Wizard into the appropriate categories.
+205.1a	unsupported	src/protocol/mechanics/layers.rs	AddType cannot replace type sets, preserve spell types selectively or remove orphaned subtypes.	Replace a damaged artifact creature with land; drop creature subtypes but retain damage.
+205.1b	partial	src/protocol/mechanics/layers.rs	AddType preserves prior types and subtypes but cannot selectively replace creature types during artifact animation.	Make an Elf enchantment creature a Golem artifact creature; retain enchantment but lose Elf.
+205.2	reference	src/protocol/state.rs	Heading groups the card-type rules.	Keep card types distinct from subtype choices.
+205.2a	partial	src/protocol/combo/model.rs	Kind drives matching for four permanent types but omits battle, planeswalker and other legal types.	Accept a Battle type while rejecting Siege as a card type.
+205.2b	partial	src/protocol/combo/model.rs	TargetRule matches any listed kind on a permanent but cannot apply this test to multitype spells.	Match an artifact creature with each target filter and repeat for a spell filter.
+205.2c	partial	src/protocol/mechanics/battle.rs	Resolved token triggers assign Creature, but spell and card copies lack type-bearing creation paths.	Test a created creature token and an instant copy against their respective type filters.
+205.3	reference	src/protocol/state.rs	Heading introduces subtype semantics.	Group land subtype questions separately from supertypes.
+205.3a	reference	src/protocol/state.rs	Describes the possible multiplicity of printed subtype entries.	Use Goblin and Wizard together on one creature fixture.
+205.3b	unsupported	src/protocol/state.rs	No type-aware tokenizer distinguishes creature phrases from whole planar names.	Split Time Lord Doctor into two subtypes but keep New Phyrexia whole on a plane.
+205.3c	unsupported	src/protocol/mechanics/layers.rs	HasSubtype checks a flat list without linking entries to their parent types.	On a land creature classify Forest under land and Dryad under creature.
+205.3d	unsupported	src/protocol/mechanics/layers.rs	ReplaceSubtype installs arbitrary strings without verifying the receiving object's types.	Prevent a pure creature from acquiring the land subtype Swamp.
+205.3e	unsupported	src/protocol/combo/model.rs	Choice inputs lack a single validated subtype selection for a requested family.	Accept Wizard alone, reject Wizard Elf or Mountain for a creature choice.
+205.3f	unsupported	src/protocol/catalog.rs	Oracle profile resolution provides no corrected subtype data for older printings.	Use the current creature type for an obsolete printed Summon line.
+205.3g	unsupported	src/protocol/state.rs	No artifact subtype vocabulary validates artifact-specific choices.	Accept Treasure and Vehicle but reject Aura as artifact types.
+205.3h	unsupported	src/protocol/state.rs	Enchantment subtypes have no recognized membership set.	Accept Room and Role as enchantment types but reject Equipment.
+205.3i	unsupported	src/protocol/catalog.rs	Basic land mana profiles do not classify land subtypes or identify the basic subset.	Recognize Gate and Plains as land types but only Plains as a basic type.
+205.3j	unsupported	src/protocol/state.rs	No planeswalker subtype registry distinguishes character types from full names.	Accept Jace but not Jace Beleren as a planeswalker subtype.
+205.3k	unsupported	src/protocol/state.rs	Instant and sorcery profiles lack a shared spell-subtype domain.	Recognize Lesson on both spell types and reject Wizard.
+205.3m	unsupported	src/protocol/mechanics/layers.rs	Free subtype matching does not enforce a common creature and kindred vocabulary.	Allow Time Lord on a kindred card and a creature, not Lord alone.
+205.3n	unsupported	src/protocol/state.rs	No planar subtype membership check handles named locations.	Recognize The Abyss as a planar type and reject Abyss alone.
+205.3p	unsupported	src/protocol/state.rs	Dungeon subtype validity is not restricted to Undercity.	Permit Undercity but reject a room name as a dungeon type.
+205.3q	unsupported	src/protocol/state.rs	The model has no battle-specific subtype constraint.	Accept Siege and reject Trap for a battle subtype.
+205.3r	unsupported	src/protocol/state.rs	No validation forbids subtype entries on types with no subtype family.	Reject a supplied subtype on each pure scheme, conspiracy, phenomenon and vanguard.
+205.4	reference	src/protocol/state.rs	Heading separates supertypes from card types.	Classify Snow as a supertype rather than a land type.
+205.4a	unsupported	src/protocol/state.rs	Unvalidated supertype strings do not enforce the legal vocabulary.	Permit Basic and Snow together but reject Forest as a supertype.
+205.4b	partial	src/protocol/mechanics/layers.rs	AddType and ReplaceSubtype leave supertypes intact but independent supertype edits are missing.	Animate a legendary snow land then remove Snow alone without losing Legendary or land.
+205.4c	unsupported	src/protocol/play/model.rs	BasicLand profiles are not classified by the Basic supertype or corrected historical characteristics.	Distinguish an old basic Forest from a nonbasic land with Forest subtype.
+205.4d	unsupported	src/protocol/combo/validity.rs	Validation excludes Legendary objects instead of settling same-controller legendary duplicates.	Let one controller keep either of two same-named legends while an opponent keeps theirs.
+205.4e	unsupported	src/protocol/play/model.rs	Spell timing checks never require a qualifying legendary creature or planeswalker.	Reject a legendary sorcery with only a legendary land; allow it with a legendary creature.
+205.4f	unsupported	src/protocol/combo/sba.rs	State-based checks lack world status and acquisition times.	With two world permanents of different ages retain only the newer one.
+205.4g	unsupported	src/protocol/mechanics/layers.rs	No selector classifies snow permanents by supertype rather than title.	Match a Snow artifact but not a nonsnow permanent named Snowfall.
+205.4h	unsupported	src/protocol/combo/sba.rs	No scheme settlement distinguishes ongoing schemes from ordinary ones.	Keep an ongoing scheme face up when an otherwise identical ordinary scheme is set aside.
+206.1	external	src/protocol/catalog.rs	The set icon identifies a printing, not an ability.	Swap edition symbols without changing a permanent's behavior.
+206.2	external	src/protocol/catalog.rs	Symbol inks and historical rarity conventions are printing metadata.	Do not infer an older black-symbol card is necessarily common.
+206.3	unsupported	src/protocol/catalog.rs	No original-set-by-name lookup implements the corrected expansion predicates.	Match a later reprint by its name's first set rather than its current symbol.
+206.3a	unsupported	src/protocol/catalog.rs	City in a Bottle lacks the Arabian Nights original-name membership test.	Match a reprinted City of Brass but not a Mountain printed in that set.
+206.3b	unsupported	src/protocol/catalog.rs	Golgothian Sylex has no Antiquities name filter for permanents.	Include a reprinted Ornithopter and exclude an unrelated artifact.
+206.3c	unsupported	src/protocol/catalog.rs	Apocalypse Chime lacks the Homelands permanent-name predicate.	Count a reprinted Serrated Arrows but not a similarly illustrated unrelated card.
+206.4	external	src/protocol/catalog/inventory.rs	Constructed printing eligibility and format exceptions are tournament policy.	Accept an older printing of a currently permitted card under the chosen format policy.
+206.5	reference	src/protocol/catalog.rs	Directs readers to the set archive without defining a gameplay operation.	Use the archive for symbol identification only.
+207.1	reference	src/protocol/state.rs	Identifies where ability text normally appears on a card.	Distinguish the ability text region from the collector footer.
+207.2	reference	src/protocol/state.rs	Introduces nonfunctional italic annotations, not an additional effect.	Changing annotation styling must not add an instruction.
+207.2a	reference	src/protocol/catalog.rs	Reminder prose explains an existing rule without a second ability.	Represent a keyword and its reminder as one ability.
+207.2b	reference	src/protocol/catalog.rs	Flavor prose supplies context rather than game instructions.	A story mentioning damage must not create a damage event.
+207.2c	reference	src/protocol/mechanics/layers.rs	Ability words label related effects without supplying independent keyword behavior.	Removing a landfall label leaves the explicit trigger intact.
+207.2d	reference	src/protocol/catalog.rs	Flavor words introduce particular abilities but create no reusable mechanic.	Rename a flavored ability heading without changing its effects.
+207.3	external	src/protocol/catalog.rs	Text-box watermarks are decorative print features.	A guild watermark alone grants neither color nor ability.
+207.4	reference	src/protocol/mechanics/layers.rs	The chaos icon annotates a plane trigger and supplies no separate instruction.	Count one written chaos trigger, not a second trigger for the icon.
+207.5	unsupported	src/protocol/catalog.rs	No Cryptic Spires deck choice injects two selected symbols into printed text and color identity.	Circle red and green; require both in identity and reject a third selection.
+208.1	partial	src/protocol/mechanics/combat.rs	Damage assignment uses evaluated power and lethal checks use toughness, but combat excludes creatures missing either stat.	A 2/3 assigns two and survives two marked damage; also test missing power.
+208.2	reference	src/protocol/state.rs	A star denotes a variable statistic whose evaluation depends on the following cases.	Distinguish a starred value from a literal printed zero.
+208.2a	partial	src/protocol/mechanics/layers.rs	DefineStats precedes ordinary setters but takes fixed integers, not all-zone formulas with unknown operands.	Evaluate one plus an unavailable chosen player's creature count as one in hand.
+208.2b	unsupported	src/protocol/mechanics/faces.rs	Turning up a face cannot choose replacement stats that become copiable values.	Choose 3/3 over 1/5 on entry, copy the 3/3 and verify zeroes off battlefield.
+208.3	partial	src/protocol/mechanics/battle/field.rs	Combat excludes noncreatures but evaluated characteristics do not suppress their printed stats on the battlefield.	A Vehicle has printed stats in hand and none on the battlefield until animated.
+208.3a	partial	src/protocol/mechanics/battle.rs	Installed effects persist across type reevaluation, but stat changes are not dormant on noncreatures.	Apply +1/+1 to an uncrewed 3/3 Vehicle and expose 4/4 only once crewed.
+208.4	reference	src/protocol/mechanics/layers.rs	Introduces base-stat terminology for setting and inspecting power or toughness.	Distinguish the base pair from the final adjusted pair.
+208.4a	partial	src/protocol/mechanics/layers.rs	SetStats runs before adjustments but cannot set only one component independently.	Set only power to four on a 2/3 then add +1/+1 for 5/4.
+208.4b	partial	src/protocol/mechanics/layers/evaluation.rs	Evaluation separates defining and setting layers from adjustments but exposes no intermediate base-stat query.	After setting 2/4 and adding +3/+3 report base 2/4 and current 5/7.
+208.5	unsupported	src/protocol/mechanics/scenario.rs	Scenario startup rejects missing creature stats instead of substituting zero per missing component.	Accept missing power with toughness two as 0/2 and settle missing toughness as zero.
+209.1	unsupported	src/protocol/state.rs	Printed loyalty never initializes battlefield loyalty counters or a zone-aware loyalty query.	A four-loyalty planeswalker entering from hand should receive four counters.
+209.2	unsupported	src/protocol/combo/model.rs	Activated costs lack loyalty symbols and per-permanent turn usage tracking.	Allow one main-phase activation with priority and empty stack; reject another ability that turn.
+210.1	unsupported	src/protocol/state.rs	Defense is not translated into entry counters or evaluated by zone.	A battle with defense five in hand enters with five defense counters.
+211.1	unsupported	src/protocol/play/model.rs	Cleanup assumes seven and no vanguard modifier adjusts opening or maximum hand size.	A minus-two modifier reduces both seven-card limits to five for its owner.
+212.1	unsupported	src/protocol/state.rs	Life totals enter as supplied values without vanguard setup arithmetic.	From twenty base life apply a plus-four modifier only to the owner for twenty-four.
+213.1	external	src/protocol/catalog.rs	Below-box production details are optional printing information.	Omit the footer on an older printing without changing play.
+213.1a	external	src/protocol/catalog.rs	Collector numbering formats and oversized numbers identify physical editions.	Allow a collector number larger than the displayed set total.
+213.1b	external	src/protocol/catalog.rs	The letter following a collector number describes printing rarity.	Changing a rarity letter alone must not alter abilities.
+213.1c	external	src/protocol/catalog.rs	Promotional attribution concerns distribution of a printing.	A promotional stamp must not change the card's name.
+213.1d	external	src/protocol/catalog.rs	An interchangeable printing's footer points to a specific related edition.	Read a set and number reference as printing provenance, not a second title.
+213.1e	external	src/protocol/catalog.rs	Set and language separators describe physical finish.	Distinguish premium and ordinary separators without changing game characteristics.
+213.1f	external	src/protocol/catalog.rs	Artist attribution uses different print-era markers.	Treat both a brush icon and an older illustration label as credit only.
+213.1g	external	src/protocol/catalog.rs	Trademark and copyright notices are publication metadata.	A revised copyright year must not change card behavior.

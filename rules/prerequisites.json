@@ -1,0 +1,212 @@
+[
+  {
+    "consumer": "117.4",
+    "needs": ["117.3d"],
+    "anchor": "src/turn.rs#pass_priority",
+    "reason": "v3 consecutive-pass handling requires the previous handoff and pass marker."
+  },
+  {
+    "consumer": "500.2",
+    "needs": ["117.4"],
+    "anchor": "src/turn.rs#pass_priority",
+    "reason": "v3 empty-stack step closure follows the second pass."
+  },
+  {
+    "consumer": "117.5",
+    "needs": ["704.3","603.3"],
+    "anchor": "src/protocol/combo/sba.rs#settle",
+    "reason": "v4 priority waits for a quiet state check and the trigger queue."
+  },
+  {
+    "consumer": "704.3",
+    "needs": ["704.5a","704.5b"],
+    "anchor": "src/turn.rs#check_sba",
+    "reason": "v3 priority checks use the same life totals and failed-draw marker."
+  },
+  {
+    "consumer": "704.3",
+    "needs": ["704.5f","704.5g","704.5h"],
+    "anchor": "src/protocol/mechanics/battle.rs#settle_batch",
+    "reason": "v6 collects creature deaths before mutating the field."
+  },
+  {
+    "consumer": "704.5f",
+    "needs": ["613.1"],
+    "anchor": "src/protocol/mechanics/battle/field.rs#combatants",
+    "reason": "v6 uses evaluated toughness and type, not printed values."
+  },
+  {
+    "consumer": "704.5g",
+    "needs": ["613.1","702.12b"],
+    "anchor": "src/protocol/mechanics/battle.rs#settle_batch",
+    "reason": "v6 lethal damage uses current toughness and indestructibility."
+  },
+  {
+    "consumer": "704.5h",
+    "needs": ["702.12b"],
+    "anchor": "src/protocol/mechanics/battle.rs#settle_batch",
+    "reason": "v6 deathtouch destruction observes indestructibility."
+  },
+  {
+    "consumer": "704.8",
+    "needs": ["613.1"],
+    "anchor": "src/protocol/mechanics/battle.rs#death_triggers",
+    "reason": "v6 snapshots evaluated types for the pre-removal field."
+  },
+  {
+    "consumer": "603.10a",
+    "needs": ["704.8"],
+    "anchor": "src/protocol/mechanics/battle.rs#settle_batch",
+    "reason": "v6 subtype death triggers inspect the field before simultaneous removal."
+  },
+  {
+    "consumer": "603.6c",
+    "needs": ["400.7","400.7e"],
+    "anchor": "src/protocol/combo/triggers.rs#register",
+    "reason": "v4 own-death frames capture the first new graveyard ID, not just physical identity."
+  },
+  {
+    "consumer": "603.3b",
+    "needs": ["101.4","603.3a"],
+    "anchor": "src/protocol/combo/triggers.rs#next_group",
+    "reason": "v4 active-seat order operates on waiting frames grouped by controller."
+  },
+  {
+    "consumer": "603.3",
+    "needs": ["603.2","603.3b"],
+    "anchor": "src/protocol/combo/triggers.rs#settle",
+    "reason": "v4 stack placement consumes registered frames in the selected group order."
+  },
+  {
+    "consumer": "603.2",
+    "needs": ["614.6"],
+    "anchor": "src/protocol/combo/events.rs#process",
+    "reason": "v4 triggers see the committed result after applicable rewrites, not an earlier proposal."
+  },
+  {
+    "consumer": "616.1f",
+    "needs": ["614.5"],
+    "anchor": "src/protocol/combo/events.rs#replace",
+    "reason": "v4 requeues the changed event carrying the already-used rule IDs."
+  },
+  {
+    "consumer": "614.6",
+    "needs": ["616.1f"],
+    "anchor": "src/protocol/combo/events.rs#process",
+    "reason": "v4 commits after rechecking the modified proposal."
+  },
+  {
+    "consumer": "601.3",
+    "needs": ["117.1a"],
+    "anchor": "src/protocol/play/model.rs#spell_to_cast",
+    "reason": "v3 hand spell admission uses the ordinary instant or sorcery window."
+  },
+  {
+    "consumer": "601.2e",
+    "needs": ["601.3","601.2c"],
+    "anchor": "src/protocol/play/choices.rs#act",
+    "reason": "v3 rechecks spell eligibility and proposed target before committing."
+  },
+  {
+    "consumer": "601.2f",
+    "needs": ["601.2b","118.8","118.9"],
+    "anchor": "src/payments.rs#lock",
+    "reason": "v6 locks the selected base, additions and modifiers before payment."
+  },
+  {
+    "consumer": "601.2g",
+    "needs": ["605.3a","605.3b"],
+    "anchor": "src/protocol/play/choices.rs#act",
+    "reason": "v3 can immediately add land mana while choosing a cast; not a v6 activation window."
+  },
+  {
+    "consumer": "601.2h",
+    "needs": ["601.2f"],
+    "anchor": "src/protocol/mechanics/scenario/spells.rs#cast",
+    "reason": "v6 payment uses the locked cost."
+  },
+  {
+    "consumer": "601.2h",
+    "needs": ["107.4a","107.4b","107.4c"],
+    "anchor": "src/payments.rs#pay",
+    "reason": "v6 exact payment constrains required lanes and the generic total."
+  },
+  {
+    "consumer": "601.2i",
+    "needs": ["601.2e","601.2h","400.7"],
+    "anchor": "src/protocol/play/choices.rs#act",
+    "reason": "v3 commits after admission and payment with a new stack identity."
+  },
+  {
+    "consumer": "602.2b",
+    "needs": ["601.2h"],
+    "anchor": "src/protocol/combo.rs#activate",
+    "reason": "v4 activation checks the specified mana component with the exact payment path."
+  },
+  {
+    "consumer": "605.3b",
+    "needs": ["605.1a"],
+    "anchor": "src/protocol/combo.rs#activate",
+    "reason": "v4 uses the mana classifier to bypass the normal stack."
+  },
+  {
+    "consumer": "608.2b",
+    "needs": ["613.1"],
+    "anchor": "src/protocol/mechanics/scenario/spells.rs#legal_target",
+    "reason": "v6 stat-change spells recheck the current evaluated creature list."
+  },
+  {
+    "consumer": "608.2c",
+    "needs": ["608.2b"],
+    "anchor": "src/protocol/combo.rs#action",
+    "reason": "v4 resolution schedules the typed instructions only for a legal target."
+  },
+  {
+    "consumer": "608.2n",
+    "needs": ["608.2c","400.7"],
+    "anchor": "src/protocol/play/automation.rs#resolve",
+    "reason": "v3 follows life instructions before moving the spell to a new graveyard object."
+  },
+  {
+    "consumer": "613.1",
+    "needs": ["613.7","613.8"],
+    "anchor": "src/protocol/mechanics/layers/evaluation.rs#evaluate",
+    "reason": "v6 orders pending layer operations by timestamps and dependencies."
+  },
+  {
+    "consumer": "508.1f",
+    "needs": ["508.1a"],
+    "anchor": "src/protocol/mechanics/combat.rs#declare_attackers",
+    "reason": "v6 emits taps only after attacker eligibility checks."
+  },
+  {
+    "consumer": "510.2",
+    "needs": ["510.1","510.4"],
+    "anchor": "src/protocol/mechanics/combat/progression.rs#advance",
+    "reason": "v6 emits the damage batch only after validating assignments in the current strike window."
+  },
+  {
+    "consumer": "708.7",
+    "needs": ["601.2h"],
+    "anchor": "src/protocol/mechanics/scenario/spells.rs#turn_up",
+    "reason": "v6 paid turn-up reuses exact mana payment; it is not a spell cast."
+  },
+  {
+    "consumer": "733.2c",
+    "needs": ["733.2a","733.2b"],
+    "anchor": "src/protocol/loops.rs#shortcut",
+    "reason": "v5 validates the segment and responder before applying the accepted length."
+  },
+  {
+    "consumer": "733.4",
+    "needs": ["733.1b","733.5"],
+    "anchor": "src/protocol/loops.rs#analyze",
+    "reason": "v5 draw decision needs a certified recurrence and the intervention decision."
+  },
+  {
+    "consumer": "104.4b",
+    "needs": ["733.4"],
+    "anchor": "src/protocol/loops.rs#analyze",
+    "reason": "v5 reports a loop draw only on mandatory evidence, not on a budget stop."
+  }
+]

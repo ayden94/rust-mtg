@@ -1,0 +1,152 @@
+113.1	reference	src/protocol/combo/model.rs	Introduces three meanings of ability rather than a game action.	Distinguish an object trait, a player trait and a pending activation.
+113.1a	partial	src/protocol/mechanics/layers.rs	Granted keywords affect combat but effects cannot grant arbitrary triggered programs.	Grant a creature a death trigger and verify it fires.
+113.1b	unsupported	src/protocol/state.rs	Players have no ability collection or grant mechanism.	Give one player hexproof and reject an opponent's targeting spell.
+113.1c	partial	src/protocol/combo/model.rs	Activation and trigger frames resolve independently but lack targetable stack object identities.	Select just one of two identical activations for countering.
+113.2	partial	src/protocol/combo/events.rs	Instructions affect sources, targeted permanents and players but lack arbitrary sets of recipients.	Resolve one ability affecting its source and all other creatures.
+113.2a	reference	src/protocol/mechanics/combat.rs	Benefit is not a criterion for classifying an ability.	Count defender as an ability despite its attack restriction.
+113.2b	partial	src/protocol/mechanics/casting.rs	Spell-specific optional and alternative payments change totals but are not removable card abilities.	Remove a card's alternative-cost ability before announcing the spell.
+113.2c	partial	src/protocol/combo/triggers.rs	Indexed triggers fire separately but keyword grants deduplicate and text paragraphs are not interpreted.	Two matching death abilities should enqueue two frames.
+113.2d	partial	src/protocol/combo/events.rs	One-shot effects and battlefield prevention work but replacement programs cover only fixed events.	Apply a permanent's life-gain replacement to a one-shot gain.
+113.3	reference	src/protocol/combo/model.rs	Classifies ability families without specifying a separate transition.	Classify resolution instructions separately from static, activated and triggered abilities.
+113.3a	partial	src/protocol/play/automation.rs	Life spells execute ordered instructions but the profile cannot separate other abilities on the same spell.	Resolve a sorcery without executing its cycling trigger.
+113.3b	partial	src/protocol/combo.rs	Paid nonmana activations stack at priority but lack explicit countering and bespoke activation restrictions.	Counter a paid activation without refunding its cost.
+113.3c	partial	src/protocol/combo/triggers.rs	Selected events queue frames until priority; arbitrary conditions and delayed triggers are absent.	Queue an upkeep trigger before granting priority.
+113.3d	partial	src/protocol/mechanics/layers/evaluation.rs	Source presence gates continuous changes but losing the generating ability is not checked.	Strip a static bonus from a source that stays in play.
+113.4	partial	src/protocol/play/choices.rs	Basic lands produce mana during casting without stacking; triggered mana and resolution payments lack this path.	Trigger extra mana from tapping a land and spend it immediately.
+113.5	unsupported	src/protocol/combo.rs	No loyalty activation class or per-permanent use history exists.	Reject a second loyalty activation after control changes that turn.
+113.6	partial	src/protocol/combo/model.rs	Activations require permanents and life spells resolve from stack entries; no common zone applicability rule exists.	Move a static source to hand and verify its bonus ends.
+113.6a	partial	src/protocol/mechanics/layers/evaluation.rs	Characteristic-defining effects receive layer precedence only on the evaluated battlefield.	Compute defining power in exile and before setup.
+113.6b	unsupported	src/protocol/combo/model.rs	Ability profiles cannot specify an allowed zone list.	Enable a graveyard-only ability exclusively in its stated zone.
+113.6c	unsupported	src/protocol/combo/model.rs	No exclusion-based zone scope covers pregame or outside-game objects.	Evaluate an ability everywhere except hand, including before play.
+113.6d	partial	src/protocol/mechanics/scenario/spells.rs	Casting locks a spell's own alternate price but does so from hand without evaluating stack abilities.	Apply a cost modifier dependent on the proposed spell's stack characteristics.
+113.6e	partial	src/protocol/play/model.rs	Hand casting checks speed but cannot distinguish direct casting restrictions from ones granted only on stack.	Compare a direct timing restriction with a granted one during proposal.
+113.6f	unsupported	src/protocol/play/model.rs	Hand membership is fixed rather than determined by globally active casting permissions.	Permit a card's own graveyard casting permission from that zone.
+113.6g	unsupported	src/protocol/mechanics/scenario.rs	Stack frames have no counter or copy protection checks.	Attempt to copy a spell that forbids copying on the stack.
+113.6h	unsupported	src/protocol/combo/events.rs	Battlefield moves do not consult the incoming object's own entry modifiers.	Return a self-tapping permanent from exile already tapped.
+113.6i	unsupported	src/protocol/combo/events.rs	Counter reductions on existing creatures cannot enforce a self-prohibition during entry and afterward.	Block both initial counters and a later counter grant.
+113.6j	unsupported	src/protocol/combo.rs	Activation always requires a battlefield source regardless of where its cost is payable.	Activate a discard-self ability from hand but not in play.
+113.6k	unsupported	src/protocol/combo/triggers.rs	Trigger sources are battlefield-only with no per-condition zone dispatch.	Fire one branch in play and another from exile on a linked death.
+113.6m	partial	src/protocol/combo/events.rs	Death context follows a card to the graveyard for return effects but no general self-move scope or delayed exception exists.	Allow a death trigger to return its card without enabling that trigger in the graveyard.
+113.6n	unsupported	src/protocol/catalog.rs	No deck validator applies pregame ability exceptions separately from format legality.	Allow extra copies by ability while preserving a ban.
+113.6p	unsupported	src/protocol/combo/triggers.rs	Command-zone sources are never scanned for active abilities.	Queue a scheme trigger while the scheme remains in command.
+113.7	partial	src/protocol/combo/model.rs	Context preserves the activating or triggering object ID but has no delayed-source derivation.	Trace a pending death trigger to the old battlefield ID.
+113.7a	partial	src/protocol/combo/model.rs	Programs survive source removal and retain death counters, not general last-known characteristics.	Sacrifice a source and use its former power for damage at resolution.
+113.8	partial	src/protocol/combo/triggers.rs	Frames capture activator or source controller but skip controllerless sources and lack delayed ownership rules.	Assign a controllerless graveyard trigger to the card owner.
+113.9	partial	src/protocol/mechanics/scenario.rs	Spell and trigger frames are distinct and static effects stay off stack, but no counter action distinguishes them.	Reject a spell-only counter against a trigger and allow an ability counter.
+113.10	partial	src/protocol/mechanics/layers.rs	Keyword grants and list replacement work but cannot add or strip arbitrary ability programs.	Grant then remove a nonkeyword activated ability.
+113.10a	unsupported	src/protocol/mechanics/layers.rs	No grant carries an activation program with its own timing instructions.	Grant an activation usable only during upkeep and test main phase rejection.
+113.10b	partial	src/protocol/mechanics/layers.rs	Replacing the keyword list can clear duplicates but cannot selectively remove all instances by ability identity.	Remove both flying instances while retaining haste.
+113.10c	partial	src/protocol/mechanics/layers/evaluation.rs	Timestamps order keyword sets and grants but not additions and removals of general abilities.	Reverse the timestamps of a flying grant and a keyword reset.
+113.11	unsupported	src/protocol/mechanics/layers.rs	No persistent prohibition blocks future grants while preserving other effect components.	Block flying from an effect and a counter but retain the stat bonus.
+113.12	partial	src/protocol/mechanics/layers.rs	Color changes and keyword grants use different layers but nonability restrictions lack a separate representation.	Remove all abilities without removing a color change or an unblockable effect.
+114.1	unsupported	src/protocol/state.rs	Command objects require physical cards; no effect creates an emblem marker.	Create a command-zone ability source without moving a card.
+114.2	unsupported	src/protocol/state.rs	Command validation rejects a controller and cannot assign emblem ownership and control together.	Give an opponent an emblem owned and controlled by that opponent.
+114.3	unsupported	src/protocol/zones.rs	Validation requires a nonempty card name and cannot derive emblem characteristics from creation.	Inspect an unnamed emblem for abilities but no types, cost or colors.
+114.4	unsupported	src/protocol/combo/triggers.rs	Battlefield trigger discovery cannot register a command-zone emblem.	Resolve an emblem's creature-entry trigger after its creator leaves.
+114.5	unsupported	src/protocol/state.rs	No noncard emblem kind separates markers from card and permanent queries.	Exclude emblems from both card counts and permanent destruction.
+115.1	partial	src/protocol/play/choices.rs	Cast commitment records a player target but cannot declare several targets or authorize changes.	Declare two recipients at casting and reject an unsolicited swap.
+115.1a	partial	src/protocol/play/model.rs	Life spell profiles validate player targeting at cast time but cannot isolate targeting in a separate card ability.	Cast a nontargeted sorcery whose cycling trigger needs a target.
+115.1b	unsupported	src/protocol/combo/model.rs	An enchanted object link is not an Aura spell with an enchant-based targeting test.	Cast an Aura on a legal creature and stop targeting once attached.
+115.1c	partial	src/protocol/combo.rs	Activation checks a chosen permanent's kind but has no player or multiple target slots.	Choose an opponent for a targeted activation before paying.
+115.1d	unsupported	src/protocol/combo/triggers.rs	Queued triggers always have no target and ordering never requests one.	Choose a target when stacking a death trigger, not when it fires.
+115.1e	unsupported	src/protocol/mechanics.rs	Combat keywords never expand into targeting requirements for spells or abilities.	Require a controlled creature target for equip.
+115.2	partial	src/protocol/combo/model.rs	Permanent targets require battlefield membership and play supports players, but stack and graveyard exceptions are missing.	Allow a named graveyard card target only under an explicit zone rule.
+115.3	unsupported	src/protocol/combo/model.rs	A single target slot cannot track uniqueness per targeting phrase.	Reject duplicate choices within one group but allow reuse across groups.
+115.4	unsupported	src/protocol/combo/model.rs	Damage recipients do not provide a unified selectable set of players, creatures, planeswalkers and battles.	Accept a battle but exclude a noncreature equipment from unrestricted damage targets.
+115.5	unsupported	src/protocol/mechanics/scenario/spells.rs	No stack-target relation permits distinguishing another spell from the targeting spell itself.	Allow a counterspell to select another spell but never itself.
+115.6	unsupported	src/protocol/play/model.rs	Target absence means no requirement; optional zero-count selection is not represented.	Choose zero of up to two and report no actual targets.
+115.7	reference	src/protocol/mechanics/scenario.rs	Introduces distinct retargeting operations specified by the following subclauses.	Distinguish mandatory changes from optional reselection in effect definitions.
+115.7a	unsupported	src/protocol/mechanics/scenario.rs	No atomic replacement of an entire target set exists.	Keep both old targets when only one legal substitute exists, even if one old target is illegal.
+115.7b	unsupported	src/protocol/combo/model.rs	Frames lack a constrained single-slot change operation.	Redirect one of three targets and reject a second change.
+115.7c	unsupported	src/protocol/mechanics/scenario.rs	There is no operation for replacing an arbitrary subset of targets.	Replace two of three legal choices without disturbing the third.
+115.7d	unsupported	src/protocol/mechanics/scenario/spells.rs	Resolution rechecks legality but cannot reselect while preserving unchanged choices.	Keep a stale target but reject a new choice invalidating a retained legal one.
+115.7e	unsupported	src/protocol/mechanics/scenario/spells.rs	No final-set validator handles simultaneous target permutations.	Swap two distinct targets despite an intermediate duplicate.
+115.7f	unsupported	src/protocol/combo/model.rs	Stack context lacks a fixed distribution associated with target positions.	Redirect a 3/1 split without permitting a 2/2 split.
+115.8	unsupported	src/protocol/mechanics/casting.rs	Spell effects have neither selected modes nor mode-specific retargeting constraints.	Keep the chosen mode when redirecting a modal spell.
+115.9	reference	src/protocol/combo/model.rs	Summarizes which target histories the following predicates inspect.	Distinguish selection count from current target characteristics.
+115.9a	unsupported	src/protocol/combo/model.rs	No predicate counts original target occurrences independently of current legality.	Count two choices of one creature as two after it leaves.
+115.9b	unsupported	src/protocol/mechanics/scenario/spells.rs	Legal-target checks cannot inspect another frame's current targets independently of legality.	Count a newly protected creature but ignore it once exiled.
+115.9c	unsupported	src/protocol/combo/model.rs	No distinct-target query combines revised selections with current identity checks.	Repeated choices of A qualify as only A; A and departed B do not.
+115.10	partial	src/protocol/play/automation.rs	Controller effects resolve without targeting but cannot solicit arbitrary nontarget recipient choices.	Choose a creature only during resolution without targeting it.
+115.10a	partial	src/protocol/combo/model.rs	Source and target references differ but keyword-implied targeting is not derived.	Affect the source without targeting it and recognize equip's implicit target.
+115.10b	partial	src/protocol/play/model.rs	Controller instructions require no target but this distinction is encoded only for predefined instructions.	Gain life as controller with no target while separately targeting an opponent.
+116.1	partial	src/protocol/play/choices.rs	Land play requires priority and bypasses stacking but the action set lacks most special actions.	Play a land directly and reject the same choice during resolution.
+116.2	reference	src/protocol/play.rs	Enumerates the special action categories without an additional timing rule.	Keep automatic cleanup outside the special-action list.
+116.2a	partial	src/protocol/play/choices.rs	One basic land from hand is allowed in an empty-stack own main phase; extra plays and other zones are absent.	Reject a second land unless an extra play was granted.
+116.2b	partial	src/protocol/mechanics/scenario/spells.rs	A controlled concealed permanent can turn up at priority for mana, only within combat replay.	Turn a creature up above a pending spell during upkeep without stacking.
+116.2c	unsupported	src/protocol/play.rs	No effect registers a later action with a timing window or expiry.	Pay to cancel a delayed trigger before its deadline.
+116.2d	unsupported	src/protocol/mechanics/layers/evaluation.rs	Static evaluation lacks a player action to ignore an effect temporarily.	Pay at priority to ignore a restriction until turn end.
+116.2e	unsupported	src/protocol/play/choices.rs	Discard is restricted to cleanup choices, not voluntary priority actions.	Discard Circling Vultures while another spell is pending.
+116.2f	unsupported	src/protocol/play/model.rs	No suspend action tests cast eligibility before exiling from hand.	Suspend a sorcery at legal timing and reject it during an opponent's turn.
+116.2g	unsupported	src/protocol/play/model.rs	No chosen companion, outside-game retrieval or once-per-game flag exists.	Pay three in an empty main phase to take the companion only once.
+116.2h	unsupported	src/protocol/play/choices.rs	No own-turn action pays mana for concealed exile from hand.	Foretell for two during own upkeep with a nonempty stack.
+116.2i	unsupported	src/protocol/play/model.rs	No planar die action or turn-local count distinguishes voluntary rolls.	Charge one for a second voluntary roll despite an intervening forced roll.
+116.2j	unsupported	src/protocol/mechanics/faces.rs	Face transitions cannot reveal a command-zone conspiracy.	Reveal a conspiracy at priority while keeping it in command.
+116.2k	unsupported	src/protocol/play/choices.rs	No plot permission exiles a hand card at own-turn empty-stack priority.	Plot during own upkeep with an empty stack but not in response.
+116.2m	unsupported	src/protocol/mechanics/faces.rs	Face layouts do not track locked halves or their unlock payments.	Unlock one Room door at main-phase priority while leaving the other locked.
+116.3	partial	src/protocol/mechanics/scenario/spells.rs	Turning up restores the actor's priority after settlement but no general special-action continuation exists.	After a nonactive player turns a creature up, return priority to that player.
+117.1	partial	src/protocol/play/choices.rs	Priority gates ordinary casts and land plays but no effect can direct a cast mid-resolution.	Reject an off-priority cast unless a resolving effect directs it.
+117.1b	partial	src/protocol/combo.rs	The priority holder can activate controlled permanents but not abilities from other zones.	Activate a hand ability at priority during an opponent's turn.
+117.1c	partial	src/protocol/play/choices.rs	Lands enforce main-phase timing and combat permits immediate turn-up; other special windows are absent.	Compare a legal turn-up with an illegal land play in response.
+117.2	reference	src/turn.rs	Introduces automatic and instructed actions distinct from priority decisions.	Classify an automatic loss check separately from passing.
+117.2a	partial	src/protocol/combo/triggers.rs	Cost and resolution events enter a waiting queue but spell casting has no cast-trigger registration.	Queue a sacrifice trigger during activation and stack it before returning priority.
+117.2b	partial	src/protocol/mechanics/layers/evaluation.rs	Layer evaluation runs without a priority request but covers battlefield modifications only.	Apply a static toughness reduction before the next death check.
+117.2d	partial	src/protocol/combo/sba.rs	Automatic checks precede trigger stacking but simultaneous graveyard moves to one owner can fail.	Remove two lethal creatures of one owner before granting priority.
+117.2e	partial	src/protocol/combo.rs	Optional instructions suspend resolution without passing priority but cannot open a mana-payment window.	Allow payment mana during resolution while rejecting unrelated activations.
+117.3a	partial	src/protocol/play/automation.rs	Draw precedes active priority and untap skips it, but cleanup cannot open exceptional priority.	Queue an upkeep trigger before active priority and reopen cleanup after a trigger.
+117.3b	partial	src/protocol/play/automation.rs	Life spell resolution schedules active priority but this play loop cannot resolve nonmana ability frames.	Resolve a nonactive player's response and grant active priority over the remaining stack.
+117.3c	partial	src/protocol/combo.rs	Activations preserve the acting player and reset passes, but this stack cannot mix casts and special actions.	Have the nonactive player activate then cast before passing.
+117.6	unsupported	src/protocol/mechanics/seating.rs	Priority and pass tracking identify individual seats only.	Allow teammates to act under one shared priority grant.
+117.7	partial	src/protocol/mechanics/scenario.rs	New spells precede pending spells and triggers but activated responses cannot join that stack.	Resolve an activated response before the spell it answers.
+118.1	partial	src/protocol/combo.rs	Activation executes mana, tap, counter and sacrifice costs but cannot pay to stop another action.	Pay a cost to prevent an instructed discard.
+118.2	partial	src/protocol/play/choices.rs	ChooseCast accepts land mana but combo activation requires a prefunded pool.	Activate a mana source while paying for another activation.
+118.3	partial	src/protocol/combo.rs	Mana shortfalls and tapped sources fail but there is no life affordability check.	Reject a cost of two life at one even with sufficient mana.
+118.3a	partial	src/payments.rs	Exact spending preserves unspent lanes including zero payments but does not announce the residual pool.	Spend one of three blue and report two remaining.
+118.3b	unsupported	src/protocol/combo/model.rs	Life loss is an effect, not an available payment component.	Pay three from five to leave two and accept a zero payment.
+118.3c	partial	src/protocol/play/choices.rs	Players may commit with existing mana without tapping lands but mandatory resolution payments are absent.	Decline mana activation during a compulsory payment request.
+118.4	reference	src/protocol/play/mana.rs	Points to variable-cost semantics rather than prescribing a separate payment step.	Refer X announcement and substitution checks to the variable-value rules.
+118.5	partial	src/protocol/play/choices.rs	Cast commitment requires an explicit pool even at zero but resolution has no zero-cost acknowledgment choice.	Reduce an optional payment to zero and still offer decline.
+118.5a	partial	src/protocol/combo.rs	Zero-mana activations and play casts need commands but only the supported profiles participate.	Leave a free activation idle until chosen and then put it on stack.
+118.6	partial	src/payments.rs	Missing normal cost fails locking without an alternative but no distinct proposal or derived activation cost exists.	Allow proposing a costless card, then reject normal payment rather than charge zero.
+118.6a	partial	src/payments.rs	Absent base fails before increases and an offered alternative works, but free-cast permissions are not derived.	Add a tax to an absent cost and require a free-cast alternative before paying the tax.
+118.7	partial	src/payments.rs	Generic reductions saturate at zero but no payment history links a changed action to its original obligation.	Recognize a fully reduced payment as satisfying the original cost.
+118.7a	partial	src/payments.rs	Generic reduction preserves all six required lanes during casting but does not adjust activation prices.	Reduce a generic plus blue plus colorless activation by three and retain both symbols.
+118.7b	unsupported	src/payments.rs	No typed reduction falls back to generic when a required lane is absent.	Reduce two generic and one red by blue to leave one generic and red.
+118.7c	unsupported	src/payments.rs	The reducer cannot consume a colored lane before applying surplus to generic.	Subtract two red from three generic plus red and leave two generic.
+118.7d	unsupported	src/payments.rs	Explicit colorless requirements cannot be reduced with overflow to generic.	Reduce two generic plus one colorless by two colorless to leave one generic.
+118.7e	unsupported	src/protocol/mechanics/casting.rs	Selection has no hybrid reduction choice during cost calculation.	Choose between reducing two generic or one white for a two/white symbol.
+118.7f	unsupported	src/payments.rs	No reduction interprets a Phyrexian symbol as its colored component.	Reduce a green requirement by green Phyrexian without paying life.
+118.7g	unsupported	src/payments.rs	Snow symbols are not converted into generic discounts.	Apply two snow discounts to three generic plus blue and retain one generic plus blue.
+118.8a	partial	src/protocol/mechanics/casting.rs	Several distinct spell extras can be elected together but activations have no equivalent selection.	Choose two additional payments on one activation before locking its cost.
+118.8b	partial	src/payments.rs	Optional spell mana entries are selectable by ID but optional nonmana costs are missing.	Decline or elect a discard kicker without changing mandatory payments.
+118.8c	unsupported	src/protocol/mechanics/casting.rs	No forced-cast evaluator exempts hidden-zone costs requiring specific card qualities.	Permit declining a forced cast requiring a green card discard even with green in hand.
+118.8d	partial	src/protocol/mechanics/scenario/spells.rs	Extras are summed separately from normal cost but the resulting frame exposes no original mana cost query.	Inspect a kicked spell and read its printed cost rather than the total paid.
+118.9a	partial	src/protocol/mechanics/casting.rs	A single optional ID selects an offered alternative but announcement is folded into final casting.	Record one choice before payment and reject combining two alternatives.
+118.9b	partial	src/payments.rs	Normal and alternate bases can coexist but a granting effect cannot force a particular alternative.	Require the specified alternative only when casting through that permission.
+118.9c	partial	src/protocol/mechanics/casting.rs	Alternate selection leaves the input normal cost intact but the stack cannot report that original cost.	Cast for free and query the spell's unchanged mana cost.
+118.9d	partial	src/payments.rs	Extras and increases precede generic reduction on the alternate base but typed and nonmana adjustments are absent.	Add two generic to a red alternative then apply a red reduction.
+118.10	partial	src/protocol/combo.rs	Spending depletes mana and sacrifice removes its source but no general payment attribution exists.	Reject crediting one sacrifice to two different activations.
+118.11	partial	src/protocol/combo/events.rs	Counter-cost replacements can reduce placement to zero without undoing activation; other replacement costs are limited.	Remove the entire counter placement by replacement and still resolve the paid activation.
+118.12	unsupported	src/protocol/combo/model.rs	Optional instruction choices are not retained as cost decisions for later conditional instructions.	Branch on choosing a payment even when replacement changes its result.
+118.12a	unsupported	src/protocol/combo.rs	No fallback instruction depends on declining an offered payment.	Apply a penalty only if the player declines or cannot pay.
+118.12b	unsupported	src/protocol/combo/model.rs	No search decision or separate record of subsequent found-card actions exists.	Choose to search, find nothing and still execute the affirmative branch.
+118.13	reference	src/protocol/play/mana.rs	Identifies multi-option symbol families; the following clauses place their decisions in time.	Distinguish a hybrid symbol choice from choosing a whole alternative cost.
+118.13a	unsupported	src/protocol/mechanics/casting.rs	Casting selection has no per-symbol proposal choices for hybrid or life payment.	Lock the blue half of a hybrid symbol before calculating reductions.
+118.13b	unsupported	src/protocol/combo.rs	Resolution prompts cannot select a payment method per mana symbol.	Choose life or black immediately before a resolving Phyrexian payment.
+118.13c	unsupported	src/protocol/mechanics/scenario/spells.rs	Turn-up accepts a fixed mana pool with no special-action symbol decision.	Choose a hybrid half immediately before paying to turn up.
+118.14	unsupported	src/payments.rs	Required lanes are rigid and cannot honor permission-scoped as-if spending.	Spend red as blue on an authorized cast but reject it on the next unrelated cast.
+119.1	unsupported	src/protocol/state.rs	Life totals must be supplied; no game initializer selects a default or variant.	Start an ordinary game without supplied totals and assign twenty to each player.
+119.1a	unsupported	src/protocol/mechanics/scenario.rs	Seats have individual life rather than a shared Two-Headed Giant starting pool.	Create two teams with thirty life per team, not per seat.
+119.1b	unsupported	src/protocol/state.rs	Setup has no Vanguard card modifier input or application step.	Start with a minus-three Vanguard modifier and obtain seventeen.
+119.1c	unsupported	src/protocol/mechanics/scenario.rs	Combat replay accepts supplied life but has no Commander setup branch.	Initialize each of four Commander seats at forty.
+119.1d	unsupported	src/protocol/mechanics/scenario.rs	Brawl setup cannot derive starting totals from participant count.	Compare twenty-five in a duel with thirty for three players.
+119.1e	unsupported	src/protocol/mechanics/scenario.rs	No archenemy role selects a distinct initial life value.	Assign forty to the archenemy without raising ordinary opponents' totals.
+119.2	partial	src/protocol/combo/events.rs	Committed player damage subtracts life after prevention but cannot substitute poison for infect damage.	Compare three ordinary damage with three from an infect source.
+119.4	unsupported	src/protocol/combo/model.rs	Life thresholds can guard effects but do not authorize and debit a payment.	Accept paying the last two life and reject paying three from two.
+119.4a	unsupported	src/protocol/mechanics/battle.rs	Individual seat totals cannot check or debit combined teammate payments.	Reject teammate contributions of four and three from six shared life.
+119.4b	unsupported	src/protocol/combo/model.rs	No life-payment operation handles zero independently of prohibitions or current totals.	Allow zero payment at negative life under a payment ban.
+119.5	unsupported	src/protocol/play/model.rs	Gain and loss operations lack a set-total effect deriving the required change.	Set seven to twelve and emit a gain of five.
+119.7	unsupported	src/protocol/combo/events.rs	No gain prohibition gates exchanges, allocations, gain costs or replacement eligibility.	Block an upward exchange and skip replacements for a prohibited gain.
+119.8	unsupported	src/protocol/combo/events.rs	No loss prohibition prevents downward exchanges, redistribution or life payment.	Reject both a lower assigned total and a positive payment under a loss ban.
+119.9	unsupported	src/protocol/combo/triggers.rs	Trigger patterns omit source-specific positive life gains, including lifelink.	Count two distinct gaining sources separately and ignore a zero gain.
+119.10	unsupported	src/protocol/combo/events.rs	Replacement matching lacks a life-gain event with source and positive-amount filtering.	Double a positive gain once but leave zero outside replacement selection.

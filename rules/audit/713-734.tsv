@@ -1,0 +1,216 @@
+713.1	unsupported	src/protocol/mechanics/faces.rs	Layout lacks a meld half distinct from both double-faced layouts.	Exclude Graf Rats from double-faced searches.
+713.1a	unsupported	src/protocol/combo/events.rs	Move commits one source and cannot join two exiled partners.	Resolve the pair ability into one battlefield object backed by both IDs.
+713.1b	unsupported	src/protocol/mechanics/faces.rs	No incomplete back can yield an undefined characteristic lookup.	Query a lone half in exile for back-face color and obtain no value.
+713.1c	partial	src/protocol/mechanics/scenario/spells.rs	Transform leaves single layouts unchanged but cannot identify meld cards or process conversion.	Try both actions on a meld half and preserve its face.
+713.2	unsupported	src/protocol/catalog.rs	The executable catalog has no closed partner registry.	Accept seven pairings and reject cross-pair combinations.
+713.2a	unsupported	src/protocol/catalog.rs	No Host identity links the rat and scavenger definitions.	Combine Graf Rats with Midnight Scavengers and verify Chittering Host.
+713.2b	unsupported	src/protocol/catalog.rs	Hanweir land and creature lack a shared result definition.	Check that Garrison plus Battlements yields the Writhing Township.
+713.2c	unsupported	src/protocol/catalog.rs	The angel partners do not resolve to a Brisela profile.	Validate Bruna and Gisela by printing identity before forming Brisela.
+713.2d	unsupported	src/protocol/catalog.rs	No Mishra result binds the required Dragon Engine printing.	Pair Claimed by Gix with Phyrexian Dragon Engine to obtain Lost to Phyrexia.
+713.2e	unsupported	src/protocol/catalog.rs	The stone artifact has no Urza planeswalker pairing.	Meld Lord Protector with The Mightstone and Weakstone and check planeswalker type.
+713.2f	unsupported	src/protocol/catalog.rs	Argoth lacks its Titania partner and result mapping.	Match Voice of Gaea with Argoth and verify Gaea Incarnate.
+713.2g	unsupported	src/protocol/catalog.rs	The Ragnarok result has no registered Fang and Vanille inputs.	Require both specified l’Cie identities for Divine Deliverance.
+713.3	partial	src/protocol/zones.rs	View filters hidden objects by viewer but exposes no second side to an authorized viewer.	Show both sides to the hand owner and neither to an opponent.
+713.4	external	src/protocol/zones.rs	Sleeve opacity and marked backs require physical inspection.	Check a sleeved meld half cannot be picked out of a library.
+713.5	unsupported	src/protocol/mechanics/faces.rs	Definitions cannot link two independent fronts to a third characteristic set.	Read distinct names for both halves and the combined permanent.
+713.5a	partial	src/protocol/zones.rs	Zone transfers retain ordinary printed values but cannot reset a separated meld half or query outside play.	Return the land half to hand with only its land characteristics.
+713.5b	partial	src/protocol/mechanics/faces.rs	Front orientation selects only front data but has no meld layout.	Display the uncombined Garrison without Township abilities.
+713.5c	unsupported	src/protocol/mechanics/layers.rs	Copy lacks combined-face derivation and the special original versus copy mana valuation.	Compare a meld with front values 2 and 5 against its copy: 7 versus 0.
+713.6	unsupported	src/protocol/combo/triggers.rs	Entry detection takes one fresh object per move, with no paired arrival.	An observer sees one creature enter from two exiled cards.
+713.7	partial	src/protocol/mechanics/faces.rs	Down orientation projects supplied values but no meld-specific turn-down prohibition exists.	Allow concealed entry yet ignore a later attempt to conceal a face-up half.
+713.8	unsupported	src/protocol/zones.rs	A move emits one card ID and cannot split a departing permanent.	Kill a meld and observe one death but two graveyard arrivals.
+713.8a	unsupported	src/protocol/zones.rs	Single placements cannot encode an owner-selected hidden pair order.	Put a meld atop its library and let only the owner inspect the sequence.
+713.8b	unsupported	src/protocol/zones.rs	Exile movement has no exiling-player timestamp choice.	Let the exiler select which creature half counts as last exiled.
+713.8c	partial	src/protocol/combo/events.rs	A death follow-up tracks one graveyard successor, not both halves under one decision.	Choose to return the dead meld once and return both cards.
+713.8d	unsupported	src/protocol/combo/events.rs	Replacement choices cannot bind two departing cards or exempt a commander component.	Choose exile over library once for both noncommander halves.
+713.8e	unsupported	src/protocol/zones.rs	Movement events lack separate object and component cardinalities.	Count one meld and a land as two objects but three cards.
+713.9	unsupported	src/protocol/catalog.rs	No card-name choice includes combined identities.	Accept Brisela as a chosen name without naming either angel.
+714.1	reference	src/protocol/state.rs	Describes the physical stand-in rather than a new game object.	Distinguish a checklist from an additional deck card.
+714.2	external	src/protocol/state.rs	Legibility of handwritten front identification is a tabletop check.	Inspect a substitute bearing just the complete front name.
+714.2a	external	src/protocol/state.rs	Checklist circle marking is a physical preparation requirement.	Reject a checklist marked for two different cards.
+714.2b	reference	src/protocol/catalog.rs	Identifies the historical single-card substitute format.	Recognize the dedicated Ravager checklist as having one referent.
+714.2c	external	src/protocol/state.rs	Filling both blank face labels happens on paper.	Inspect a generic substitute for both names before play.
+714.3	external	src/protocol/state.rs	Setting aside and retaining the represented original concerns physical deck preparation.	Verify the stand-in represents an eligible card kept available throughout play.
+714.4	unsupported	src/protocol/state.rs	PhysicalCard has no stand-in binding that resolves game identity.	A name search must find the represented card via its substitute.
+714.5	external	src/protocol/zones.rs	Swapping paper representations in public is a handling instruction.	Replace the revealed checklist without recording another zone change.
+715.1	reference	src/protocol/mechanics/faces.rs	Saga artwork and symbol placement describe the frame.	Identify chapter markings independently of art orientation.
+715.1a	partial	src/protocol/mechanics/layers.rs	Creature stats and ordinary triggered text coexist, but chapter and nonchapter sections are not distinguished.	Keep a Saga creature's unrelated death trigger active between chapters.
+715.2	reference	src/protocol/combo/model.rs	Introduces the chapter trigger category; its event is specified separately.	Classify a chapter symbol as triggered rather than activated.
+715.2a	reference	src/protocol/combo/model.rs	Defines the numeric notation used for chapter thresholds.	Interpret IV as threshold four.
+715.2b	unsupported	src/protocol/combo/triggers.rs	Counter commits do not generate threshold-crossing triggers.	Jump from one lore to three and trigger II and III once each.
+715.2c	unsupported	src/protocol/combo/model.rs	Profiles cannot expand a shared chapter line into independent numbered triggers.	Cross both symbols on a shared I and II line and resolve twice.
+715.2d	unsupported	src/protocol/combo/model.rs	No function computes the maximum current chapter or the empty default.	Remove III from a two-chapter I/III Saga and expect one, then zero after removing I.
+715.2e	reference	src/protocol/combo/model.rs	Names the chapter tied to the computed maximum.	Identify IV as final in a Saga containing II and IV.
+715.3	unsupported	src/protocol/combo/model.rs	Executable counter kinds are limited to stat counters, excluding lore.	Read two lore counters as Saga progress independent of stat counters.
+715.3a	unsupported	src/protocol/combo/events.rs	Battlefield entry has no intrinsic lore placement replacement.	A normal Saga arrives with one lore before entry observers run.
+715.3b	unsupported	src/protocol/combo/events.rs	No read-ahead choice replaces the initial lore amount.	Select chapter III on entry and reject IV for a three-chapter Saga.
+715.3c	unsupported	src/protocol/play/automation.rs	Precombat main advances to checks without adding lore.	Advance only the active player's Sagas with chapters before priority.
+715.4	unsupported	src/protocol/combo/sba.rs	SBA collection checks neither chapter completion nor pending chapter frames.	Keep a completed Saga through its last pending chapter and sacrifice afterward.
+716.1	reference	src/protocol/mechanics/faces.rs	Explains the Adventurer frame layout only.	Recognize the inset without treating it as a separate back face.
+716.2	unsupported	src/protocol/mechanics/faces.rs	Face definitions cannot hold a spell-only Adventure inset.	Associate an instant inset with a creature without making it transformable.
+716.2a	unsupported	src/protocol/mechanics/layers.rs	Selectors cannot inspect dormant Adventure characteristics.	Match a battlefield creature with an unused Adventure.
+716.2b	unsupported	src/protocol/mechanics/layers.rs	Copy substitutes one characteristic set without Adventure metadata.	A copy of the creature must still have its Adventure.
+716.2c	partial	src/protocol/zones.rs	Moves preserve one physical identity but cannot carry an Adventure inset.	Draw an Adventurer once and increase hand size by one.
+716.3	unsupported	src/protocol/mechanics/casting.rs	Selecting a cost does not select an Adventure spell profile.	Offer the normal creature and instant Adventure as distinct play choices.
+716.3a	unsupported	src/protocol/play/model.rs	Cast eligibility reads one fixed profile rather than the selected inset.	Use instant-only permission for the Adventure of a creature.
+716.3b	unsupported	src/protocol/mechanics/scenario.rs	Spell frames have no selected Adventure characteristics.	On stack match the instant name and not the creature type.
+716.3c	unsupported	src/protocol/mechanics/scenario.rs	There is no spell-copy frame preserving Adventure status.	Copy the inset spell and match both with an Adventure predicate.
+716.3d	unsupported	src/protocol/mechanics/scenario/spells.rs	Resolution sends the spell to graveyard without creating linked exile permission.	Resolve to exile and allow only normal play via that grant until departure.
+716.4	unsupported	src/protocol/state.rs	No zone-sensitive projection switches Adventure values back to normal.	Counter the Adventure and find only a creature in the graveyard.
+716.5	unsupported	src/protocol/catalog.rs	Name selection cannot address an Adventure alias.	Accept Stomp independently of Bonecrusher Giant.
+717.1	reference	src/protocol/mechanics/faces.rs	Describes printed Class bars and illustration placement.	Recognize two level bars without inferring two permanents.
+717.2	unsupported	src/protocol/combo/model.rs	No bar expands into a paid activation and a static ability group.	Associate each section with its own cost and continuous grant.
+717.2a	unsupported	src/protocol/combo/model.rs	No Class advancement guard or cumulative level evaluation exists.	Reject a jump from one to three and retain level-two benefits at three.
+717.2b	unsupported	src/protocol/state.rs	Permanents have no persistent noncopiable level designation.	Remove Class type at level two and verify a copy does not inherit that level.
+717.2c	reference	src/protocol/combo/model.rs	Defines gaining a level by activation, not by a counter event.	Identify the activation even if the ability is later countered.
+717.2d	unsupported	src/protocol/state.rs	Missing level designations have no numeric fallback.	Query an ordinary land's level and obtain one.
+717.3	partial	src/protocol/combo/model.rs	Profiles permit ordinary activated and triggered abilities but cannot distinguish unbarred text from gated sections.	Activate the top ability before and after leveling.
+717.4	unsupported	src/protocol/combo/model.rs	Neither Class levels nor independent leveler counters are modeled.	Put level counters on a Class without unlocking its next bar.
+718.1	unsupported	src/protocol/state.rs	Characteristics do not associate an Attraction printing with a light pattern or special back.	Distinguish two same-name printings on a roll of four.
+718.2	unsupported	src/protocol/zones.rs	Shuffle addresses libraries only, not separate command-zone Attraction decks.	Shuffle Attractions apart from a sixty-card deck without changing its size.
+718.2a	unsupported	src/protocol/catalog.rs	No constructed Attraction validator checks size and English-name uniqueness.	Reject nine distinct cards and ten cards containing a duplicate name.
+718.2b	unsupported	src/protocol/catalog.rs	Limited setup cannot validate pool membership and the lower minimum.	Allow three pool Attractions including duplicates but reject two.
+718.3	partial	src/protocol/zones.rs	A command-to-battlefield move is possible but opening cannot select the top Attraction automatically.	Open the top card under the opener's control without choosing a deeper card.
+718.4	unsupported	src/protocol/play/automation.rs	No automatic visit roll runs on entering precombat main.	With three Attractions roll once before priority; with none do not roll.
+718.5	unsupported	src/protocol/combo/triggers.rs	Trigger registration has no visit result or lit-number predicate.	On a five trigger only Attractions lit at five.
+718.6	unsupported	src/protocol/combo/events.rs	No special-back destination replacement exists and used rules are excluded from reapplication.	Redirect a bounced Attraction to command again if another replacement intervenes.
+718.6a	unsupported	src/protocol/zones.rs	Command objects lack distinct owner-specific face-up discard piles.	Keep two spent Attractions together and outside the unopened deck.
+719.1	reference	src/protocol/mechanics/faces.rs	Describes where prototype values are printed.	Read the inset as a cost and stat block rather than a second card.
+719.2	unsupported	src/protocol/state.rs	A card cannot bind alternate cost and stats for both spell and permanent use.	Define a large creature with a smaller prototype stat line.
+719.2a	unsupported	src/protocol/mechanics/layers.rs	Copy changes contain no dormant prototype values.	Copy a normal prototype creature and retain its alternate data.
+719.3	partial	src/protocol/mechanics/casting.rs	Cost selection can lock a different mana payment but cannot select the prototype form.	Choose the cheaper form and record prototype status alongside payment.
+719.3a	unsupported	src/protocol/mechanics/casting.rs	Payment validation does not reevaluate cast restrictions with alternate stats and cost.	Permit the smaller form through a power ceiling that excludes the normal spell.
+719.3b	unsupported	src/protocol/mechanics/scenario/spells.rs	Resolution cannot carry selected stats and cost-derived colors into a permanent.	A blue prototype remains blue and small after resolving.
+719.3c	unsupported	src/protocol/mechanics/scenario.rs	Stack frames cannot copy prototype status or its chosen characteristics.	Copy the smaller spell and verify its mana value and prototype predicate.
+719.3d	partial	src/protocol/mechanics/layers.rs	Copy applies supplied permanent stats and colors but has no prototyped origin to propagate.	Clone a prototyped creature and test both its smaller size and casting history predicate.
+719.4	unsupported	src/protocol/zones.rs	Zone movement has no prototype reset or normal-mode projection.	Bounce a prototyped permanent and recover its full printed cost.
+719.5	unsupported	src/protocol/mechanics/layers.rs	No prototype overlay limits changes to cost, color and stats.	Verify both forms share name, subtypes and unrelated abilities.
+720.1	reference	src/protocol/mechanics/faces.rs	Case illustration orientation is descriptive.	Recognize a Case without using art placement in effect evaluation.
+720.2	reference	src/protocol/mechanics/faces.rs	Clarifies that the Case frame adds no behavior.	Changing only frame style must not create a trigger.
+720.3	unsupported	src/protocol/combo/model.rs	Profiles cannot pair a solve trigger with conditional ability text.	Distinguish a solve condition from the reward's activation cost.
+720.3a	unsupported	src/protocol/combo/triggers.rs	End-step registration cannot check a Case condition and unsolved status.	Trigger only an eligible unsolved Case and recheck the condition on resolution.
+720.3b	unsupported	src/protocol/state.rs	No solved marker survives ability loss while remaining uncopied.	Solve a Case, copy it unsolved, then blink the original to clear its marker.
+720.3c	unsupported	src/protocol/mechanics/layers.rs	Selectors cannot enable static, triggered or activated rewards from solved status.	Allow a solved activation only after the solve event resolves.
+721.1	reference	src/protocol/mechanics/faces.rs	Omen framing identifies a printed inset.	Do not interpret the Omen panel as a second physical face.
+721.2	unsupported	src/protocol/mechanics/faces.rs	There is no Omen characteristic set selectable solely for a spell.	Bind a sorcery Omen to its creature definition.
+721.2a	unsupported	src/protocol/mechanics/layers.rs	Omen presence cannot be tested independently of current form.	Match a creature in play that has an unused Omen.
+721.2b	unsupported	src/protocol/mechanics/layers.rs	Copy data lacks the alternative Omen definition.	A copied creature must retain its original Omen values.
+721.2c	partial	src/protocol/zones.rs	Each move transfers a single card identity but cannot preserve a dual Omen definition.	Discard an Omen card and count exactly one discarded card.
+721.3	unsupported	src/protocol/mechanics/casting.rs	A spell has one effect regardless of selected cost, not a normal or Omen mode.	Offer two casting paths from one hand object.
+721.3a	unsupported	src/protocol/play/model.rs	The profile timing check cannot isolate an Omen's legality.	Apply sorcery-only permission to a creature's sorcery Omen.
+721.3b	unsupported	src/protocol/mechanics/scenario.rs	Stack state has no Omen-only name, types or cost projection.	An Omen on stack fails a creature-spell test despite its normal type.
+721.3c	unsupported	src/protocol/mechanics/scenario.rs	Spell copying cannot preserve the Omen flag and suppress normal values.	An Omen copy counts as an Omen with the inset name.
+721.3d	unsupported	src/protocol/play/automation.rs	The resolution destination is graveyard, with no Omen shuffle replacement.	Resolve an opponent-owned Omen into its owner's shuffled library; countering must not shuffle.
+721.4	unsupported	src/protocol/state.rs	There is no Omen mode to deactivate away from its spell representation.	Inspect a normally cast Dragon and its graveyard card for normal values only.
+721.5	unsupported	src/protocol/catalog.rs	No legal-name set includes Omen inset names.	Choose the Omen name separately from its parent creature.
+722.1	reference	src/protocol/mechanics/faces.rs	Describes the visual arrangement of station thresholds.	Identify a station card with two threshold bands and one stat box.
+722.2	unsupported	src/protocol/mechanics/layers.rs	No static ability groups associate charge thresholds with grants and optional stats.	Bind a stat box only to the band containing it.
+722.2a	partial	src/protocol/mechanics/layers.rs	GrantKeyword adds abilities but selectors cannot test charge counts.	Grant flying at three charge and remove it again at two.
+722.2b	partial	src/protocol/mechanics/layers.rs	AddType and SetStats can animate a permanent but lack a charge threshold.	At six charge add creature and base stats while retaining artifact type.
+722.2c	unsupported	src/protocol/state.rs	No off-field station rule suppresses printed threshold stats.	Power in the graveyard must be absent rather than zero.
+722.3	reference	src/protocol/mechanics/layers.rs	Striations group text visually without creating separate text boxes.	Treat all bands as one box for text replacement.
+722.4	unsupported	src/protocol/combo/model.rs	No station activation exists independently of threshold grants.	Allow station at zero charge and again above the last threshold when otherwise legal.
+723.1	reference	src/protocol/mechanics/faces.rs	Describes the preparation card inset layout.	Identify a preparation frame without treating the inset as a card back.
+723.2	unsupported	src/protocol/mechanics/faces.rs	Definitions lack an inset that supplies a different spell's values.	Read the right-side instant separately from the base creature.
+723.2a	unsupported	src/protocol/mechanics/layers.rs	No predicate detects a prepare spell on an unprepared object.	Match a newly entered unprepared creature that has a prepare spell.
+723.2b	unsupported	src/protocol/mechanics/layers.rs	The copied characteristic payload cannot retain prepare-spell data.	Copy a preparation creature and verify the inset remains available to prepare.
+723.2c	partial	src/protocol/zones.rs	A single card moves per object but its prepare spell cannot travel as embedded data.	Draw one preparation card without drawing an extra instant.
+723.3	unsupported	src/protocol/mechanics/casting.rs	Casting lacks the distinction between forbidden original inset and castable copy.	Reject casting the inset from hand but allow the authorized exiled copy.
+723.3a	unsupported	src/protocol/state.rs	Prepared status and eligibility checks are absent.	Prepare once on entry, reject duplicate marking and reject a creature with no inset.
+723.3b	unsupported	src/protocol/combo/events.rs	No effect clears a permanent's prepared marker.	Unprepare a marked creature without removing it from play.
+723.3c	unsupported	src/protocol/mechanics/scenario/spells.rs	There is no source-linked exile copy, conditional permission or consumption at cast completion.	Phase in prepared, create the unmodified inset copy and clear prepared when cast, not on resolution.
+723.3d	unsupported	src/protocol/mechanics/scenario.rs	Spell frames cannot propagate prepare identity to a copy.	Duplicate a prepare spell and count both for a prepare-spell predicate.
+723.4	unsupported	src/protocol/state.rs	The model cannot separate an always-normal original from its inset-derived copy.	Keep the original creature's characteristics even while its instant copy is on stack.
+723.5	unsupported	src/protocol/catalog.rs	The catalog offers no choice of prepare-spell names.	Name Jump from Encouraging Aviator without selecting the creature.
+724.1	unsupported	src/protocol/play/model.rs	Turn state lacks a pending decision controller with next-turn duration.	Control B through B's cleanup and release B when the next turn begins.
+724.1a	unsupported	src/protocol/play/model.rs	Player-control effects cannot be ordered by creation.	Apply A then C to B's next turn and let C choose.
+724.1b	unsupported	src/protocol/play/automation.rs	No deferred player-control instruction survives a skipped turn.	Skip B's scheduled turn and apply control on B's next actual turn.
+724.2	unsupported	src/protocol/play/choices.rs	Choice routing cannot delegate decisions just for a search or resolving effect.	Give the opponent control during a library search and restore control immediately afterward.
+724.3	unsupported	src/protocol/play/model.rs	The model lacks a decision controller distinct from active player and object controller.	While A directs B, B remains active and retains B's lands.
+724.4	partial	src/protocol/zones.rs	Views protect other hands but cannot extend in-game visibility to a controlling player.	Let A see controlled B's hand but not B's sideboard.
+724.5	unsupported	src/protocol/play/choices.rs	Only the recorded acting player may submit choices; no proxy decision path exists.	Have A choose B's spell and targets while B remains caster.
+724.5a	partial	src/protocol/play/choices.rs	Casting debits the actor's pool but cannot separate the payer from the decision maker.	A directing B may spend B's mana and cannot supplement it from A's pool.
+724.5b	external	src/protocol/play/choices.rs	Tournament and personal decisions are outside game action authority.	A controlled player still decides whether to call a judge.
+724.6	partial	src/protocol/mechanics/scenario.rs	Concession works outside priority for a present seat but cannot distinguish delegated actions from personal concession.	Let B concede while controlled and reject A conceding for B.
+724.7	unsupported	src/protocol/play/choices.rs	There is no restricted or mandatory action set attached to delegated control.	Require a legal specified play rather than accepting a pass during control.
+724.8	unsupported	src/protocol/mechanics/seating.rs	Seating tracks one actor per decision without concurrent delegated authority.	A chooses both A's and controlled B's trigger orders separately.
+724.9	unsupported	src/protocol/play/model.rs	There is no self-control effect capable of superseding an opponent's control.	Resolve B controlling B after A controls B and return choices to B.
+725.1	unsupported	src/protocol/play/automation.rs	Resolution cannot interrupt ordinary step progression with an end-turn procedure.	End a turn during upkeep before the draw step begins.
+725.1a	unsupported	src/protocol/combo/triggers.rs	Waiting triggers have no turn-ending cutoff separating older and newly generated frames.	Discard a pending death trigger but preserve one generated during termination.
+725.1b	unsupported	src/protocol/play/automation.rs	Resolve removes one spell to graveyard rather than exiling the whole stack.	Exile the resolving spell and lower frames, then remove noncard copies at SBA.
+725.1c	partial	src/protocol/combo/sba.rs	SBA batches run before priority but settlement proceeds to triggers rather than a protected termination stage.	Process lethal damage without stacking triggers or granting priority mid-termination.
+725.1d	unsupported	src/protocol/play/automation.rs	No forced cleanup jump clears combat or restarts cleanup.	End the turn after blockers and verify no damage step; ending during cleanup starts fresh cleanup.
+725.1e	unsupported	src/protocol/play/automation.rs	There is no end-step bypass tied to an end-turn effect.	Keep a next-end-step delayed trigger pending across a skipped end step.
+725.1f	unsupported	src/protocol/play/model.rs	Cleanup disallows priority entirely and cannot service newly waiting triggers then repeat.	Generate a trigger during termination and allow responses in cleanup before repeating cleanup.
+725.2	unsupported	src/protocol/mechanics/scenario/spells.rs	Spell effects cannot end the combat phase during resolution.	Resolve Mandate of Peace before damage and leave combat immediately.
+725.2a	unsupported	src/protocol/combo/triggers.rs	Combat termination cannot invalidate only triggers waiting before it began.	Drop an older attack trigger while retaining triggers caused by ending combat.
+725.2b	unsupported	src/protocol/mechanics/scenario/spells.rs	Normal resolution allocates a graveyard object and leaves other frames intact.	End combat with a spell copy below the resolver and exile both before checking copies.
+725.2c	partial	src/protocol/mechanics/scenario.rs	Settlement can check lethal state before priority but has no forced combat-ending continuation.	Run combat-ending SBAs without placing queued abilities on stack yet.
+725.2d	partial	src/protocol/mechanics/scenario.rs	Ordinary combat completion clears participants but cannot skip steps, expire effects and enter the next phase early.	End combat during attacks, remove combatants and expire combat-only buffs before main.
+725.2e	unsupported	src/protocol/mechanics/scenario.rs	Combat advancement cannot suppress end-of-combat triggers by skipping that step.	End combat early and verify no end-of-combat ability fires.
+725.2f	unsupported	src/protocol/mechanics/scenario.rs	Waiting frames are handled at priority, not deferred across a forced phase boundary.	Place a new termination trigger in the following main phase before active priority.
+725.2g	unsupported	src/protocol/play/model.rs	There is no end-combat instruction with a phase-dependent no-op.	Attempt to end combat in upkeep and keep the same step and remaining stack.
+726.1	unsupported	src/protocol/mechanics/seating.rs	No optional monarch seat is initialized or assigned by effects.	Start without a monarch then designate C.
+726.2	unsupported	src/protocol/combo/triggers.rs	Trigger sources require battlefield objects, excluding both inherent monarch triggers.	Queue the monarch's draw and a transfer per damaging creature under the holder at trigger time.
+726.3	unsupported	src/protocol/mechanics/seating.rs	There is no exclusive monarch transfer operation.	C becoming monarch immediately removes that designation from B.
+726.4	partial	src/protocol/mechanics/seating.rs	Seating finds surviving successors but lacks monarch succession and eligibility checks.	When the active monarch leaves, skip an ineligible successor and leave vacant if none qualify.
+726.5	unsupported	src/protocol/mechanics/layers.rs	Selectors cannot suspend and reactivate static effects based on monarch existence.	Apply no monarch bonus initially and apply it when the first monarch appears.
+727.1	unsupported	src/protocol/mechanics/seating.rs	No initiative holder is tracked separately from active or priority seats.	Verify no holder initially and assign one when an effect grants initiative.
+727.2	unsupported	src/protocol/combo/triggers.rs	Registration lacks sourceless upkeep, combat-group and acquisition triggers for initiative.	Two creatures from one opponent hitting the holder cause one transfer and one acquisition venture.
+727.3	unsupported	src/protocol/mechanics/seating.rs	No unique initiative designation can move between players.	Transfer initiative from A to B without leaving A designated.
+727.4	partial	src/protocol/mechanics/seating.rs	Present-seat order is available but departure never transfers initiative.	A departing nonactive holder passes initiative to the active player; an active holder passes it forward.
+727.5	unsupported	src/protocol/combo/triggers.rs	Retaking initiative cannot trigger a venture without changing the holder.	Have the current holder take initiative again and queue exactly one venture.
+728.1	unsupported	src/protocol/play/model.rs	Terminal outcomes only encode winner or draw, not a restart retaining participants.	Restart with three survivors and issue no result for the previous game.
+728.1a	unsupported	src/protocol/play/automation.rs	New-game initialization cannot select the restarting ability's controller.	Let a nonactive player restart and take the first turn.
+728.2	unsupported	src/protocol/zones.rs	There is no restart collection pass over all current cards and owners.	Include a wished-in card and a phased-out card under their original owners.
+728.3	partial	src/protocol/play/model.rs	Failed draws cause losses but validation ties failure to the draw step, not restart opening hands.	Restart with six cards and lose at first upkeep despite a mulligan.
+728.4	unsupported	src/protocol/play/automation.rs	No suspended resolver spans setup through the pre-untap boundary.	Apply remaining restart instructions before untap and queue their triggers for upkeep.
+728.5	unsupported	src/protocol/zones.rs	No restart exception set can withhold cards from deck reconstruction.	Exclude a designated exiled permanent from the opening library.
+728.5a	unsupported	src/protocol/state.rs	There is no persistent commander designation independent of restart placement.	Keep an exempt commander out of command while preserving commander identity.
+728.6	unsupported	src/protocol/play/model.rs	No nested game handle can redirect results after a child restart.	Restart only the subgame and use its new winner in the suspended parent.
+728.7	unsupported	src/protocol/mechanics/seating.rs	Seating has no range-aware restart procedure encompassing all remaining seats.	Restart a five-player limited-range game and include distant seats.
+729.1	unsupported	src/protocol/combo/triggers.rs	No player rad counters or sourceless precombat mill trigger exist.	Mill three cards including one land for three rad, lose two life and retain one rad.
+729.1a	unsupported	src/protocol/combo/model.rs	Life events have no provenance to distinguish radiation from other loss.	Filter a rad-trigger loss separately from an unrelated equal life loss.
+730.1	reference	src/protocol/catalog.rs	Identifies the card introducing the subgame procedure.	Associate Shahrazad with the subgame rules rather than a restart.
+730.1a	unsupported	src/protocol/play/model.rs	Snapshots cannot suspend a live parent and resume its cursor after a child game.	Pause a spell mid-resolution, play the child and resume that spell.
+730.1b	unsupported	src/protocol/combo/model.rs	No game-local scope isolates effects while passing designated results back.	A parent damage prevention effect must not apply to child damage.
+730.2	unsupported	src/protocol/zones.rs	There is no fresh zone namespace or setup that imports only libraries by default.	Start with shuffled parent libraries, no inherited hands and a randomly chosen starter.
+730.2a	unsupported	src/protocol/zones.rs	The command zone has no transferable supplementary decks separate from revealed cards.	Shuffle a planar deck in the child while leaving the face-up plane behind.
+730.2b	unsupported	src/protocol/zones.rs	Vanguard cards lack a command-to-child transfer route.	Move each avatar into the child's command zone before setup.
+730.2c	unsupported	src/protocol/zones.rs	No commander identity or parent-command eligibility check exists.	Transfer a commander in command but leave one on the parent battlefield.
+730.3	partial	src/protocol/play/model.rs	The failed-draw loss path exists only for normal draws, not a child opening seven.	Start a child with six library cards and check loss at first upkeep despite mulligans.
+730.4	unsupported	src/protocol/state.rs	Object and player membership have no game-relative outside classification.	Treat a parent battlefield card and absent seat as outside the child.
+730.4a	unsupported	src/protocol/combo/triggers.rs	A child import cannot notify the suspended parent's trigger queue.	Import a parent permanent, register its departure and defer stacking until resumption.
+730.4b	unsupported	src/protocol/state.rs	There is no player-counter storage separated by game instance.	Preserve parent poison and discard poison acquired in the child.
+730.5	unsupported	src/protocol/zones.rs	No teardown gathers owned cards, destroys child zones and resumes the parent continuation.	Shuffle exiled and phased-out cards back, finish the creating effect, then stack parent triggers.
+730.5a	unsupported	src/protocol/zones.rs	No record of supplementary deck origin can restore displaced nontraditional cards.	Return an opened card face down to its original deck before transfer and shuffle.
+730.5b	unsupported	src/protocol/zones.rs	The zone model cannot return an avatar across game boundaries.	Restore each Vanguard card to its parent command zone, not the library.
+730.5c	unsupported	src/protocol/zones.rs	Subgame teardown cannot distinguish a commander still in command from one elsewhere.	Return only a command-zone commander directly to parent command.
+730.6	unsupported	src/protocol/play/model.rs	A snapshot has no stack of suspended game contexts.	Finish a grandchild and resume the immediate child before the original game.
+731.1	reference	src/protocol/combo/model.rs	Points to mutate as the source of merging semantics.	Route a resolving mutating spell to merge rules when its target remains legal.
+731.2	unsupported	src/protocol/state.rs	GameObject holds one card, not ordered card or copy components.	Merge a spell under an existing permanent and inspect both components in order.
+731.2a	partial	src/protocol/mechanics/layers.rs	The copy layer orders effects by timestamp but cannot derive values from the top component and merge exceptions.	Merge above an earlier copy and check top stats plus granted abilities.
+731.2b	unsupported	src/protocol/combo/events.rs	A move to battlefield creates a new arrival; no existing-object join exists.	Remove a mutating spell from stack without triggering creature entry.
+731.2c	unsupported	src/protocol/state.rs	No joining operation retains the host identity and control history.	Merge onto a long-controlled buffed creature and keep both attack eligibility and buff.
+731.2d	unsupported	src/protocol/combo/model.rs	Token status is fixed by profile rather than component order.	Place a card over a token and verify the result is nontoken.
+731.2e	unsupported	src/protocol/mechanics/faces.rs	Orientation is per object with no top-component override or event distinction.	Cover a concealed host with a face-up card without firing a turn-up trigger.
+731.2f	unsupported	src/protocol/mechanics/faces.rs	A single orientation cannot propagate a face change to multiple pieces.	Conceal a mixed pile, then turn it up and verify every component is face up.
+731.2g	partial	src/protocol/mechanics/faces.rs	Front eligibility rejects instant and sorcery faces but does not inspect buried pieces or reveal on failure.	Reveal a pile containing a hidden instant and leave it down without a turn-up event.
+731.2h	unsupported	src/protocol/mechanics/faces.rs	No flipped status selects alternate values on a component.	Flip a merged permanent and read its flip component's alternate text.
+731.2i	partial	src/protocol/mechanics/scenario/spells.rs	Transformation can toggle one eligible layout but cannot turn several components of a non-DFC aggregate.	Transform two eligible components together while leaving a modal component unchanged.
+731.2j	unsupported	src/protocol/mechanics/layers.rs	FaceDown blindly substitutes values with no double-faced component veto.	Try to conceal a pile with a buried double-faced card and preserve copiable values.
+731.3	unsupported	src/protocol/zones.rs	Single-source moves cannot emit one departure with multiple successor objects.	Bounce a three-card merge and count one departure and three returned cards.
+731.3a	unsupported	src/protocol/zones.rs	Placement cannot carry a private owner-selected permutation of components.	Return three cards atop the library in the owner's secret order.
+731.3b	unsupported	src/protocol/zones.rs	Movement lacks relative exile timestamps chosen by the exiler.	Allow a nonowner exiler to order three components for a last-exiled query.
+731.3c	partial	src/protocol/combo/events.rs	Follow-up moves use one recorded death successor, not a set of resulting objects.	Blink a merged creature and return all its card components individually.
+731.3d	unsupported	src/protocol/combo/events.rs	No common replacement decision spans components with commander exceptions.	Apply one graveyard replacement to the pile while permitting commander-specific redirection.
+731.3e	unsupported	src/protocol/combo/events.rs	Replacement matching cannot distinguish token-top and card-top component treatment.	Compare a card-only exile replacement on both stack orders of one card and one token.
+732.1	unsupported	src/protocol/state.rs	State has no game-wide unset, day or night designation.	Start unset, set night by effect and never return to unset.
+732.1a	reference	src/protocol/state.rs	Defines the directional change terms for the two designations.	Distinguish initial night from a day-to-night transition.
+732.2	unsupported	src/protocol/play/automation.rs	Untap performs no previous-turn check for a designation change.	Inspect the previous turn after phasing and before ordinary untapping.
+732.2a	unsupported	src/protocol/play/automation.rs	No active-player or active-team cast history drives nightfall.	During day ignore opponents' spells but require zero spells across the active team to become night.
+732.2b	unsupported	src/protocol/play/automation.rs	There are no per-player previous-turn cast counts for dawn.	At night two spells by one teammate cause day; one each does not.
+732.2c	unsupported	src/protocol/play/automation.rs	Untap cannot branch on a still-uninitialized day/night state.	After a spell-free opening turn keep the designation unset.
+733.1	reference	src/protocol/loops.rs	Introduces abbreviating mutually understood choices and passes.	Compare the intended shorthand with its explicit priority sequence.
+733.1a	external	src/protocol/loops.rs	Mutual understanding of informal table language is a social judgment.	Confirm all players agree on the meaning of a spoken shortcut.
+733.2	reference	src/protocol/loops.rs	Introduces the procedure; v5 implements a narrower two-player proposal flow.	Trace an accepted activate-and-pass proposal through replay to the agreed stopping point.

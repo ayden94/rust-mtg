@@ -1,0 +1,158 @@
+701.1	reference	src/protocol/combo/model.rs	Introduces specialized action vocabulary rather than a separate operation.	Treat reminder text as explanatory, not a second instruction.
+701.2	reference	src/protocol/combo.rs	Heading for ability activation.	Route an activation example to 701.2a.
+701.2a	partial	src/protocol/combo.rs	Activation checks priority and control, pays costs and stacks nonmana frames; sources must be permanents.	Activate a graveyard card by its owner without a battlefield controller.
+701.3	reference	src/protocol/combo/model.rs	Names the attachment family.	Group attachment legality and timestamp tests separately.
+701.3a	unsupported	src/protocol/combo/model.rs	A fixed enchanted ID supports redirection but no action establishes a legal attachment.	Attach Equipment to a creature and reject a noncreature land.
+701.3b	unsupported	src/protocol/combo/events.rs	No attachment operation distinguishes a valid move from an invalid or redundant request.	Try moving equipped gear to an illegal host; preserve the old link.
+701.3c	unsupported	src/protocol/mechanics/layers.rs	Effect timestamps are supplied independently of attachment changes.	Move an Aura between hosts and compare its timestamp with an intervening effect.
+701.3d	unsupported	src/protocol/combo/sba.rs	An orphaned enchantment can die, but no detach event or surviving unequipped state is produced.	Remove the wearer; keep Equipment in play and report one detachment.
+701.4	reference	src/protocol/combo/model.rs	Introduces the behold action.	Index both behold choice and remembered quality under this heading.
+701.4a	unsupported	src/protocol/combo/model.rs	No quality-filtered choice joins hand revelation with controlled permanents.	Offer a Dragon in hand and a controlled Dragon, excluding enemy Dragons.
+701.4b	unsupported	src/protocol/combo/model.rs	Frame context lacks a snapshot of the quality used for behold.	Remove Dragon type before resolution; retain the successful behold result.
+701.5	reference	src/protocol/play/choices.rs	Labels spell casting.	Classify casting probes separately from land plays.
+701.5a	partial	src/protocol/mechanics/scenario/spells.rs	Casting checks priority, pays locked mana and stacks a hand spell; other origins are unavailable.	Grant permission to cast from exile and verify the stack identity and payment.
+701.5b	partial	src/protocol/play/choices.rs	CommitCast turns a hand card into a spell entry but only for LifeSpell profiles.	Cast a creature card as a spell rather than putting it directly into play.
+701.6	reference	src/protocol/combo.rs	Counter here concerns stack cancellation, not markers.	Keep cancellation probes separate from counter placement.
+701.6a	unsupported	src/protocol/mechanics/scenario/spells.rs	An illegal target can prevent application, but no effect counters a chosen stack entry.	Counter a spell into its owner's graveyard and cancel an ability without moving its source.
+701.6b	unsupported	src/protocol/combo.rs	Paid activation costs persist on target failure but there is no counter event to test nonrefund.	Counter a paid ability and leave both mana spent and its source tapped.
+701.7a	partial	src/protocol/combo/events.rs	Token commit creates one fresh battlefield object from a profile, not a simultaneous variable-size batch.	Create three specified creature tokens together with distinct IDs.
+701.7b	unsupported	src/protocol/combo/events.rs	Token proposals have no creation or entry replacements separated by characteristic evaluation.	Check printed color at creation and continuously modified color at entry.
+701.7c	reference	src/protocol/combo/model.rs	Historical wording maps to token creation rather than another transition.	Normalize legacy token wording to one creation instruction.
+701.8a	partial	src/protocol/combo/events.rs	Destroy moves a destructible permanent to its owner's graveyard; effect references are source or target only.	Destroy all creatures including a stolen one and verify owner destinations.
+701.8b	partial	src/protocol/combo/sba.rs	Combo distinguishes lethal destruction from zero toughness and sacrifice; combat batches omit individual destruction causes.	Compare destruction records for lethal, deathtouch and zero toughness deaths.
+701.8c	unsupported	src/protocol/combo/events.rs	The replacement matcher cannot intercept destruction with regeneration.	Replace a destroy event and suppress the death trigger.
+701.9	reference	src/protocol/play/choices.rs	Heading for discarding cards.	Associate hand-discard cases with 701.9a through 701.9c.
+701.9a	partial	src/protocol/play/choices.rs	Cleanup discard moves selected hand cards to the owner's graveyard, not discard during resolution.	Resolve a discard effect while below the hand limit.
+701.9b	partial	src/protocol/play/choices.rs	The cleanup player chooses distinct cards; random and delegated selection are absent.	Let an opponent choose one of the affected player's two cards.
+701.9c	unsupported	src/protocol/play/choices.rs	No hidden discard replacement, undefined characteristic result or discard-cost rollback exists.	Redirect an unrevealed creature discard cost to library and undo payment.
+701.10	reference	src/protocol/combo/model.rs	Heading groups several unrelated doubling operations.	Distinguish doubling mana already held from doubling damage.
+701.10a	partial	src/protocol/mechanics/layers.rs	AdjustStats modifies in a later layer than SetStats, but no double instruction constructs it.	Double power 3 then set base power to 5; expect 8.
+701.10b	unsupported	src/protocol/mechanics/scenario/spells.rs	Stat deltas are supplied in the spell, not sampled from evaluated stats at resolution.	Pump a 2/3 to 4/3 in response to doubling both; expect 8/6.
+701.10c	partial	src/protocol/mechanics/layers.rs	Signed adjustments allow negative deltas but doubling does not derive them from negative stats.	Double a -2/3 creature to -4/6.
+701.10d	unsupported	src/protocol/play/model.rs	Fixed life instructions cannot derive a gain or loss from the current signed total.	At 7 gain 7; at -2 lose 2 before loss checks.
+701.10e	unsupported	src/protocol/combo/events.rs	Counter additions take fixed amounts rather than counting a chosen kind on a player or permanent.	Double three charge counters while leaving a stun counter unchanged.
+701.10f	unsupported	src/protocol/play/mana.rs	Mana additions use supplied amounts; production multipliers do not read the existing pool.	Double blue in a pool of two blue and one green to four blue and one green.
+701.10g	unsupported	src/protocol/combo/events.rs	Damage replacement supports prevention and redirection but no magnitude multiplier.	Replace a three-damage hit with one six-damage hit from the same source.
+701.11	reference	src/protocol/mechanics/layers.rs	Introduces stat tripling.	Keep tripling probes distinct from repeated doubling.
+701.11a	partial	src/protocol/mechanics/layers.rs	The adjustment layer can carry a tripling bonus, but no tripling operation generates it.	Triple power 2 then set base power to 5; expect 9.
+701.11b	unsupported	src/protocol/mechanics/scenario/spells.rs	Resolution cannot compute twice the current values as additive bonuses.	Triple toughness alone on a 2/4 changed to 2/5 in response; expect 2/15.
+701.11c	partial	src/protocol/mechanics/layers.rs	Signed bonuses can reduce negative power, but no tripling effect calculates that reduction.	Triple -2/4 to -6/12 using a -4/+8 adjustment.
+701.12	reference	src/protocol/combo/model.rs	Heading covers exchanges across multiple kinds of state.	Separate exchange examples from ordinary sequential changes.
+701.12a	unsupported	src/protocol/combo.rs	Sequential instructions have no all-or-nothing exchange feasibility check.	Remove one exchange target in response; the survivor must not change hands.
+701.12b	unsupported	src/protocol/mechanics/layers.rs	SetController acts on selected permanents without a paired snapshot or same-controller check.	Swap opposing creatures simultaneously; exchanging two friendly ones does nothing.
+701.12c	unsupported	src/protocol/play/model.rs	Fixed life changes cannot coordinate paired totals, gain restrictions and replacements.	Block life gain for the lower player and reject both halves of a life swap.
+701.12d	unsupported	src/protocol/zones.rs	Individual zone moves do not enforce common ownership across exchanged groups.	Exchange an empty hand with owned exiled cards; reject mixed ownership.
+701.12e	unsupported	src/protocol/combo/model.rs	A profile's enchanted ID cannot transfer between exchanged card objects.	Exchange an attached card across zones and give its successor the same host.
+701.12f	unsupported	src/protocol/zones.rs	No whole-zone swap operates on a pair of collections including an empty one.	Swap an empty graveyard with a populated library and empty the library.
+701.12g	unsupported	src/protocol/mechanics/layers.rs	SwitchStats and fixed stat setters do not exchange arbitrary values with life adjustments.	Swap life 12 and power 3; lose 9 life and set power to 12 before modifiers.
+701.12h	unsupported	src/protocol/mechanics/layers.rs	The text layer replaces subtypes but cannot swap two creatures' rules text.	Exchange two distinct death abilities without changing names or stats.
+701.13	reference	src/protocol/zones.rs	Names the exile operation.	Distinguish the exile action from a query about the zone.
+701.13a	partial	src/zone_kernel.rs	A cross-zone move can send a card to exile with fresh identity, but same-zone moves are rejected.	Exile an already exiled card and verify its renewed object identity.
+701.14	reference	src/protocol/combo/events.rs	Names a damage action separate from combat.	Classify a fight outside combat under this heading.
+701.14a	unsupported	src/protocol/combo/events.rs	Fixed damage events cannot pair two creatures as reciprocal power-based sources.	Fight a 2/5 and 4/4; mark four and two damage respectively.
+701.14b	unsupported	src/protocol/mechanics/scenario/spells.rs	Single-target resolution lacks a joint check for both fighters' legality and creature status.	Remove creature type from one participant; neither deals damage.
+701.14c	unsupported	src/protocol/combo/events.rs	No same-fighter case computes twice the creature's power.	Have a 3/7 fight itself and mark six damage.
+701.14d	unsupported	src/protocol/mechanics/battle.rs	Combat hits and combo damage exist separately without a fight source of noncombat damage.	Fight during combat and suppress combat-damage-only triggers.
+701.15	reference	src/protocol/mechanics/combat.rs	Introduces goad as a combat designation.	Group goad duration and attack requirement cases together.
+701.15a	unsupported	src/protocol/mechanics/battle/field.rs	Permanent status has no goader or next-turn expiration.	Goad on B's turn by A and expire at A's next turn.
+701.15b	unsupported	src/protocol/mechanics/combat.rs	Attacker validation checks restrictions but lacks goad's compulsory attack and defender preference.	When A goads B's able creature, require it to attack C if possible; copies inherit no goad.
+701.15c	unsupported	src/protocol/mechanics/combat.rs	No collection of concurrent requirements from different goading players exists.	With A and B goading C's creature, prefer the available fourth player.
+701.15d	unsupported	src/protocol/mechanics/combat.rs	Combat has no per-player deduplication of goad requirements.	Goad twice by A and once by B; count only two distinct goaders.
+701.16	reference	src/protocol/combo/model.rs	Introduces investigate shorthand.	Link investigate examples to the Clue definition.
+701.16a	unsupported	src/protocol/combo/events.rs	Catalog token creation lacks an investigate instruction and predefined Clue characteristics.	Investigate once and obtain a Clue artifact with its sacrifice-to-draw ability.
+701.17	reference	src/protocol/zones.rs	Heading identifies milling as a library action.	Keep milling distinct from drawing and discarding.
+701.17a	unsupported	src/protocol/zones.rs	Move accepts arbitrary source IDs; no mill instruction selects the top N cards.	Mill two from A,B,C and leave C on top with A and B in the graveyard.
+701.17b	unsupported	src/protocol/combo.rs	Neither effect choices nor activation costs check a required mill count.	With two cards left, force mill three for two but reject optional or cost milling three.
+701.17c	unsupported	src/protocol/zones.rs	Movement traces include new IDs, but no mill result binds those IDs for public-zone follow-up.	Track a milled card redirected to public exile but not to hand.
+701.17d	unsupported	src/protocol/combo/model.rs	There is no replacement-expanded mill result for plural references or variable aggregation.	Replace one mill with values 2 and 5; sum to 7, permit both and choose one for a singular choice.
+701.18	reference	src/protocol/play/choices.rs	Introduces distinct senses of play.	Separate playing a card from playing with modified game conditions.
+701.18a	partial	src/protocol/play/choices.rs	PlayLand checks priority, active main, empty stack and land use, but accepts only basic profiles in hand.	Play an authorized land from exile without a stack entry and consume the land play.
+701.18b	partial	src/protocol/play/choices.rs	Separate land and cast actions work for known profiles, not a general play permission.	Grant play access to an exiled land and instant; dispatch only the instant to the stack.
+701.18c	reference	src/protocol/play/model.rs	Clarifies game-wide wording rather than a card-play event.	Playing with a revealed hand must not consume a land play.
+701.18d	reference	src/protocol/play/choices.rs	Older spell-play terminology points to casting.	Map legacy spell-play text to the cast path once.
+701.18e	reference	src/protocol/combo.rs	Older ability-play terminology denotes activation.	Interpret a legacy ability reference as activation, not a cast.
+701.19	reference	src/protocol/combo/events.rs	Groups regeneration replacement rules.	Distinguish a shield's creation from its use in test names.
+701.19a	unsupported	src/protocol/combo/events.rs	No expiring one-use shield can tap, clear damage and remove a combatant instead of destruction.	Shield an attacker, destroy it twice this turn and save it only once.
+701.19b	unsupported	src/protocol/combo/sba.rs	The lethal check cannot repeatedly replace destruction via a static regeneration ability.	While a static shield applies, replace two separate lethal hits and clear each mark.
+701.19c	unsupported	src/protocol/combo.rs	There is no regeneration prohibition distinguished from permission to activate or cast.	Allow paying for a shield under a regeneration ban but let destruction proceed.
+701.20	reference	src/protocol/zones.rs	Heading covers revealing and restricted viewing.	Separate visibility cases from zone movement cases.
+701.20a	unsupported	src/protocol/zones.rs	Views depend on zone, with no reveal lifetime tied to instructions, stack entries or triggers.	Keep a revealed cost visible through countering and hide it when the spell leaves the stack.
+701.20b	unsupported	src/protocol/state.rs	No reveal action changes visibility independently of zone membership.	Reveal a hand card to all while retaining its hand ID and hand size.
+701.20c	unsupported	src/protocol/play/choices.rs	No repeatable reveal cost is available for a card already visible.	Pay a reveal cost using a card in a continuously revealed hand.
+701.20d	unsupported	src/zone_kernel.rs	Shuffle preserves all object IDs and tracks no revealed subset to invalidate.	Shuffle a revealed top card away; end visibility and invalidate its old ID.
+701.20e	unsupported	src/protocol/zones.rs	Viewer filtering hides libraries universally without temporary private look permissions.	Allow only B to inspect A's top card for one instruction.
+701.21a	partial	src/protocol/combo/events.rs	Sacrifice checks controller and battlefield, bypasses indestructibility and uses the owner's graveyard; no free permanent selection.	Choose a stolen indestructible creature without targeting it and sacrifice it to its owner's graveyard.
+701.22	reference	src/protocol/zones.rs	Names the scry action.	Group top and bottom reorder probes under scry.
+701.22a	unsupported	src/protocol/zones.rs	No private top slice can be partitioned into separately ordered top and bottom lists.	Scry four from A,B,C,D,E into B,A,E,D,C.
+701.22b	unsupported	src/protocol/combo/triggers.rs	No scry event model distinguishes a zero instruction from an attempted positive scry.	Scry zero with a scry payoff; queue nothing.
+701.22c	unsupported	src/protocol/mechanics/scenario.rs	Priority and trigger ordering do not coordinate simultaneous scry decisions.	Let both players inspect first, then choose active first and commit both orders together.
+701.22d	unsupported	src/protocol/combo/triggers.rs	Trigger registration lacks a scry completion event independent of cards actually moved.	Scry one on an empty library and trigger once on completion.
+701.23	reference	src/protocol/zones.rs	Groups search procedures and exceptions.	Classify a library tutor as search rather than draw.
+701.23a	unsupported	src/protocol/zones.rs	No search grants zone-wide inspection and validates the selected card against a predicate.	Inspect an entire hidden library and select only a matching artifact.
+701.23b	unsupported	src/protocol/zones.rs	Selection cannot distinguish optional hidden quality matches from mandatory public matches.	Find no matching land in a library despite one present, but require a matching graveyard land.
+701.23c	unsupported	src/protocol/zones.rs	No undefined search quality permits inspection while forbidding selection.	With no chosen name, search a hand but return zero matches.
+701.23d	unsupported	src/protocol/zones.rs	There is no quantity-only search requiring the maximum available count.	Search for three unrestricted cards in a two-card library and require both.
+701.23e	unsupported	src/protocol/zones.rs	Search results have no visibility policy distinct from ordinary zone views.	Tutor into hand without a reveal instruction and conceal the selected identity from opponents.
+701.23f	unsupported	src/protocol/combo/events.rs	The replacement matcher cannot restrict inspection while preserving the original search event.	Limit search to four cards, trigger once and shuffle the full library.
+701.23g	unsupported	src/protocol/combo.rs	Optional instructions cannot decouple a search choice from impossible follow-up actions.	Allow a library search even when putting the result onto the battlefield is forbidden.
+701.23h	unsupported	src/protocol/combo/model.rs	Instruction processing lacks consolidation of repeated searches before one shuffle.	Search for a land then a creature before shuffling; count one search event.
+701.23i	unsupported	src/protocol/mechanics/scenario.rs	No shared search step grants simultaneous access then sequences card selection.	Open both libraries for their respective searchers before active-first choices.
+701.23j	unsupported	src/protocol/state.rs	No outside-game pool or owner-filtered selection exists.	Offer an owned eligible outside card and reject the opponent's copy.
+701.24	reference	src/zone_kernel.rs	Identifies shuffle rules for library ordering.	Group combined shuffle and placement cases under this label.
+701.24c	partial	src/zone_kernel.rs	Standalone shuffle accepts the remaining library, but replay aborts on a missing move rather than preserving a required shuffle.	Remove the named graveyard card in response and still shuffle its owner's library.
+701.24d	partial	src/protocol/zones.rs	Shuffle works without preceding moves, but no set instruction mandates it for an empty selection.	Choose zero graveyard cards to shuffle in and require a library shuffle event.
+701.24f	unsupported	src/protocol/combo/triggers.rs	Separate shuffle traces never feed a simultaneous shuffle trigger count.	Apply two simultaneous shuffles to one library and trigger its watcher twice.
+701.24g	partial	src/zone_kernel.rs	Replay can shuffle then place at top or bottom, but cannot enforce simultaneous fixed-position constraints.	Shuffle one card in while placing another third from top and preserve that position.
+701.25	reference	src/protocol/zones.rs	Introduces surveil as a distinct library action.	Associate graveyard-or-top sorting with surveil, not scry.
+701.25a	unsupported	src/protocol/zones.rs	No surveil selection combines private inspection, graveyard moves and top reordering.	Surveil A,B,C; send B to graveyard and leave C above A.
+701.25b	unsupported	src/protocol/combo/model.rs	No inspection extension adds extra cards to the same surveil choice set.	Surveil one with an extra look and put the second card into the graveyard.
+701.25c	unsupported	src/protocol/combo/triggers.rs	There is no surveil event whose production depends on a positive count.	Surveil zero and confirm no surveil trigger.
+701.25d	unsupported	src/protocol/combo/triggers.rs	No completion hook reports attempted surveil when inspection or movement fails.	Surveil two with no library cards; trigger once after the attempt.
+701.26a	partial	src/protocol/combo/events.rs	Commit taps only untapped battlefield objects; combo tap instructions address only source or target.	Tap two chosen permanents including one already tapped; record only one transition.
+701.26b	partial	src/protocol/combo/events.rs	Untap removes only present tapped IDs; effects lack a group untap selector.	Untap all controlled artifacts and count only previously tapped ones.
+701.27a	partial	src/face_transition.rs	Transform flips battlefield Transforming layouts, but created tokens lack face definitions and Modal is excluded.	Transform a double-faced token and check the other face becomes public.
+701.27b	partial	src/protocol/mechanics/scenario/spells.rs	TurnedUp and Transformed are distinct traces, but orientation-specific trigger matching is absent.	Transform once with a turn-face-up watcher; it must not fire.
+701.27c	partial	src/protocol/mechanics/battle.rs	Changing the printed face retains ID and reevaluates installed effects, but the scenario lacks timed expiration.	Carry a temporary +2/+2 through transformation and remove it at cleanup.
+701.27d	partial	src/face_transition.rs	Single layouts remain unchanged and copies do not alter layout, but ordinary unregistered permanents fail transform targeting.	Target a single-faced copy of a double-faced creature; resolve harmlessly rather than reject casting.
+701.27e	partial	src/protocol/mechanics/faces.rs	Instant and sorcery destinations are blocked for Transforming layouts; no corresponding double-faced token path exists.	Attempt to transform a double-faced token toward a sorcery and retain the current face.
+701.27f	unsupported	src/protocol/mechanics/battle.rs	A transformation trace does not evaluate post-change characteristics for triggered abilities.	Transform or convert into a Wolf and fire the Wolf watcher in either case.
+701.27g	unsupported	src/protocol/mechanics/scenario.rs	Frames have no transform history marker for activated, triggered or delayed self-change instructions.	Resolve two stacked self-transform abilities; ignore the older one after the first flip.
+701.27h	partial	src/protocol/mechanics/faces.rs	Public characteristics reflect current back orientation, but no transformed predicate excludes merged or melded objects.	Check true on a lone back face, false after flipping back and false on a merged permanent.
+701.27i	unsupported	src/protocol/mechanics/scenario/spells.rs	The new face is installed directly without applying incoming as-transform instructions during the switch.	Make an incoming face require a choice and use it before post-transform triggers.
+701.27j	unsupported	src/protocol/mechanics/scenario/spells.rs	Casting lacks permanent-spell entry transformed and the fallback for nonpermanent back faces.	Attempt transformed entry with a sorcery back on a spell and its copy; neither enters.
+701.28	reference	src/face_transition.rs	Names conversion separately from transformation.	Keep convert probes linked to the shared face requirements.
+701.28a	unsupported	src/face_transition.rs	Only transform and paid turn-up operations exist; no conversion action invokes the shared rules.	Convert a legal double-faced permanent front to back and back again.
+701.28b	unsupported	src/protocol/mechanics/battle.rs	There is no converted event distinct from turning a concealed permanent up.	Convert with a face-up trigger present; emit conversion only.
+701.28c	unsupported	src/protocol/mechanics/battle.rs	The face-preserving update has no conversion caller.	Convert a boosted creature while retaining its ID and stat bonus.
+701.28d	unsupported	src/face_transition.rs	The single-layout guard is reachable for transform but not through a convert instruction.	Resolve conversion on a single-faced copy and leave it unchanged.
+701.28e	unsupported	src/protocol/mechanics/faces.rs	No conversion checks the prospective face for instant or sorcery types.	Try converting toward an instant back; do not flip.
+701.28f	unsupported	src/protocol/mechanics/scenario.rs	No conversion frame records intervening conversions or transformations since creation or stacking.	Create delayed conversion, transform first and ignore the delayed change.
+701.28g	unsupported	src/face_transition.rs	There is no effect-based transform prohibition shared with conversion.	Apply a cannot-transform restriction and reject conversion while it lasts.
+701.28h	unsupported	src/protocol/mechanics/scenario/spells.rs	No converted entry procedure redirects a spell with an invalid back to its owner's graveyard.	Try entering converted with an instant reverse and verify graveyard placement instead.
+701.29	reference	src/protocol/zones.rs	Introduces fateseal.	Distinguish opponent-library manipulation from self-scry.
+701.29a	unsupported	src/protocol/zones.rs	No opponent-only private inspection supports ordering both ends of the opponent's library.	Fateseal three of B's A,B,C,D into C,D,B,A without exposing them to B.
+701.30	reference	src/protocol/zones.rs	Heading for clash procedure and comparison.	Associate clash winner checks with 701.30d.
+701.30a	unsupported	src/protocol/zones.rs	No action reveals the library top then offers same-library bottom placement.	Reveal A from A,B,C and choose B,C,A.
+701.30b	unsupported	src/protocol/mechanics/scenario.rs	Multiplayer seating has no clash opponent selection or paired initiation.	Choose C among two opponents and clash only A and C.
+701.30c	unsupported	src/protocol/mechanics/scenario.rs	Clash lacks a reveal barrier and active-first placement choices with simultaneous movement.	Reveal both tops before the active player decides; defer both moves until choices finish.
+701.30d	unsupported	src/protocol/state.rs	Characteristics have no clash evaluation comparing revealed mana values for a unique maximum.	Compare 5 against 3 for a win and 5 against 5 for no winner.
+701.31	reference	src/protocol/state.rs	Names the planar travel action.	Keep planeswalking separate from planeswalker permanents.
+701.31a	unsupported	src/protocol/mechanics/scenario.rs	No Planechase mode or planar controller gates this action.	Reject travel outside Planechase and by a noncontroller in Planechase.
+701.31b	unsupported	src/protocol/state.rs	Command-zone storage lacks ordered planar decks and active plane or phenomenon transitions.	Return two active planes to their owners face down and expose the traveler's next card.
+701.31c	unsupported	src/protocol/mechanics/scenario.rs	Departure and stack processing never schedule planar travel.	Remove a phenomenon trigger from the stack and initiate travel without a die roll.
+701.31d	unsupported	src/protocol/mechanics/scenario.rs	No travel event records outgoing and incoming planar identities.	When a plane owner leaves, identify the departed plane as origin and new phenomenon as destination.
+701.32	reference	src/protocol/state.rs	Labels the scheme initiation action.	Index scheme startup separately from ongoing scheme abandonment.
+701.32a	unsupported	src/protocol/mechanics/scenario.rs	No variant role check restricts scheme initiation to the archenemy.	Reject a teammate setting a scheme in motion and reject a nonscheme card.
+701.32b	unsupported	src/protocol/state.rs	No scheme deck or independent initiation event exists for an already exposed scheme.	Set an already face-up off-deck scheme in motion and emit the event without moving it.
+701.32c	unsupported	src/protocol/mechanics/scenario.rs	Scenario processing lacks sequential scheme initiation for a repeated instruction.	Set two schemes in motion and observe two ordered individual events.
+701.33	reference	src/protocol/state.rs	Introduces abandonment of ongoing schemes.	Use a separate probe family for retiring schemes.
+701.33a	unsupported	src/protocol/mechanics/scenario.rs	Neither Archenemy mode nor ongoing face-up scheme eligibility is represented.	Allow abandoning an active ongoing scheme but reject face-down and one-shot schemes.
+701.33b	unsupported	src/protocol/state.rs	No owner-specific scheme deck can receive a concealed abandoned card.	Abandon a scheme and verify it becomes its owner's bottom face-down scheme.
+701.34	reference	src/protocol/combo/model.rs	Groups proliferation and shared poison rules.	Keep proliferation distinct from doubling a single counter kind.
+701.34a	unsupported	src/protocol/combo/model.rs	Counter effects name one permanent and kind, with no enumeration of eligible players or all present kinds.	Choose a charged, stunned artifact and poisoned player; add one of each existing kind.
+701.34b	unsupported	src/protocol/state.rs	No team poison pool or recipient choice caps additions across selected teammates.	Select both Giants on a poisoned team; choose one recipient and increment shared poison once.
+701.35	reference	src/protocol/mechanics/battle/field.rs	Names the detain restriction.	Group action lockout and expiration checks together.
+701.35a	unsupported	src/protocol/mechanics/battle/field.rs	No timed status spans attack, block and activation checks across combat and combo models.	Detain a creature with a mana ability; forbid all three actions until the detainer's next turn.
+701.36	reference	src/protocol/combo/model.rs	Introduces creature-token copying by populate.	Separate populate cases from fixed-profile token creation.
+701.36a	unsupported	src/protocol/combo/events.rs	CreateToken names a fixed definition without selecting a controlled creature token or deriving copiable values.	Populate a boosted creature token and copy its base values, not the temporary bonus.
+701.36b	unsupported	src/protocol/combo/model.rs	Token creation has no populate eligibility check for an empty controlled creature-token set.	With only a friendly Clue and an enemy creature token, populate creates nothing.

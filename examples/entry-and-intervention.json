@@ -1,0 +1,205 @@
+{
+  "version": 8,
+  "operation": "adjudicate",
+  "state": {
+    "players": [
+      {
+        "life": 20
+      },
+      {
+        "life": 20
+      }
+    ],
+    "turn": 2,
+    "active": 0,
+    "priority": 0,
+    "nextId": 10,
+    "step": "postcombatMain",
+    "objects": [
+      {
+        "id": 1,
+        "card": 1,
+        "owner": 0,
+        "zone": "hand",
+        "front": {
+          "name": "Harbor Observer",
+          "types": [
+            "creature"
+          ],
+          "power": 1,
+          "toughness": 1,
+          "spell": {
+            "cost": {}
+          },
+          "triggers": [
+            {
+              "event": "enters",
+              "itself": true,
+              "effects": [
+                {
+                  "type": "shield",
+                  "instruction": {
+                    "kind": "next",
+                    "subject": "controller",
+                    "amount": 2
+                  }
+                },
+                {
+                  "type": "schedule",
+                  "instruction": {
+                    "kind": "next",
+                    "trigger": {
+                      "event": "endStep",
+                      "condition": {
+                        "kind": "lifeAtLeast",
+                        "amount": 19
+                      },
+                      "effects": [
+                        {
+                          "type": "change",
+                          "subject": {
+                            "player": 0
+                          },
+                          "kind": "gainLife",
+                          "amount": 2
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": 2,
+        "card": 2,
+        "owner": 1,
+        "zone": "hand",
+        "front": {
+          "types": [
+            "instant"
+          ],
+          "spell": {
+            "cost": {},
+            "targetKind": "player",
+            "minTargets": 1,
+            "maxTargets": 1,
+            "effects": [
+              {
+                "type": "change",
+                "kind": "damage",
+                "subject": {
+                  "target": 0
+                },
+                "amount": 3
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "entry": [
+      {
+        "id": 9,
+        "ownFace": "Harbor Observer",
+        "effect": {
+          "kind": "counters",
+          "counter": "plus",
+          "amount": 2
+        }
+      }
+    ]
+  },
+  "actions": [
+    {
+      "actor": 0,
+      "action": {
+        "type": "cast",
+        "card": 1,
+        "proposal": {}
+      }
+    },
+    {
+      "actor": 0,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 1,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 0,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 1,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 0,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 1,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 0,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 1,
+      "action": {
+        "type": "cast",
+        "card": 2,
+        "proposal": {
+          "targets": [
+            {
+              "player": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": 1,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 0,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 0,
+      "action": {
+        "type": "pass"
+      }
+    },
+    {
+      "actor": 1,
+      "action": {
+        "type": "pass"
+      }
+    }
+  ]
+}

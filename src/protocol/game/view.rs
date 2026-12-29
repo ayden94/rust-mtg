@@ -1,0 +1,169 @@
+use super::*;
+use crate::judge_view::{visibility, Visibility};
+use crate::judge_zones::Place;
+use std::collections::HashMap;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ViewRequest {
+    version: u8,
+    operation: String,
+    state: Game,
+    viewer: Seat,
+}
+
+fn place(zone: Zone) -> Place {
+    match zone {
+        Zone::Library => Place::Library,
+        Zone::Hand => Place::Hand,
+        Zone::Battlefield => Place::Battlefield,
+        Zone::Graveyard => Place::Graveyard,
+        Zone::Stack => Place::Stack,
+        Zone::Exile => Place::Exile,
+        Zone::Command => Place::Command,
+    }
+}
+
+// Ability programs can contain arbitrary object references and nested faces.
+// Keep even inspectable cards on the same nonrecursive allowlist.
+fn face(f: &Face) -> Value {
+    json!({
+        "name":f.name, "types":f.types, "subtypes":f.subtypes, "colors":f.colors,
+        "legendary":f.legendary, "world":f.world, "keywords":f.keywords,
+        "power":f.power, "toughness":f.toughness, "loyalty":f.loyalty,
+        "defense":f.defense, "manaValue":f.mana_value, "manaLane":f.mana_lane
+    })
+}
+
+fn characteristics(raw: &Object, current: &Object) -> Value {
+    match raw.zone {
+        Zone::Battlefield => face(&current.front),
+        Zone::Stack if raw.status.face_down => face(&Face {
+            types: vec![Kind::Creature],
+            power: 2,
+            toughness: 2,
+            ..Face::default()
+        }),
+        Zone::Stack => {
+            let printed = raw.back.as_ref().filter(|_| raw.status.transformed);
+            face(raw.status.copy.as_deref().or(printed).unwrap_or(&raw.front))
+        }
+        _ => face(&raw.front),
+    }
+}
+
+fn project(game: &Game, viewer: Seat) -> Result<Value> {
+    game.validate()?;
+    game.player(viewer)?;
+    let field = layers::evaluate(game)?;
+    let evaluated: HashMap<_, _> = field.iter().map(|o| (o.id, o)).collect();
+    let mut players = Vec::new();
+    for (seat, player) in game.players.iter().enumerate() {
+        let count = |zone| {
+            game.objects
+                .iter()
+                .filter(|o| usize::from(o.owner) == seat && o.zone == zone)
+                .count()
+        };
+        players.push(json!({
+            "life":player.life, "mana":player.mana, "poison":player.poison,
+            "lost":player.lost, "team":player.team,
+            "handCount":count(Zone::Hand), "libraryCount":count(Zone::Library),
+            "graveyardCount":count(Zone::Graveyard), "exileCount":count(Zone::Exile),
+            "commandCount":count(Zone::Command)
+        }));
+    }
+
+    let mut objects = Vec::new();
+    let mut public = HashMap::new();
+    for raw in &game.objects {
+        let current = if raw.zone == Zone::Battlefield {
+            *evaluated.get(&raw.id).ok_or(Stop::InvalidState {
+                reason: "missingPermanent",
+            })?
+        } else {
+            raw
+        };
+        let status = &raw.status;
+        let access = visibility(
+            place(raw.zone),
+            raw.owner,
+            current.controller,
+            viewer,
+            status.face_down,
+            game.outcome.is_some(),
+        );
+        if matches!(access, Visibility::Count) {
+            continue;
+        }
+        let mut object = json!({
+            "zone":raw.zone, "owner":raw.owner, "controller":current.controller,
+            "faceDown":status.face_down, "characteristics":characteristics(raw, current)
+        });
+        if matches!(access, Visibility::Inspect) {
+            object["front"] = face(&raw.front);
+            object["back"] = raw.back.as_ref().map(face).unwrap_or(Value::Null);
+        }
+        if raw.zone == Zone::Battlefield {
+            object["permanent"] = json!({
+                "tapped":status.tapped, "damage":status.damage, "plus":status.plus,
+                "minus":status.minus, "loyalty":status.loyalty, "defense":status.defense
+            });
+        }
+        if raw.zone != Zone::Hand {
+            public.insert(raw.id, objects.len());
+        }
+        objects.push(object);
+    }
+
+    // A missing or private source must not become a cross-zone tracking key.
+    let mut stack = Vec::new();
+    for frame in &game.stack {
+        let targets: Vec<_> = frame
+            .targets
+            .iter()
+            .map(|target| match target {
+                Target::Player(seat) => json!({"player":seat}),
+                Target::Object(id) => public
+                    .get(id)
+                    .map_or(Value::Null, |index| json!({"index":index})),
+            })
+            .collect();
+        stack.push(json!({
+            "spell":frame.spell, "controller":frame.controller,
+            "sourceIndex":public.get(&frame.source), "targets":targets
+        }));
+    }
+    Ok(json!({
+        "status":"applied", "view":{
+            "viewer":viewer, "active":game.active, "priority":game.priority,
+            "turn":game.turn, "step":game.step, "variant":game.variant,
+            "outcome":game.outcome, "players":players, "objects":objects, "stack":stack
+        }
+    }))
+}
+
+pub(super) fn execute(input: Value) -> std::result::Result<Value, Value> {
+    // A serde diagnostic may quote a private string or field name.
+    let invalid = || json!({"version":8,"status":"invalidRequest"});
+    let request: ViewRequest =
+        super::super::json_input::typed_request(&input).map_err(|_| invalid())?;
+    if request.version != 8 || request.operation != "view" {
+        return Err(invalid());
+    }
+    let mut response = match project(&request.state, request.viewer) {
+        Ok(view) => view,
+        Err(Stop::InvalidRequest { .. }) => return Err(invalid()),
+        Err(Stop::InvalidState { .. } | Stop::Illegal { .. }) => {
+            return Err(json!({"version":8,"status":"invalidState"}));
+        }
+        Err(Stop::Suspended { .. }) => json!({"status":"suspended"}),
+        Err(Stop::Indeterminate { .. }) => json!({"status":"indeterminate"}),
+        Err(Stop::Unsupported { .. } | Stop::ChoiceRequired { .. }) => {
+            json!({"status":"unsupported"})
+        }
+    };
+    response["version"] = json!(8);
+    response["edition"] = json!("2026-11-06");
+    Ok(response)
+}

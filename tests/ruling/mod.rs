@@ -1,0 +1,36 @@
+//! Cross-check actual CLI evidence, not string literals from source files.
+use serde_json::Value;
+use std::collections::HashSet;
+use std::sync::LazyLock;
+
+static IDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    include_str!("../../rules/cr-20261106.tsv")
+        .lines()
+        .map(|row| row.split_once('\t').expect("CR index").1)
+        .collect()
+});
+
+fn check(id: &Value) {
+    let id = id.as_str().expect("rule identifier must be a string");
+    assert!(IDS.contains(id), "unknown CR reference: {id}");
+}
+
+pub fn response(bytes: &[u8]) -> Value {
+    let report: Value = serde_json::from_slice(bytes).expect("JSON response");
+    if let Some(rule) = report.get("rule") {
+        check(rule);
+    }
+    for field in ["events", "violations"] {
+        for event in report[field].as_array().into_iter().flatten() {
+            if let Some(rule) = event.get("rule") {
+                check(rule);
+            }
+            if let Some(rules) = event.get("rules") {
+                let ids = rules.as_array().expect("rule list");
+                assert!(!ids.is_empty(), "empty rule list: {event}");
+                ids.iter().for_each(check);
+            }
+        }
+    }
+    report
+}

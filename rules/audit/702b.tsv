@@ -1,0 +1,154 @@
+702.29	reference	src/protocol/combo.rs	Cycling heads a family of hand activations.	Index ordinary cycling and typecycling together.
+702.29a	unsupported	src/protocol/combo.rs	Activation requires a permanent and cannot discard its source for a draw.	Cycle from hand; discard immediately and draw only on resolution.
+702.29b	unsupported	src/protocol/combo/model.rs	No ability predicate distinguishes having cycling from being able to activate it.	Count a battlefield cycling creature as having an activated ability.
+702.29c	unsupported	src/protocol/combo/triggers.rs	Trigger discovery lacks cycling payment events and post-discard sources.	Replace the discard destination with exile and still trigger self-cycling.
+702.29d	unsupported	src/protocol/combo/triggers.rs	No combined cycle-or-discard pattern identifies a shared event.	Cycle once and observe one combined trigger, not two.
+702.29e	unsupported	src/protocol/zones.rs	Move and shuffle actions lack a typed library search and reveal choice.	Basic landcycling may fetch a basic Forest but not a nonbasic Forest; shuffle afterward.
+702.29f	unsupported	src/protocol/combo/model.rs	There is no cycling family shared by modifiers, restrictions and trigger tests.	Reduce mountaincycling with a cycling discount and reject it under a cycling ban.
+702.30	reference	src/protocol/play/automation.rs	Echo identifies the upkeep payment topic.	Locate the control-history condition under echo.
+702.30a	unsupported	src/protocol/play/automation.rs	Beginning upkeep checks neither recent control changes nor an echo payment.	Acquire an old permanent this turn; decline echo next upkeep and sacrifice it.
+702.30b	reference	src/protocol/catalog.rs	The historical printing note points to corrected card definitions, not a new upkeep action.	Check that an old bare echo printing uses the Oracle cost matching its mana cost.
+702.31	reference	src/protocol/mechanics/combat.rs	Horsemanship labels a blocking restriction.	Associate the heading with blocker legality.
+702.31a	reference	src/protocol/mechanics.rs	Evasion is the classification of horsemanship.	Group horsemanship with evasion rather than attack requirements.
+702.31b	unsupported	src/protocol/mechanics/combat.rs	Block validation has no horsemanship comparison between attacker and blocker.	Reject reach alone against a rider; let a rider block an ordinary attacker.
+702.31c	unsupported	src/protocol/mechanics.rs	The keyword set cannot express redundant grants of horsemanship.	One rider can block an attacker with two horsemanship grants.
+702.32	reference	src/protocol/play/automation.rs	Fading names a counter-based upkeep mechanic.	Distinguish the fading entry from vanishing.
+702.32a	unsupported	src/protocol/play/automation.rs	No fade-counter initialization or failed-removal sacrifice occurs at upkeep.	Fading one survives its first upkeep and is sacrificed at the second.
+702.33	reference	src/protocol/mechanics/casting.rs	Kicker groups casting supplements and their linked effects.	Find multikicker alongside ordinary kicker.
+702.33a	partial	src/protocol/mechanics/casting.rs	Optional mana costs join the cast total, but no kicker identity or nonmana kicker is modeled.	Cast with an optional sacrifice kicker and require the sacrifice only when selected.
+702.33b	partial	src/payments.rs	Distinct optional IDs permit either or both amounts; paired kicker wording has no binding to those IDs.	Offer two kickers and check all four payment combinations.
+702.33c	unsupported	src/payments.rs	Lock rejects duplicate additional IDs, preventing repetitions of a single multikicker.	Select the same two-mana multikicker three times and charge six extra.
+702.33d	unsupported	src/protocol/mechanics/scenario.rs	Spell frames discard the declaration and retain no kick count.	Announce both kicker costs and inspect a twice-kicked stack object.
+702.33e	unsupported	src/protocol/mechanics/casting.rs	Spell effects have no link to the kicker ability that enables them.	Pay a granted kicker and leave the printed kicker payoff inactive.
+702.33f	unsupported	src/protocol/mechanics/scenario/spells.rs	Resolution cannot distinguish the first printed kicker from the second.	Pay only kicker B and apply only its linked instruction.
+702.33g	unsupported	src/protocol/mechanics/scenario/spells.rs	Cast validates a fixed target independently of optional payment choices.	Allow the unkicked spell without a target but require one when kicked.
+702.33h	unsupported	src/protocol/mechanics/casting.rs	No conditional casting cost grants tickets or offers sticker placement.	Kick once and decline the sticker while still gaining a ticket.
+702.34	reference	src/protocol/mechanics/scenario/spells.rs	Flashback introduces graveyard spell casting.	Index the casting permission and stack exit together.
+702.34a	partial	src/protocol/mechanics/scenario/spells.rs	Casting can pay an alternative amount but reads only hands and resolves to graveyard without an exile replacement.	Cast an instant from the graveyard via flashback and exile it even if countered.
+702.35	reference	src/protocol/play/choices.rs	Madness groups discard replacement and a later casting choice.	Link the discard topic to the exile cast decision.
+702.35a	unsupported	src/protocol/play/choices.rs	Cleanup discards move directly to graveyard without exile or a triggered cast window.	Discard to madness, decline casting and move the exiled card to graveyard.
+702.35b	partial	src/protocol/mechanics/casting.rs	An alternative replaces the normal base before additions, but madness cannot supply it from exile.	Apply a one-mana tax to the madness cost rather than the printed cost.
+702.35c	unsupported	src/protocol/zones.rs	Move events identify successive objects but no discard reference follows a declined madness cast.	Find the discarded card in graveyard after its madness trigger finishes.
+702.36	reference	src/protocol/mechanics/combat.rs	Fear is the topic for a color-or-type blocking test.	Keep fear separate from menace.
+702.36a	reference	src/protocol/mechanics.rs	The clause classifies fear as evasion without specifying the blocker test.	Catalog fear as evasion rather than a damage effect.
+702.36b	unsupported	src/protocol/mechanics/combat.rs	Combatant lacks the color and artifact data needed to evaluate fear.	Allow a black nonartifact and a white artifact creature; reject a white nonartifact.
+702.36c	unsupported	src/protocol/mechanics/combat.rs	No fear predicate makes repeated instances equivalent to one.	A single black creature can block an attacker with fear twice.
+702.37	reference	src/protocol/mechanics/faces.rs	Morph introduces concealed casting and subsequent turn-up.	Locate the face-down casting and special-action clauses separately.
+702.37a	partial	src/protocol/mechanics/faces.rs	Concealed permanents use a supplied visible face; no morph cast constructs the anonymous 2/2 for three mana.	Cast a named creature for three and inspect a nameless 2/2 spell with no mana cost.
+702.37b	partial	src/protocol/mechanics/scenario/spells.rs	Paid turn-up changes facing but carries no megamorph payment tag or counter award.	Turn up via megamorph for one counter; an unrelated reveal adds none.
+702.37c	partial	src/protocol/mechanics/battle/field.rs	The face-down layer overlays copied values on the battlefield, but no concealed proposal drives cast restrictions or permanent resolution.	Allow morph under a ban on red spells when only the front is red; keep it concealed on entry.
+702.37d	unsupported	src/protocol/mechanics/casting.rs	No face-down casting option distinguishes morph permission from the ordinary prohibition.	Reject a face-down cast without permission and accept the same proposal with morph.
+702.37e	partial	src/protocol/mechanics/scenario/spells.rs	Turn-up checks priority, control and mana without stacking, but trusts a supplied cost rather than revealing and deriving the eligible front cost.	Remove the front's morph ability and reject turn-up despite sufficient mana.
+702.37f	unsupported	src/protocol/mechanics/faces.rs	The fixed turn-up cost has no chosen X binding for later abilities.	Pay X equal to four and read four from the turn-up trigger.
+702.37g	reference	src/protocol/mechanics/faces.rs	This points to the general face-down object rules.	Resolve the morph cross-reference to rule 708.
+702.38	reference	src/protocol/combo/events.rs	Amplify names the reveal-based entry modifier.	Index amplify under creature entry counters.
+702.38a	unsupported	src/protocol/combo/events.rs	Entry lacks a shared-creature-type reveal set excluding simultaneous entrants.	Amplify two with two eligible reveals gives four counters; exclude a co-entrant.
+702.38b	unsupported	src/protocol/combo/events.rs	No per-instance amplify decisions can contribute separate counter totals.	Reveal one eligible card for each of amplify one and two; receive three counters.
+702.39	reference	src/protocol/mechanics/combat.rs	Provoke introduces an attack-triggered blocking requirement.	Map provoke to attack triggers, not attacker legality.
+702.39a	unsupported	src/protocol/mechanics/combat/progression.rs	Attacks create engagements without an optional untap or compulsory blocking assignment.	Provoke a tapped legal blocker; untap it and reject an avoidable omitted block.
+702.39b	unsupported	src/protocol/mechanics/combat/progression.rs	No attack event queues multiple targeted provoke decisions.	Two provoke instances may select different defending creatures.
+702.40	reference	src/protocol/mechanics/scenario.rs	Storm identifies spell copying based on cast history.	Locate the earlier-spell count under storm.
+702.40a	unsupported	src/protocol/mechanics/scenario/spells.rs	Casting records no turn-wide count and creates no retargetable spell copies.	After two casts and a noncast copy, produce two storm copies with independent targets.
+702.40b	unsupported	src/protocol/mechanics/scenario.rs	Spell frames cannot enqueue independent storm triggers.	With three prior casts and double storm, resolve two groups of three copies.
+702.41	reference	src/protocol/mechanics/casting.rs	Affinity introduces a board-dependent discount.	Associate affinity with total cost reduction rather than payment substitution.
+702.41a	partial	src/payments.rs	Lock subtracts a supplied generic reduction down to zero but does not count matching controlled permanents.	With three friendly artifacts and one opposing artifact, reduce four generic to one.
+702.41b	unsupported	src/protocol/mechanics/casting.rs	A single reduction amount has no independently evaluated affinity sources.	Two artifact affinities with three artifacts reduce six generic to zero.
+702.42	reference	src/protocol/mechanics/casting.rs	Entwine names a modal casting choice.	Index entwine with choosing all modes.
+702.42a	unsupported	src/protocol/mechanics/casting.rs	Spell has a single effect with no all-modes selection conditional on an extra payment.	Choose both modes only when the entwine supplement is paid.
+702.42b	unsupported	src/protocol/mechanics/scenario/spells.rs	Resolution cannot traverse an entwined list of modes in printed order.	Resolve printed set-to-2/2 before the next mode checks power.
+702.43	reference	src/protocol/combo/triggers.rs	Modular links entry counters to a death payoff.	Find both halves under the modular heading.
+702.43a	partial	src/protocol/combo/triggers.rs	SourceDies snapshots counters, but entry grants and targeted redistribution to an artifact creature are missing.	Modular two dies with five counters; offer five to a legal artifact creature.
+702.43b	partial	src/protocol/combo/triggers.rs	Indexed death triggers queue separately but cannot assign independent modular recipients or entry grants.	Modular one plus two starts with three counters and can give three to each of two targets.
+702.44	reference	src/protocol/play/mana.rs	Sunburst introduces a distinct-color spending measure.	Index by mana spent, not the spell's colors.
+702.44a	unsupported	src/protocol/mechanics/scenario/spells.rs	The payment breakdown is not carried to entry to choose counter kind by intrinsic creature status.	Spend red twice and blue once on a noncreature artifact animated by a type effect; add two charge counters.
+702.44b	unsupported	src/protocol/mechanics/scenario.rs	No resolving-permanent frame ties entry to colored payments across all cost components.	Count green spent on an extra cost, but give none for a direct battlefield move.
+702.44c	unsupported	src/protocol/mechanics/casting.rs	No ability parameter can consume the number of distinct colors spent.	Feed three spent colors into modular's entry amount instead of selecting charge counters.
+702.44d	unsupported	src/protocol/combo/events.rs	Entry processing cannot apply several sunburst grants to the same payment.	Two sunburst instances on a creature paid with two colors give four counters.
+702.45	reference	src/protocol/mechanics/combat.rs	Bushido identifies a temporary combat bonus.	Look up bushido at blocker declaration.
+702.45a	unsupported	src/protocol/mechanics/combat/progression.rs	Declaring blocks produces no blocks-or-becomes-blocked trigger with an expiring stat change.	Double-block a bushido two attacker and grant only +2/+2 through end of turn.
+702.45b	unsupported	src/protocol/mechanics/combat.rs	Engagements have no source-indexed bushido triggers.	A blocker with bushido one and two gets two triggers totaling +3/+3.
+702.46	reference	src/protocol/combo/triggers.rs	Soulshift groups death-triggered Spirit retrieval.	Associate soulshift with a graveyard target.
+702.46a	partial	src/protocol/combo/model.rs	Source death can run optional instructions, but triggered targets cannot select a Spirit by mana value in the graveyard.	Soulshift three may return a three-value Spirit but not a four-value one.
+702.46b	partial	src/protocol/combo/triggers.rs	Multiple SourceDies entries create separate frames, each lacking a soulshift target.	Resolve two soulshift triggers returning different eligible Spirits.
+702.47	reference	src/protocol/mechanics/casting.rs	Splice introduces changes to a host spell during casting.	Locate the hand card and host spell roles under splice.
+702.47a	unsupported	src/protocol/mechanics/casting.rs	No reveal choice imports another hand card's text onto a qualifying spell for an additional cost.	Splice onto an Arcane spell, pay the supplement and leave the donor in hand.
+702.47b	unsupported	src/protocol/mechanics/scenario/spells.rs	No splice selection checks donor uniqueness, required choices or ordered contributions.	Reject a repeated donor and resolve the host before two differently ordered donors.
+702.47c	unsupported	src/protocol/mechanics/layers.rs	Text changes only replace subtypes, not donor instructions or their self-references.	Splice red damage text onto a blue spell; attribute damage to the blue host.
+702.47d	partial	src/protocol/mechanics/scenario/spells.rs	The single target is rechecked on resolution but splice cannot introduce more targets or preserve partial legality.	Invalidate only the donor target and still apply a legal targeted host instruction.
+702.47e	unsupported	src/protocol/mechanics/scenario.rs	There is no stack-scoped splice overlay to discard on zone changes.	Return a spliced spell to hand and recast without its borrowed text.
+702.48	reference	src/protocol/mechanics/casting.rs	Offering groups sacrifice, timing permission and cost reduction.	Distinguish offering from ordinary generic discounts.
+702.48a	unsupported	src/protocol/mechanics/casting.rs	Casting has no qualifying permanent sacrifice coupled to a timing override and derived reduction.	Offer a Goblin in response to a spell and reduce the cost using its mana cost.
+702.48b	unsupported	src/protocol/mechanics/scenario/spells.rs	The cast proposal cannot reserve a sacrifice object until the payment stage.	Name the offering before cost calculation but keep it on the battlefield until payment.
+702.48c	partial	src/payments.rs	Generic reductions spare required lanes, but matching typed reductions and excess rollover are absent.	Reduce {3}{R} by {R}{R} to {2}; generic reduction alone cannot remove red.
+702.49	reference	src/protocol/mechanics/combat.rs	Ninjutsu introduces substitution of an unblocked attacker.	Group the commander variant under ninjutsu.
+702.49a	unsupported	src/protocol/mechanics/scenario.rs	Combat priority has no hand activation returning an unblocked attacker as a cost.	Return the attacker immediately; put the Ninja in tapped and attacking only on resolution.
+702.49b	unsupported	src/protocol/state.rs	Hand visibility cannot depend on the lifetime of a pending ninjutsu ability.	Show the Ninja to opponents until its activation is countered, then conceal it.
+702.49c	unsupported	src/protocol/mechanics/combat.rs	Attack records only a defending seat and cannot transfer the old attack destination.	Replace an attacker aimed at a battle and keep that battle as the defender.
+702.49d	unsupported	src/protocol/combo.rs	Activation requires a battlefield source even for a commander in the command zone.	Activate commander ninjutsu from command but reject ordinary ninjutsu there.
+702.50	reference	src/protocol/play/automation.rs	Epic introduces continuing effects of a resolved spell.	Index the cast prohibition and upkeep copy as related effects.
+702.50a	unsupported	src/protocol/play/automation.rs	Resolution installs neither a lasting casting lock nor a recurring non-epic copy trigger.	Resolve epic and make one retargetable copy each upkeep without multiplying the triggers.
+702.50b	unsupported	src/protocol/play/model.rs	No post-epic player restriction distinguishes casting from inserting spell copies.	Reject a new instant from that player but permit a copy on the stack.
+702.51	reference	src/payments.rs	Convoke labels a creature-based payment method.	Locate convoke among ways to pay a fixed total.
+702.51a	unsupported	src/payments.rs	Payment accepts mana pools only, not controlled untapped creatures matched to cost lanes.	Tap a green creature for green or generic, never for blue or explicit colorless.
+702.51b	partial	src/protocol/mechanics/casting.rs	Cost locking precedes payment and applies reductions, but no creature contributions can pay the remainder.	Reduce five generic by two and allow at most three creatures for that generic portion.
+702.51c	reference	src/payments.rs	The term convoked identifies a creature used for that payment.	Distinguish a convoking creature from one tapped to generate mana.
+702.51d	unsupported	src/payments.rs	No convoke permission exists to collapse redundant grants.	With two convoke grants, tapping one creature still pays just one mana.
+702.52	reference	src/protocol/play/automation.rs	Dredge introduces a graveyard-based draw replacement.	Locate dredge before the ordinary draw move.
+702.52a	unsupported	src/protocol/play/automation.rs	Draw immediately takes the top card without offering a graveyard return in exchange for milling.	Choose dredge three with exactly three library cards; mill them and retrieve the dredger.
+702.52b	unsupported	src/protocol/play/automation.rs	There is no library-size eligibility test for a proposed dredge payment.	With two cards left, disallow dredge three without milling either card.
+702.53	reference	src/protocol/combo.rs	Transmute names a hand-based search activation.	Index transmute by equal mana value rather than card type.
+702.53a	unsupported	src/protocol/combo.rs	No sorcery-speed discard activation searches by mana value and reveals the result.	Transmute a three-value card in the main phase for another three, then shuffle.
+702.53b	unsupported	src/protocol/combo/model.rs	Ability tests cannot recognize transmute independently of its hand-only activation permission.	Detect transmute on a graveyard card while rejecting its activation there.
+702.54	reference	src/protocol/mechanics/battle.rs	Bloodthirst introduces entry counters based on opponent damage.	Separate damage history from changes to life totals.
+702.54a	unsupported	src/protocol/mechanics/battle.rs	Player damage changes life without retaining an opponent-damaged flag for entry.	Enter with bloodthirst two after one damage, but not after pure life loss.
+702.54b	unsupported	src/protocol/mechanics/battle.rs	No per-turn opponent damage aggregate supplies variable bloodthirst.	Deal two and three to different opponents; bloodthirst X adds five even after life gain.
+702.54c	unsupported	src/protocol/combo/events.rs	No entry event iterates bloodthirst amounts for a shared damage history.	After damage, bloodthirst one and three together add four counters.
+702.55	reference	src/protocol/combo/triggers.rs	Haunt names an exile link created by a graveyard trigger.	Index both permanent and resolving-spell origins.
+702.55a	partial	src/protocol/combo/events.rs	A death frame can exile its graveyard source, but cannot target a haunt recipient or trigger from spell resolution.	Haunt from a resolving sorcery but not from the same sorcery being countered.
+702.55b	unsupported	src/protocol/state.rs	Exiled cards have no persistent relation to a particular haunted object.	Keep the haunt link when an animated land stops being a creature.
+702.55c	unsupported	src/protocol/combo/triggers.rs	Trigger sources are battlefield objects, excluding exiled haunting cards.	Kill the haunted creature and queue the linked exiled card's payoff.
+702.56	reference	src/protocol/mechanics/casting.rs	Replicate associates repeated payments with spell copies.	Distinguish the replicate payment count from storm history.
+702.56a	unsupported	src/protocol/mechanics/scenario/spells.rs	Casting cannot repeat an optional ID or queue a payment-counted copy trigger.	Pay replicate twice and give each copy a different legal target.
+702.56b	unsupported	src/protocol/mechanics/scenario.rs	Spell frames retain no per-instance replicate totals to drive separate triggers.	Pay the first replicate twice and the second once; expect groups of two and one.
+702.57	reference	src/protocol/combo.rs	Forecast identifies abilities used while a card stays in hand.	Find the upkeep restriction under forecast.
+702.57a	unsupported	src/protocol/combo.rs	Permanent lookup excludes hand sources from activation.	Activate forecast in hand and refuse the same ability from the battlefield.
+702.57b	unsupported	src/protocol/play/model.rs	No forecast use history or reveal duration spans consecutive upkeeps.	Reveal through a second upkeep that turn, deny reuse and conceal at draw.
+702.58	reference	src/protocol/combo/triggers.rs	Graft combines starting counters with later transfers.	Locate the other-creature entry trigger under graft.
+702.58a	partial	src/protocol/combo/triggers.rs	OtherCreatureEnters detects the entrant but drops its ID from the frame; neither starting counters nor a transfer to that entrant follows.	Let another creature enter and optionally shift exactly one counter to it.
+702.58b	partial	src/protocol/combo/triggers.rs	Each indexed entry trigger queues separately but lacks an independent graft counter transfer.	With two graft instances and ample counters, move two counters via separate choices.
+702.59	reference	src/protocol/combo/triggers.rs	Recover introduces a graveyard payment trigger.	Index recover by the destination graveyard of the dead creature.
+702.59a	unsupported	src/protocol/combo/triggers.rs	Graveyard sources cannot watch creature deaths and branch between paid return and exile.	Decline recover after a creature enters your graveyard and exile the recover card.
+702.60	reference	src/protocol/mechanics/scenario/spells.rs	Ripple groups cast-triggered library inspection and free casts.	Locate ripple by name matching rather than spell copying.
+702.60a	unsupported	src/protocol/mechanics/scenario/spells.rs	Cast has no reveal window, same-name free cast or ordered bottom placement.	Ripple four with three cards left; cast one match and bottom the two others in chosen order.
+702.60b	unsupported	src/protocol/mechanics/scenario.rs	There are no independent ripple frames reading the library at resolution.	Resolve two ripple triggers sequentially and inspect the updated top cards for the second.
+702.61	reference	src/protocol/mechanics/scenario.rs	Split second identifies a temporary restriction while a spell remains stacked.	Associate the heading with priority actions rather than counterability.
+702.61a	unsupported	src/protocol/mechanics/scenario.rs	Priority actions do not inspect buried spell frames for a cast or nonmana activation restriction.	Put a trigger over split second and still reject an instant and a nonmana activation.
+702.61b	partial	src/protocol/mechanics/scenario.rs	Priority allows immediate turn-up and queues death triggers, but no split-second state separates exempt actions from forbidden responses.	With split second pending, permit mana activation, turn-up and normal trigger stacking.
+702.61c	unsupported	src/protocol/mechanics/scenario.rs	No stack-derived split-second restriction can treat duplicates as a single prohibition.	Remove a spell with two instances and restore casting without a residual lock.
+702.62	reference	src/protocol/play/model.rs	Suspend introduces a hand action followed by exile triggers.	Keep the keyword distinct from execution-budget suspension.
+702.62a	unsupported	src/protocol/play/choices.rs	No special action exiles with time counters or starts the upkeep and last-counter casting sequence.	Suspend for one, remove the last counter at upkeep and grant the cast creature haste until control changes.
+702.62b	unsupported	src/protocol/state.rs	No suspended-state predicate combines exile, the ability and a positive time count.	An exiled suspend card stops being suspended when its last time counter leaves.
+702.62c	unsupported	src/protocol/play/model.rs	The hand cast check has no prohibition-aware test for initiating suspend.	Forbid casting the card and reject suspension even when its cost is affordable.
+702.62d	partial	src/protocol/mechanics/casting.rs	An alternative base can be zero with mandatory additions preserved, but suspend cannot authorize that selection from exile.	Waive the printed cost on release and still demand a two-mana tax.
+702.63	reference	src/protocol/play/automation.rs	Vanishing names time-counter upkeep and sacrifice triggers.	Contrast vanishing with failed fade-counter removal.
+702.63a	unsupported	src/protocol/combo/triggers.rs	No numbered time-counter entry, upkeep decrement or final-removal event drives sacrifice.	Vanishing one triggers sacrifice when the first upkeep removes its counter.
+702.63b	unsupported	src/protocol/combo/triggers.rs	Unnumbered vanishing cannot monitor later time counters without adding initial ones.	Enter with none and survive; add one and trigger sacrifice when an effect removes it.
+702.63c	unsupported	src/protocol/play/automation.rs	Upkeep does not queue independent decrements from multiple vanishing abilities.	Vanishing two and three start at five and produce two upkeep removals.
+702.64	reference	src/protocol/combo/events.rs	Absorb introduces damage prevention for a creature.	Index absorb by incoming source damage.
+702.64a	unsupported	src/protocol/combo/events.rs	Controller prevention negates player damage, not a fixed amount to the creature itself.	Deal five to an absorb two creature and mark only three.
+702.64b	unsupported	src/protocol/mechanics/battle.rs	Deal marks the full hit with no prevention allowance scoped to source and damage occurrence.	Absorb one prevents three total across two simultaneous sources and one later hit.
+702.64c	unsupported	src/protocol/combo/events.rs	No creature prevention rules can apply distinct absorb amounts to one event.	Against five damage, absorb one and two leave two damage.
+702.65	reference	src/protocol/combo/events.rs	Aura swap introduces an exchange involving a hand card.	Locate the exchange failure conditions with Aura swap.
+702.65a	unsupported	src/protocol/combo/events.rs	Move effects cannot exchange an attached permanent for a chosen Aura from hand.	Pay to exchange Auras and attach the incoming Aura to the same legal object.
+702.65b	unsupported	src/protocol/combo/events.rs	No atomic exchange checks both ownership and legal attachment before moving either card.	Attempt a swap with an incompatible Aura or borrowed original; leave both cards in place.
+702.66	reference	src/payments.rs	Delve names a graveyard-based way to meet mana obligations.	Locate delve under generic payment rather than cost reduction.
+702.66a	unsupported	src/payments.rs	Mana-only payment cannot exile graveyard cards against generic obligations.	For {2}{B}, exile two owned graveyard cards and still require black mana.
+702.66b	partial	src/protocol/mechanics/casting.rs	Lock computes the adjusted total before payment, but payment has no post-lock exile option.	Reduce four generic to one and allow only one card to be delved.
+702.66c	unsupported	src/payments.rs	The cost checker cannot express overlapping delve permissions.	Two grants of delve still require two different cards to pay two generic.
+702.67	reference	src/protocol/combo/model.rs	Fortify introduces a Fortification's attachment ability.	Index fortify with land attachments.
+702.67a	partial	src/protocol/combo.rs	Activations check mana and can target a land, but lack own-land filtering, sorcery timing and attachment effects.	Attach to your land in an empty-stack main phase; reject an opposing land.
+702.67b	reference	src/protocol/combo/model.rs	The Fortification details are delegated to the artifact rules.	Follow the artifact cross-reference to rule 301.
+702.67c	partial	src/protocol/combo.rs	Activation selects an indexed ability with its own cost, but no selected effect can fortify.	Give one Fortification two costs and attach through either index independently.
+702.68	reference	src/protocol/mechanics/combat.rs	Frenzy introduces a power bonus for an unblocked attack.	Locate frenzy at completion of blocker declarations.
+702.68a	unsupported	src/protocol/mechanics/combat/progression.rs	Finishing blockers does not trigger a temporary power increase for unblocked attackers.	An unblocked 2/2 with frenzy three becomes 5/2 until end of turn.
+702.68b	unsupported	src/protocol/mechanics/combat.rs	Unblocked status cannot generate separate triggers for each frenzy value.	Frenzy one and two on an unblocked attacker yield two triggers totaling three power.

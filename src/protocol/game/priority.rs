@@ -1,0 +1,176 @@
+use super::*;
+use crate::judge::{self, LandWindow, Pass};
+
+fn pass(tx: &mut Tx, actor: Seat) -> Result<()> {
+    let mask = |seats: &[Seat]| seats.iter().fold(0u8, |bits, &s| bits | (1u8 << s));
+    let decision = judge::pass(
+        mask(&tx.game.apnap()),
+        mask(&tx.game.passed),
+        1u8 << actor,
+        tx.game.stack.is_empty(),
+    );
+    tx.emit(
+        &["117.3d", "106.4b"],
+        "passed",
+        json!({"player":actor,"mana":tx.game.player(actor)?.mana}),
+    );
+    match decision {
+        Pass::Invalid => Err(Stop::InvalidState { reason: "passMask" }),
+        Pass::HandOff => {
+            tx.game.passed.push(actor);
+            tx.game.priority = tx.game.next(actor)?;
+            Ok(())
+        }
+        Pass::Resolve => {
+            tx.game.passed.clear();
+            casting::resolve_top(tx)?;
+            if tx.game.outcome.is_none() {
+                tx.game.priority = if tx.game.live(tx.game.active) {
+                    tx.game.active
+                } else {
+                    tx.game.next(tx.game.active)?
+                };
+            }
+            Ok(())
+        }
+        Pass::EndStep => {
+            tx.game.passed.clear();
+            turns::advance(tx)
+        }
+    }
+}
+
+fn land(tx: &mut Tx, actor: Seat, id: Id) -> Result<()> {
+    let card = tx.game.object(id)?;
+    let player = tx.game.player(actor)?;
+    if card.owner != actor
+        || card.zone != Zone::Hand
+        || !card.front.types.contains(&Kind::Land)
+        || !judge::play_land(LandWindow {
+            active: actor == tx.game.active,
+            main: matches!(tx.game.step, Step::PrecombatMain | Step::PostcombatMain),
+            empty: tx.game.stack.is_empty(),
+            played: player.lands_played,
+            additional: player.extra_lands,
+        })
+    {
+        return Err(illegal("305.1", "landWindow"));
+    }
+    let count = player.lands_played.checked_add(1).ok_or_else(capacity)?;
+    let new_id = zones::relocate(
+        tx,
+        Movement {
+            id,
+            zone: Zone::Battlefield,
+            player: actor,
+            bottom: false,
+        },
+    )?;
+    tx.game.player_mut(actor)?.lands_played = count;
+    tx.emit(&["305.1", "305.2"], "landPlayed", json!({"object":new_id}));
+    Ok(())
+}
+
+pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
+    tx.spend()?;
+    if !tx.game.live(actor) || tx.game.outcome.is_some() {
+        return Err(illegal("104.1", "inactivePlayerOrGame"));
+    }
+    if matches!(action, Action::Concede {}) {
+        return variants::leave(tx, &[actor]);
+    }
+    if matches!(action, Action::Check {}) {
+        if tx.game.step == Step::Untap {
+            return turns::resume_untap(tx);
+        }
+        return Ok(());
+    }
+    if matches!(
+        action,
+        Action::Pass {}
+            | Action::Face { .. }
+            | Action::Cast { .. }
+            | Action::Activate { .. }
+            | Action::Mana { .. }
+            | Action::PlayLand { .. }
+    ) && (tx.game.priority != actor || tx.game.waiting_for_turn_action())
+    {
+        return Err(illegal("117.1", "priority"));
+    }
+    if matches!(action, Action::Pass {}) {
+        return pass(tx, actor);
+    }
+    tx.game.passed.clear();
+    match action {
+        Action::Face { instruction } => faces::perform(tx, actor, *instruction),
+        Action::PlayLand { object } => land(tx, actor, object),
+        Action::Mana { source } => casting::mana(tx, actor, source),
+        Action::Cast { card, proposal } => casting::cast(tx, actor, card, *proposal),
+        Action::Activate {
+            source,
+            ability,
+            proposal,
+        } => casting::activate(tx, actor, source, ability, *proposal),
+        Action::Cleanup { discard } => turns::cleanup(tx, actor, discard),
+        Action::Attack { attacks } => {
+            combat::attack(tx, actor, attacks)?;
+            tx.game.priority = tx.game.active;
+            Ok(())
+        }
+        Action::Block { blocks } => {
+            combat::block(tx, actor, blocks)?;
+            tx.game.priority = tx.game.active;
+            Ok(())
+        }
+        Action::Assign { hits } => {
+            combat::assign(tx, actor, hits)?;
+            tx.game.priority = tx.game.active;
+            Ok(())
+        }
+        Action::Move {
+            object,
+            zone,
+            player,
+            bottom,
+        } => {
+            if zone == Zone::Stack || tx.game.object(object)?.zone == Zone::Stack {
+                return Err(unsupported("405", "useStackActions"));
+            }
+            tx.game.player(player)?;
+            zones::relocate(
+                tx,
+                Movement {
+                    id: object,
+                    zone,
+                    player,
+                    bottom,
+                },
+            )?;
+            Ok(())
+        }
+        Action::Apply {
+            effects: instructions,
+        } => effects::resolve(
+            tx,
+            &Frame {
+                transform_epoch: None,
+                target_groups: Vec::new(),
+                condition: None,
+                resolved_targets: None,
+                controller: actor,
+                source: 0,
+                spell: false,
+                targets: Vec::new(),
+                target_kind: TargetKind::Any,
+                effects: instructions,
+                distribution: Vec::new(),
+                last_known: None,
+                last_controller: None,
+                related: None,
+            },
+        ),
+        Action::Pass {} | Action::Check {} | Action::Concede {} => {
+            Err(Stop::InvalidState { reason: "dispatch" })
+        }
+    }
+}

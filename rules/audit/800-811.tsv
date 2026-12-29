@@ -1,0 +1,170 @@
+800.1	reference	src/protocol/mechanics/seating.rs	Multiplayer describes initial participation, not the current survivor count.	Classify a three-seat start as multiplayer even after one loss.
+800.2	unsupported	src/protocol/mechanics.rs	Replay requests have neither a unique variant nor a set of compatible options.	Allow two options under one variant but reject two variants.
+800.3	external	src/protocol/mechanics.rs	Tournament deck and event requirements belong to the organizer.	Keep event-specific deck checks outside combat replay.
+800.4	partial	src/protocol/mechanics/scenario.rs	Concession and lethal damage allow surviving seats to continue through combat, not subsequent turns.	Lose B in A-B-C combat and continue into C's next turn.
+800.4b	partial	src/protocol/mechanics/battle.rs	Departure removes control grants to lost seats and their pending token triggers; later entry and player-control instructions lack a general veto.	Keep an exiled card there if instructed to return under departed B.
+800.4c	unsupported	src/protocol/mechanics/battle.rs	Removing printed controllers' permanents cannot represent later exile when temporary control expires.	Let C retain A's card originally controlled by departed B; exile immediately when C's grant ends.
+800.4d	partial	src/protocol/mechanics/battle.rs	Death triggers exclude losing controllers, but arbitrary creation by absent owners and delayed triggers lack a common check.	Suppress a delayed return trigger after its controller leaves.
+800.4e	partial	src/protocol/mechanics/combat.rs	Victim selection drops absent defending seats in creature combat; other assignment effects are not modeled.	After B concedes reject even trample damage assigned to B.
+800.4f	unsupported	src/protocol/mechanics/casting.rs	Casting costs have no resolving instruction requesting payment from an absent seat.	Treat departed B's optional payment as unpaid without prompting C.
+800.4g	unsupported	src/protocol/mechanics/scenario.rs	No effect chooser can nominate a replacement for a departed decision maker.	If B leaves, let controller A nominate another opponent before a teammate.
+800.4h	unsupported	src/protocol/mechanics/seating.rs	Priority succession does not reassign a rule-mandated decision.	In A-B-C-D order transfer B's required rule choice to C after B leaves.
+800.4i	unsupported	src/protocol/mechanics/scenario.rs	Seat removal keeps no player snapshot or action history with a last-turn cutoff.	Read B's final life after departure; stop counting last-turn casts at B's missed turn.
+800.4j	partial	src/protocol/mechanics/scenario.rs	Combat priority can pass beyond a departed active seat, but no active-less turn runs through cleanup.	Concede as active A and finish the remaining steps with B first for priority.
+800.4k	unsupported	src/protocol/play/model.rs	Two-player turn rotation cannot cancel a departed seat's scheduled turn.	Skip B's queued extra turn after B concedes.
+800.4m	unsupported	src/protocol/mechanics/layers.rs	Effect timestamps have no expiry tied to a departed player's hypothetical turn.	Keep a buff through C's turn and end it when departed D would start.
+800.4n	unsupported	src/protocol/state.rs	Zone has no ante location exempt from departure cleanup.	Retain B's anted card when B loses.
+800.4p	unsupported	src/protocol/mechanics/seating.rs	No planar controller is transferred before processing simultaneous departures.	When planar A and next B leave together assign C before removing A.
+800.5	external	src/protocol/mechanics/seating.rs	Players agree on physical seating; replay consumes the resulting order.	Accept an agreed A-C-B order without requiring a dice roll.
+800.6	unsupported	src/protocol/play/model.rs	Snapshots start in play and lack multiplayer mulligan counters.	After two mulligans bottom one card and charge one against the limit.
+800.7	unsupported	src/protocol/play/model.rs	First-turn draw snapshots are rejected without a multiplayer or Giant distinction.	Allow a first draw in three-way play but skip the opening Giant team draw.
+801.1	unsupported	src/protocol/mechanics.rs	There is no selectable influence option or mandatory Emperor override.	Enable limited range for Emperor even if omitted at setup.
+801.2	unsupported	src/protocol/mechanics/seating.rs	Seat order supports traversal but not a distance boundary for players and their objects.	At radius one in A-B-C-D exclude C and C's creatures from A's effects.
+801.2a	unsupported	src/protocol/mechanics/seating.rs	No per-seat radius can differ from another seat's.	Give A radius two and opposite C radius one; only A reaches the other.
+801.2b	unsupported	src/protocol/mechanics/seating.rs	There is no range membership test guaranteeing self-inclusion.	Include the querying seat even with no reachable neighbors.
+801.2c	unsupported	src/protocol/mechanics/seating.rs	Live traversal changes immediately; no turn-start neighborhood is frozen.	Removing intervening B must not bring C into A's range until next turn.
+801.2d	unsupported	src/protocol/mechanics/layers.rs	Controller selectors cannot also admit a battle by protector proximity.	Include a distant controller's battle protected by adjacent B.
+801.3	unsupported	src/protocol/mechanics/combat.rs	Attacks check opponent membership but not influence of the attacker controller.	Reject attacks on C and C-protected battles when only B is in range.
+801.4	unsupported	src/protocol/mechanics/scenario/spells.rs	Target checks use object kind or face data without caster distance.	Reject a stat spell targeting a distant creature both at casting and recheck.
+801.5	reference	src/protocol/mechanics/scenario.rs	Introduces the distinctions between kinds of choices without specifying a separate decision.	Cover object, mode and missing-chooser cases separately.
+801.5a	unsupported	src/protocol/mechanics/scenario/spells.rs	No independent chooser range intersects the caster's legal target set.	Let B choose A's target only from seats reachable by both.
+801.5b	unsupported	src/protocol/mechanics/scenario.rs	There is no modal decision separate from choosing a game entity by range.	Let B select a draw mode benefiting out-of-range A.
+801.5c	unsupported	src/protocol/mechanics/seating.rs	No fallback searches left for a qualified chooser outside the ordinary radius.	With only allies adjacent delegate pile splitting to the first opponent leftward.
+801.6	unsupported	src/protocol/mechanics/scenario.rs	The action cursor cannot test another object's activation permission against range.	Reject use of a distant permanent's otherwise public activation.
+801.7	unsupported	src/protocol/mechanics/battle.rs	Subtype death matching never checks the entire event against its observer's neighborhood.	Distinguish a local becoming-blocked event from one naming a distant blocker.
+801.7a	partial	src/protocol/mechanics/battle.rs	Death triggers inspect pre-removal controllers but never use that snapshot for influence.	Count a local creature leaving for a distant owner's graveyard only for eligible observers.
+801.8	partial	src/protocol/combo/sba.rs	An invalid enchanted creature sends its Aura to the graveyard, but range loss is not an invalidation.	Move an Aura to its owner's graveyard when its live host goes out of range.
+801.9	unsupported	src/protocol/combo/sba.rs	No attachment adjustment detaches distant Equipment or Fortifications without moving them.	Leave Equipment on the battlefield unattached after its host exits range.
+801.10	unsupported	src/protocol/mechanics/layers.rs	Selectors can span the battlefield without clipping results to the effect controller's radius.	Apply a mass boost locally while skipping otherwise matching distant creatures.
+801.11	unsupported	src/protocol/mechanics/layers.rs	No scoped information query limits counts or history to the ability controller's view.	Compute a tribal bonus using A's range even for B's affected creature.
+801.12	unsupported	src/protocol/combo/sba.rs	State-based collection lacks a world-permanent comparison within each controller's radius.	Keep two world permanents whose controllers are mutually distant.
+801.13	partial	src/protocol/combo/events.rs	Replaced events are reprocessed and impossible moves can become no-ops, but range cannot invalidate part of a result.	Commit the legal part of a modified event while ignoring a distant instruction.
+801.13a	partial	src/protocol/combo/events.rs	Controller damage can redirect to an enchanted permanent without checking the original spell's range.	Redirect three of five damage beyond caster reach; deal only the remaining two.
+801.13b	partial	src/protocol/combo/events.rs	Prevention can protect a controller, but no range test distinguishes source, recipient and unrestricted shields.	From a distant source to local B apply B-specific prevention but not blanket prevention.
+801.14	unsupported	src/protocol/mechanics/seating.rs	Survivor outcomes cannot convert a win instruction to losses limited by radius.	A's win removes adjacent opponents but leaves distant C playing against A.
+801.15	unsupported	src/protocol/mechanics/seating.rs	Draw is a terminal outcome, not a local exit for a resolving effect.	Record a draw for caster and neighbors while two distant players continue.
+801.16	partial	src/protocol/loops.rs	Certified mandatory loops can draw a duel, not just the union of participating controllers' neighborhoods.	Draw both loop controllers and their neighbors once; keep outsiders playing.
+801.17	unsupported	src/protocol/mechanics/scenario.rs	No restart operation rebuilds all remaining seats irrespective of influence.	Restart a range-one game including a player opposite the caster.
+801.18	unsupported	src/protocol/mechanics.rs	The protocol lacks planar sources and a Grand Melee exception to global scope.	A plane reaches distant C in ordinary Planechase but not automatically in Grand Melee.
+802.1	partial	src/protocol/mechanics/combat.rs	Independent defender fields permit concentrated or split attacks, but the option cannot be switched off.	Allow both attackers against B or one each against B and C when enabled.
+802.2	partial	src/protocol/mechanics/combat/progression.rs	Combat starts with every opponent eligible, but only attacked seats enter the blocker queue and no generic defending role is exposed.	Recognize unattacked C as defending for a combat-phase effect.
+802.2a	partial	src/protocol/mechanics/combat/progression.rs	Engagements identify a current player defender but removal erases the link and no ambiguous lookup is offered.	Resolve a removed attacker's trigger using its former battle's protector.
+802.3	partial	src/protocol/mechanics/combat.rs	Each attacker names a defending seat, never a planeswalker or battle.	Split an attack between B and a battle protected by C.
+802.3a	partial	src/protocol/mechanics/combat.rs	The full declaration enforces uniqueness and individual eligibility but not player-specific obligations.	Apply a two-attacker minimum globally and a one-attacker cap only against B.
+802.3b	unsupported	src/protocol/mechanics/combat.rs	Attack declarations lack band identities and same-defender constraints.	Reject two members of one band assigned to B and C.
+802.4	partial	src/protocol/mechanics/combat/progression.rs	Attacked seats submit complete blocks in turn order, excluding defenders represented only through attacked permanents.	Attack C first and B's planeswalker second; require B's blocks before C's.
+802.4a	partial	src/protocol/mechanics/combat.rs	Blockers must belong to the attacked seat; indirect defense of walkers and battles is absent.	Let B defend a battle B protects but reject C's blocker.
+802.4b	partial	src/protocol/mechanics/combat.rs	Menace and blocker checks are defender-local but wider block requirements are absent.	Do not let C's separate block satisfy B's two-blocker requirement.
+802.5	partial	src/protocol/mechanics/scenario.rs	Ordered seat batches combine for damage but victims exclude planeswalkers and battles.	Collect A then B then C assignments before dealing any combat damage.
+803.1	reference	src/protocol/mechanics.rs	Names the directional alternatives whose restrictions are specified separately.	Distinguish left and right option labels at setup.
+803.1a	unsupported	src/protocol/mechanics/combat.rs	The opponent list is not restricted to the immediate left neighbor.	With a teammate on the left do not skip over them to attack.
+803.1b	unsupported	src/protocol/mechanics/combat.rs	No right-neighbor filter restricts player or protected-object attacks.	Permit the right opponent's walker and reject the left opponent's walker.
+804.1	unsupported	src/protocol/mechanics.rs	Variant configuration cannot mandate deployment in Emperor or opt another team game in.	Require deployment for Emperor and allow it by choice in Team vs. Team.
+804.2	unsupported	src/protocol/mechanics/scenario.rs	No sorcery-speed tap activation transfers a creature to a targeted teammate.	Tap an eligible creature in an empty-stack main phase to give it to an ally.
+805.1	unsupported	src/protocol/mechanics/seating.rs	No team grouping checks contiguous seats or enforces shared turns for required variants.	Reject interleaved shared-turn teammates and require shared turns in Archenemy.
+805.2	unsupported	src/protocol/mechanics/seating.rs	Seats lack a primary teammate with final authority over disputes.	Resolve conflicting block plans using the team's rightmost player.
+805.3	unsupported	src/protocol/mechanics/scenario.rs	Scenario setup takes a single active seat rather than determining a starting team.	Select team B to start and mark both members active.
+805.3a	unsupported	src/protocol/play/model.rs	There is no team-ordered keep decision round followed by simultaneous mulligans.	Let A1 keep while A2 redraws after both teams declare.
+805.3b	unsupported	src/protocol/play/model.rs	No opening-hand placement window runs in team order.	Allow starting A2 then A1 to place opening permanents before B acts.
+805.4	unsupported	src/protocol/play/model.rs	Turn ownership is one Player rather than a rotating team.	After team A's cleanup start team B, not A's second member.
+805.4a	reference	src/protocol/play/model.rs	Defines team activity labels relative to turn ownership.	Classify both other teams as nonactive during A's turn.
+805.4b	unsupported	src/protocol/play/automation.rs	The draw step moves a card only for a single active player.	Draw from both active teammates' own libraries during one draw step.
+805.4c	unsupported	src/protocol/play/model.rs	One land_played flag cannot track separate allowances within a shared turn.	Let A2 play a land after A1's first but reject A1's second.
+805.4d	unsupported	src/protocol/mechanics/layers.rs	RuleText has no step trigger with per-player bindings or conditional multiplicity.	Trigger twice for each opponent's upkeep referring to that opponent on a two-member team.
+805.5	unsupported	src/protocol/mechanics/seating.rs	Priority identifies an individual holder with no team entitlement.	Grant A priority as one unit rather than scheduling A1 then A2.
+805.5a	unsupported	src/protocol/mechanics/seating.rs	take_action requires the exact holder, not another member of the authorized team.	Let either teammate cast or act specially before their team passes.
+805.5b	partial	src/protocol/mechanics/seating.rs	Successive passes resolve or end a step, but pass counts and priority resets are per seat.	After both teams pass resolve one spell and return priority to the active team.
+805.6	unsupported	src/protocol/mechanics/scenario.rs	Seat order lacks team-controlled internal choice order and grouped simultaneous execution.	Gather A2 then A1 choices before B's, then apply all together.
+805.6a	unsupported	src/protocol/play/automation.rs	No multi-player draw scheduler groups complete draw sequences by team.	Finish A2's two draws then A1's before either B member draws.
+805.7	partial	src/protocol/mechanics/scenario.rs	Pending triggers stack in individual APNAP groups without teammate interleaving.	Allow A1-A2-A1 trigger order beneath the nonactive team's triggers.
+805.8	unsupported	src/protocol/play/model.rs	No team propagation or deduplication exists for turn changes or controlling another player.	Grant both teammates an extra turn in one effect and schedule just one team turn.
+805.9	unsupported	src/protocol/mechanics/scenario.rs	A fixed active seat leaves no resolution-time choice among active teammates.	Let an ability controller pick A2 when applying an active-player instruction.
+805.10	reference	src/protocol/mechanics/combat/progression.rs	Introduces the shared-turn combat clauses without a distinct combat action.	Check combined declarations under the following team combat cases.
+805.10a	unsupported	src/protocol/mechanics/combat/progression.rs	Combat stores one active seat rather than attacking and defending rosters.	Treat both active teammates as attacking players even if one attacks with nothing.
+805.10b	partial	src/protocol/mechanics/combat.rs	Declarations group attackers with individual defenders but reject creatures of a second active controller.	Check a joint minimum of two attackers using one from each ally.
+805.10c	unsupported	src/protocol/mechanics/combat.rs	Block links do not resolve attacking-player references among multiple active controllers.	For each blocker identify the opposing attacker controller and offer a choice if ambiguous.
+805.10d	unsupported	src/protocol/mechanics/combat.rs	Defender equality forbids allied blocks and there is no joint block legality pass.	Allow teammates to contribute one blocker each against menace attacking either member.
+805.10e	partial	src/protocol/mechanics/combat/progression.rs	A current engagement stores a defender seat but lacks team ambiguity handling and last defender history.	Use different defenders for two attackers and preserve each reference after removal.
+805.10f	partial	src/protocol/mechanics/scenario.rs	Damage collection starts with the active seat but lacks a combined attacking-team announcement.	Collect every attacking teammate's assignments before the defending team's batch.
+806.1	partial	src/protocol/mechanics/seating.rs	Every other live seat competes independently for the last-survivor win, but replay is capped at eight seats.	Run nine individual competitors with one remaining winner.
+806.2	unsupported	src/protocol/mechanics.rs	No pregame Free-for-All option set is fixed before replay.	Choose a directional attack option before play and disallow midgame changes.
+806.2a	unsupported	src/protocol/mechanics/seating.rs	Unrestricted reach is implicit; no optional uniform radius can be configured.	Accept all seats at radius one but reject mixed Free-for-All radii.
+806.2b	partial	src/protocol/mechanics/combat.rs	Replay behaves as multi-attack only, with no validation of mutually exclusive attack choices.	Reject left plus multiple and reject a setup without an attack choice.
+806.2c	unsupported	src/protocol/mechanics.rs	No Free-for-All setup validator excludes an explicit deploy option.	Reject Free-for-All configured with creature deployment.
+806.3	external	src/protocol/mechanics/seating.rs	Random table placement precedes the supplied Free-for-All seat sequence.	Supply a shuffled seating and preserve that order in replay.
+807.1	reference	src/protocol/mechanics.rs	Describes Grand Melee's individual competition and usual scale, not a hard minimum.	Do not treat ten players as a mandatory lower bound.
+807.2	unsupported	src/protocol/mechanics.rs	There is no Grand Melee option preset selected before play.	Initialize Melee defaults before allocating turn markers.
+807.2a	unsupported	src/protocol/mechanics/seating.rs	No Melee neighborhood restricts each player to adjacent seats.	In twelve seats make only self and two neighbors reachable.
+807.2b	unsupported	src/protocol/mechanics/combat.rs	Grand Melee has no default left-only attack direction.	Reject the adjacent right opponent despite range one.
+807.2c	unsupported	src/protocol/mechanics.rs	No Melee configuration prohibits both deployment and split attacks.	Reject either option independently during Melee setup.
+807.3	external	src/protocol/mechanics/seating.rs	Random physical seating is an input to Melee rather than a replay transition.	Pass an independently shuffled circular order to marker setup.
+807.4	unsupported	src/protocol/play/model.rs	Turn state has a single active player and no concurrent marker cursors.	Advance two marked players through different steps concurrently.
+807.4a	unsupported	src/protocol/mechanics/seating.rs	No marker count is computed from surviving population.	Allocate three markers at fifteen seats and four at sixteen.
+807.4b	unsupported	src/protocol/mechanics/seating.rs	Seating places no numbered markers at four-seat intervals.	Start markers 1, 2 and 3 together at seats 1, 5 and 9 of twelve.
+807.4c	unsupported	src/protocol/play/model.rs	No marker passes left on completion or distinguishes a waiting departure.	Transfer immediately for a waiting holder but finish an active leaver's turn first.
+807.4d	unsupported	src/protocol/mechanics/seating.rs	There is no forward spacing gate for starting a marked turn.	Wait with a marker three seats left and start once it moves to four.
+807.4e	unsupported	src/protocol/mechanics/seating.rs	Loss handling cannot designate rightward markers or break simultaneous removal ties.	When one reduction has candidates 2 and 3 designate 2, retaining repeat designations.
+807.4f	unsupported	src/protocol/mechanics/seating.rs	No pending removal set adjusts the live marker count during further departures.	After twelve drops to eleven with one removal pending, avoid another at ten.
+807.4g	unsupported	src/protocol/play/model.rs	No deferred marker retirement or propagation of excess removal designations exists.	Retire a twice-marked active marker at turn end and mark the next right once.
+807.4h	unsupported	src/protocol/mechanics/seating.rs	Removing seats changes neighbors immediately without deferring their mutual influence.	After adjacent B and C leave keep A and D apart until the next turn starts.
+807.4i	unsupported	src/protocol/play/model.rs	Extra turns cannot retain a marker or defer differently for left and right congestion.	Wait for a close left marker but pass and bank the extra turn for a close right marker.
+807.4j	unsupported	src/protocol/play/model.rs	There is no bank for extra turns owed to unmarked players.	If A's marker retires, insert A's extra turn immediately before A's next regular one.
+807.5	unsupported	src/protocol/mechanics/scenario.rs	Scenario contains one stack without marker identity.	Resolve marker 1's top object without disturbing marker 2's stack.
+807.5a	unsupported	src/protocol/mechanics/seating.rs	Priority has no per-stack eligibility from nearby markers or frame controllers.	Grant access to a distant stack containing a neighbor's spell and revoke it when empty.
+807.5b	unsupported	src/protocol/mechanics/scenario.rs	Frames lack stack selection and causal or target affinity across markers.	Force a triggered copy onto its originating stack and reject targets spanning two stacks.
+808.1	unsupported	src/protocol/mechanics/seating.rs	Flat seating cannot group arbitrary rosters into multiple opposing teams.	Accept three teams with different player counts.
+808.2	external	src/protocol/mechanics/seating.rs	Choosing the order of teammates on one side is a table arrangement.	Record teammates' chosen contiguous order without imposing a shuffle.
+808.3	unsupported	src/protocol/mechanics.rs	No Team vs. Team defaults or pregame option lock exist.	Finalize team options before selecting the starting player.
+808.3a	partial	src/protocol/mechanics/combat.rs	Split attacks work against seats but no team preset excludes allied defenders.	Allow attacking two opposing teammates but not the attacker's teammate.
+808.3b	unsupported	src/protocol/mechanics.rs	Team setup cannot distinguish default unrestricted reach and disabled deployment from opt-ins.	Start without either option then enable both in an alternate setup.
+808.4	unsupported	src/protocol/mechanics/seating.rs	The active seat is supplied without random team selection or midpoint calculation.	For four teammates start just left of center; for five start at center and rotate left.
+808.5	partial	src/protocol/mechanics/scenario/spells.rs	Casting spends only personal mana and owned hand cards, but there is no teammate hand view.	Allow an ally to inspect a hand without casting its cards or borrowing mana.
+809.1	unsupported	src/protocol/mechanics/seating.rs	No Emperor roster defines the standard three-person sides.	Initialize two three-seat teams with separate role assignments.
+809.2	unsupported	src/protocol/mechanics/seating.rs	No central seat is identified as emperor with surrounding generals.	In a contiguous trio assign the middle as emperor and both flanks as generals.
+809.3	reference	src/protocol/mechanics.rs	Introduces the Emperor option list rather than an independent effect.	Check radius, deployment and attack defaults independently.
+809.3a	unsupported	src/protocol/mechanics/seating.rs	There is no role-dependent distance for a standard Emperor layout.	Let the emperor reach two seats while either general reaches one.
+809.3b	unsupported	src/protocol/mechanics/scenario.rs	Emperor setup cannot grant creatures a teammate transfer activation.	Verify a general's otherwise blank creature can deploy to the emperor.
+809.3c	unsupported	src/protocol/mechanics/combat.rs	Attack legality cannot distinguish immediate enemy neighbors from enemies in spell range.	Reject an emperor's attack two seats away despite legal spell reach.
+809.4	unsupported	src/protocol/mechanics/seating.rs	No starter selection is restricted to emperors before leftward rotation.	Randomize among emperors only and give the next turn to the left general.
+809.5	reference	src/protocol/mechanics/seating.rs	Introduces team outcome additions without replacing ordinary end conditions.	Keep ordinary ending checks alongside emperor-specific cases.
+809.5a	unsupported	src/protocol/mechanics/seating.rs	A winning seat has no emperor role that awards victory to allies.	Credit both generals when their emperor wins by effect.
+809.5b	unsupported	src/protocol/mechanics/scenario.rs	Seat elimination cannot cascade from an emperor to all generals.	Eliminate the whole side on emperor loss but not on general loss alone.
+809.5c	unsupported	src/protocol/mechanics/seating.rs	No draw can be recorded for just an emperor's side.	In a three-team game draw one emperor and include both allied generals.
+809.6	unsupported	src/protocol/mechanics/seating.rs	No equal-size generalized Emperor roster selects adjusted ranges.	Accept two four-player sides with revised reach and reject uneven sides.
+809.6a	unsupported	src/protocol/mechanics/seating.rs	No minimum-distance calculation counts enemy generals or checks emperor isolation.	For repeated G1-E-G2-G3 assign ranges 1-3-2-1 and keep emperors mutually unreachable.
+809.7	partial	src/protocol/mechanics/scenario/spells.rs	Mana and hand ownership are enforced by seat without Emperor teammate inspection rights.	Allow generals to read allied hands but not spend the emperor's pool.
+810.1	unsupported	src/protocol/mechanics/seating.rs	Four seats have no two-by-two Giant team assignment.	Build two pairs and reject a one-plus-three split for standard Giant.
+810.2	unsupported	src/protocol/play/model.rs	Giant cannot select shared turns instead of individual rotation.	Start both heads together and transfer the turn to the opposing pair.
+810.3	external	src/protocol/mechanics/seating.rs	Choosing each pair's physical order is a seating decision.	Record either teammate on the right as chosen by the pair.
+810.4	unsupported	src/protocol/mechanics/battle.rs	CombatPlayer supplies independent life values without a shared initial thirty.	Initialize one pool of 30 per side visible through both members.
+810.5	partial	src/protocol/mechanics/scenario/spells.rs	Spell costs draw from personal pools and hands, but shared life, poison and allied inspection are absent.	Permit hand review and shared life changes but reject a partner's mana payment.
+810.6	unsupported	src/protocol/play/model.rs	The duel first-turn skip cannot identify the starting Giant pair.	Skip both starting heads' first draw step then draw for both opponents.
+810.7	unsupported	src/protocol/mechanics/combat/progression.rs	No Giant variant binds combat to combined team declarations.	Let either Giant teammate defend the other member's attacked planeswalker.
+810.8	reference	src/protocol/mechanics/seating.rs	Frames the following Giant outcome cases as additions to ordinary endings.	Check standard loss causes together with team-specific thresholds.
+810.8a	unsupported	src/protocol/mechanics/seating.rs	No team outcome propagates a member's win, loss or prohibition.	An empty-library loss defeats the pair unless either head forbids that loss.
+810.8b	partial	src/protocol/mechanics/scenario.rs	Concession removes its actor immediately but not the actor's partner.	Concede as A2 and immediately remove both A1 and A2 as losers.
+810.8c	partial	src/protocol/mechanics/scenario.rs	Settlement detects nonpositive individual life but not shared team totals.	After shared life falls to zero lose the pair at the next state-based check.
+810.8d	unsupported	src/protocol/mechanics/scenario.rs	Settlement has no aggregate poison threshold for Giant.	Keep the team at fourteen poison and lose it at fifteen.
+810.9	partial	src/protocol/mechanics/battle.rs	Damage and lifelink adjust individual seats without aggregating onto a shared balance.	Deal three to each head and reduce team life by six with two damage events.
+810.9a	unsupported	src/protocol/mechanics/battle.rs	No player life query resolves through a team account.	At shared 13 quote a rounded-up half-life cost of seven to either member.
+810.9b	unsupported	src/protocol/mechanics/casting.rs	There is no joint affordability check for simultaneous life payments.	At team life five reject payments of three plus three and allow zero plus five.
+810.9c	unsupported	src/protocol/play/model.rs	Life instructions support deltas only, not setting a member from a shared baseline.	Set one head to nine from shared 21 and record twelve loss for that head.
+810.9d	unsupported	src/protocol/play/automation.rs	Resolution cannot select a single affected teammate for a global life setter.	Set all players to five and generate only one adjustment per pair.
+810.9e	unsupported	src/protocol/play/model.rs	There is no life exchange instruction with a teammate exclusion.	Attempt an exchange between heads and emit no gain or loss.
+810.9f	unsupported	src/protocol/mechanics/scenario.rs	No redistribution choice enforces a maximum of one seat per team.	Reject a redistribution selecting A1 and A2 even with B1 included.
+810.9g	unsupported	src/protocol/mechanics/battle.rs	Life gain has no team-wide prohibition derived from an individual restriction.	Prevent A2's lifelink gain while A1 cannot gain life.
+810.9h	unsupported	src/protocol/mechanics/battle.rs	No teammate restriction suppresses both life loss and positive life payments.	When A1 cannot lose life block A2's loss and payment of one but allow zero.
+810.10	unsupported	src/protocol/mechanics/battle.rs	CombatPlayer has neither poison events per recipient nor a team counter store.	Give each head two poison separately and record four for their side.
+810.10a	unsupported	src/protocol/mechanics/battle.rs	No poison lookup maps player to team or deduplicates opposing accounts.	With B at six report six for either B head and six total opposing poison for A.
+810.10b	unsupported	src/protocol/mechanics/battle.rs	A member cannot remove counters from a common poison balance.	Remove two through A2 and reduce both heads' reported poison from five to three.
+810.10c	unsupported	src/protocol/mechanics/battle.rs	Poison immunity cannot be inherited from a partner.	Apply immunity to B1 and prevent new poison on B2.
+810.10d	unsupported	src/protocol/mechanics/battle.rs	No query combines personal and team counter kinds or computes poisoned status.	With personal energy and one team poison report both kinds and mark both heads poisoned.
+810.11	unsupported	src/protocol/mechanics/seating.rs	Team size cannot scale starting life and lethal poison together.	For three heads per side initialize 45 life and a 20-poison loss threshold.
+811.1	unsupported	src/protocol/mechanics/seating.rs	Alternating Teams has no minimum team count or balanced roster check.	Accept three pairs and reject team sizes two, two and three.
+811.2	unsupported	src/protocol/mechanics.rs	No pregame configuration fixes Alternating Teams options.	Resolve the alternating preset before the first action and keep it fixed.
+811.2a	unsupported	src/protocol/mechanics/seating.rs	Seat data has no recommended two-seat reach or override.	Default to radius two while permitting an agreed alternative.
+811.2b	partial	src/protocol/mechanics/combat.rs	Individual attacks may split, but no setup enforces exactly one alternating attack mode.	Accept right alone and reject right combined with multiple attacks.
+811.2c	unsupported	src/protocol/mechanics.rs	No Alternating Teams configuration distinguishes default deployment off from an opt-in.	Omit deploy by default and expose it only when chosen.
+811.3	unsupported	src/protocol/mechanics/seating.rs	Distinct seat validation does not check equal spacing of teammates around the circle.	Accept A-B-C-A-B-C but reject A-B-C-B-A-C despite no adjacent allies.
+811.4	unsupported	src/protocol/mechanics/combat.rs	All other seats are attack candidates regardless of adjacency and team.	Reject a nonadjacent enemy's battle even if its protector is within spell range.
+811.5	partial	src/protocol/mechanics/scenario/spells.rs	Spending and casting are seat-local, but hand review cannot depend on teammate adjacency.	Hide an ally's hand until departures make the allies adjacent; keep spending separate.
