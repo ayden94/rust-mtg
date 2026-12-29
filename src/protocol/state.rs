@@ -97,9 +97,9 @@ impl Zone {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
-enum Color {
+pub(super) enum Color {
     White,
     Blue,
     Black,
@@ -107,19 +107,19 @@ enum Color {
     Green,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Characteristics {
     pub name: String,
     mana_cost: Option<String>,
-    colors: Vec<Color>,
+    pub(super) colors: Vec<Color>,
     color_indicator: Vec<Color>,
     pub supertypes: Vec<String>,
     pub card_types: Vec<String>,
-    subtypes: Vec<String>,
+    pub(super) subtypes: Vec<String>,
     rules_text_ref: Option<String>,
     ability_refs: Vec<String>,
-    power: Option<Int>,
+    pub(super) power: Option<Int>,
     pub toughness: Option<Int>,
     loyalty: Option<Nat>,
     defense: Option<Nat>,
