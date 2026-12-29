@@ -13,7 +13,10 @@ fn run(binary: &Path, request: &[u8]) -> Result<(Duration, Value), Box<dyn Error
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    let mut stdin = child.stdin.take().ok_or_else(|| io::Error::other("missing stdin"))?;
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| io::Error::other("missing stdin"))?;
     let write = stdin.write_all(request);
     drop(stdin);
     let output = child.wait_with_output()?;
@@ -55,7 +58,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         durations.sort_unstable();
         let millis = |time: Duration| time.as_secs_f64() * 1000.0;
         let median = (millis(durations[49]) + millis(durations[50])) / 2.0;
-        println!("{}: median {median:.2} ms, p95 {:.2} ms", path.display(), millis(durations[94]));
+        println!(
+            "{}: median {median:.2} ms, p95 {:.2} ms",
+            path.display(),
+            millis(durations[94])
+        );
     }
     Ok(())
 }

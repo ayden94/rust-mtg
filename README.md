@@ -20,6 +20,11 @@ diagnostic messages from Lean. Compatibility remains under test.
 Duplicate JSON object keys are rejected before any transition. A lone
 UTF-16 surrogate escape is rejected rather than replaced by U+FFFD as in
 Lean's JSON parser.
+The Rust CLI also limits JSON nesting, even inside ignored fields. With a
+top-level object and an extra field containing a scalar wrapped in arrays,
+126 arrays succeed, while 127 return `invalid_json` (exit 1) without a
+state or event. The pinned Lean CLI accepted both inputs. This intentional
+resource limit applies before the transition, not to the life calculation.
 
 With the pinned Verus binaries on `PATH`:
 
