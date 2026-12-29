@@ -4,6 +4,7 @@ use serde_json::{json, Number, Value};
 use std::io::{self, Read, Write};
 use std::process::ExitCode;
 
+mod combo;
 mod json_input;
 mod play;
 mod state;
@@ -83,6 +84,12 @@ pub fn run() -> io::Result<ExitCode> {
     let mut input = Vec::new();
     io::stdin().lock().read_to_end(&mut input)?;
     let (response, code) = match json_input::parse(&input) {
+        Ok(request) if integer(&request["version"]) == Some(BigInt::from(4)) => {
+            match combo::execute(request) {
+                Ok(response) => (response, ExitCode::SUCCESS),
+                Err(response) => (response, ExitCode::FAILURE),
+            }
+        }
         Ok(request) if integer(&request["version"]) == Some(BigInt::from(3)) => {
             match play::execute(request) {
                 Ok(response) => (response, ExitCode::SUCCESS),

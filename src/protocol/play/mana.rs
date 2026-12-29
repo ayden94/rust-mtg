@@ -4,12 +4,12 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub(super) enum ManaKind {
+pub(in crate::protocol) enum ManaKind {
     White, Blue, Black, Red, Green, Colorless,
 }
 
 #[derive(Clone, Default, Deserialize, Eq, PartialEq, Serialize)]
-pub(super) struct Pool {
+pub(in crate::protocol) struct Pool {
     white: Nat,
     blue: Nat,
     black: Nat,
@@ -23,16 +23,23 @@ impl Pool {
         [&self.white.0, &self.blue.0, &self.black.0, &self.red.0, &self.green.0, &self.colorless.0]
     }
 
-    pub(super) fn add_one(&mut self, mana: ManaKind) {
-        let slot = match mana {
+    fn slot(&mut self, mana: ManaKind) -> &mut Nat {
+        match mana {
             ManaKind::White => &mut self.white,
             ManaKind::Blue => &mut self.blue,
             ManaKind::Black => &mut self.black,
             ManaKind::Red => &mut self.red,
             ManaKind::Green => &mut self.green,
             ManaKind::Colorless => &mut self.colorless,
-        };
-        slot.0 += 1u8;
+        }
+    }
+
+    pub(in crate::protocol) fn add_one(&mut self, mana: ManaKind) {
+        self.slot(mana).0 += 1u8;
+    }
+
+    pub(in crate::protocol) fn add(&mut self, mana: ManaKind, amount: &Nat) {
+        self.slot(mana).0 += &amount.0;
     }
 
     fn total(&self) -> BigUint {
@@ -56,19 +63,19 @@ impl Pool {
 }
 
 #[derive(Clone, Default, Deserialize, Eq, PartialEq, Serialize)]
-pub(super) struct Pools {
-    pub(super) p1: Pool,
-    pub(super) p2: Pool,
+pub(in crate::protocol) struct Pools {
+    pub(in crate::protocol) p1: Pool,
+    pub(in crate::protocol) p2: Pool,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
-pub(super) struct Cost {
+pub(in crate::protocol) struct Cost {
     generic: Nat,
     required: Pool,
 }
 
 impl Cost {
-    pub(super) fn pay(&self, available: &Pool, payment: &Pool) -> Option<Pool> {
+    pub(in crate::protocol) fn pay(&self, available: &Pool, payment: &Pool) -> Option<Pool> {
         if let (Some(required), Some(available), Some(payment), Ok(generic)) = (
             self.required.bounded(), available.bounded(), payment.bounded(), u64::try_from(&self.generic.0),
         ) {

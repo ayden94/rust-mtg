@@ -7,7 +7,7 @@ macro_rules! steps {
     ($($step:ident),+) => {
         #[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
         #[serde(rename_all = "camelCase")]
-        pub(super) enum TurnStep { $($step),+ }
+        pub(in crate::protocol) enum TurnStep { $($step),+ }
         impl TurnStep {
             pub(super) fn advance(self, first: bool) -> Self {
                 let core = match self { $(Self::$step => progression::Step::$step),+ };
@@ -25,19 +25,19 @@ impl TurnStep {
         matches!(self, Self::PrecombatMain | Self::PostcombatMain)
     }
 
-    fn has_priority(self) -> bool {
+    pub(in crate::protocol) fn has_priority(self) -> bool {
         !matches!(self, Self::Untap | Self::Cleanup)
     }
 }
 
-pub(super) fn proof_player(player: Player) -> life::Player {
+pub(in crate::protocol) fn proof_player(player: Player) -> life::Player {
     match player {
         Player::P1 => life::Player::One,
         Player::P2 => life::Player::Two,
     }
 }
 
-pub(super) fn wire_player(player: life::Player) -> Player {
+pub(in crate::protocol) fn wire_player(player: life::Player) -> Player {
     match player {
         life::Player::One => Player::P1,
         life::Player::Two => Player::P2,
@@ -112,7 +112,7 @@ pub(super) enum Recipient { Controller, Target }
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-pub(super) enum Effect {
+pub(in crate::protocol) enum Effect {
     GainLife { amount: Nat },
     LoseLife { amount: Nat },
 }

@@ -45,10 +45,16 @@ fn run(executable: &OsStr, request: &[u8]) -> (i32, Value) {
 
 #[test]
 fn tagged_requests_accept_an_allocator_above_u64() {
-    let cases = [(
-        include_bytes!("../conformance/v3-differential.json").as_slice(),
-        "choiceRequired",
-    )];
+    let cases = [
+        (
+            include_bytes!("../conformance/v3-differential.json").as_slice(),
+            "choiceRequired",
+        ),
+        (
+            include_bytes!("../conformance/v4-mana-differential.json").as_slice(),
+            "suspended",
+        ),
+    ];
     for (bytes, expected_status) in cases {
         let fixtures: Vec<Fixture> = serde_json::from_slice(bytes).expect("fixture array");
         let mut request = fixtures
