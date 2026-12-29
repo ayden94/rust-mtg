@@ -1,5 +1,6 @@
 mod identity;
 mod life;
+pub mod progression;
 
 use vstd::prelude::*;
 

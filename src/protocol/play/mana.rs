@@ -1,0 +1,93 @@
+use super::Nat;
+use num_bigint::BigUint;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum ManaKind {
+    White, Blue, Black, Red, Green, Colorless,
+}
+
+#[derive(Clone, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub(super) struct Pool {
+    white: Nat,
+    blue: Nat,
+    black: Nat,
+    red: Nat,
+    green: Nat,
+    colorless: Nat,
+}
+
+impl Pool {
+    fn values(&self) -> [&BigUint; 6] {
+        [&self.white.0, &self.blue.0, &self.black.0, &self.red.0, &self.green.0, &self.colorless.0]
+    }
+
+    pub(super) fn add_one(&mut self, mana: ManaKind) {
+        let slot = match mana {
+            ManaKind::White => &mut self.white,
+            ManaKind::Blue => &mut self.blue,
+            ManaKind::Black => &mut self.black,
+            ManaKind::Red => &mut self.red,
+            ManaKind::Green => &mut self.green,
+            ManaKind::Colorless => &mut self.colorless,
+        };
+        slot.0 += 1u8;
+    }
+
+    fn total(&self) -> BigUint {
+        self.values().into_iter().sum()
+    }
+
+    fn bounded(&self) -> Option<[u64; 6]> {
+        let [white, blue, black, red, green, colorless] = self.values();
+        Some([
+            white.try_into().ok()?, blue.try_into().ok()?, black.try_into().ok()?,
+            red.try_into().ok()?, green.try_into().ok()?, colorless.try_into().ok()?,
+        ])
+    }
+
+    fn from_bounded([white, blue, black, red, green, colorless]: [u64; 6]) -> Self {
+        Self {
+            white: Nat(white.into()), blue: Nat(blue.into()), black: Nat(black.into()),
+            red: Nat(red.into()), green: Nat(green.into()), colorless: Nat(colorless.into()),
+        }
+    }
+}
+
+#[derive(Clone, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub(super) struct Pools {
+    pub(super) p1: Pool,
+    pub(super) p2: Pool,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+pub(super) struct Cost {
+    generic: Nat,
+    required: Pool,
+}
+
+impl Cost {
+    pub(super) fn pay(&self, available: &Pool, payment: &Pool) -> Option<Pool> {
+        if let (Some(required), Some(available), Some(payment), Ok(generic)) = (
+            self.required.bounded(), available.bounded(), payment.bounded(), u64::try_from(&self.generic.0),
+        ) {
+            return crate::progression::pay_exact(&required, &available, &payment, generic)
+                .map(Pool::from_bounded);
+        }
+        if !self.required.values().into_iter().zip(payment.values()).zip(available.values())
+            .all(|((needed, spent), have)| needed <= spent && spent <= have)
+            || payment.total() != self.required.total() + &self.generic.0
+        {
+            return None;
+        }
+        Some(Pool {
+            white: Nat(&available.white.0 - &payment.white.0),
+            blue: Nat(&available.blue.0 - &payment.blue.0),
+            black: Nat(&available.black.0 - &payment.black.0),
+            red: Nat(&available.red.0 - &payment.red.0),
+            green: Nat(&available.green.0 - &payment.green.0),
+            colorless: Nat(&available.colorless.0 - &payment.colorless.0),
+        })
+    }
+}

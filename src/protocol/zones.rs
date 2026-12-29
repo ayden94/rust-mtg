@@ -5,14 +5,14 @@ use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Placement {
+pub(super) enum Placement {
     Top,
     Bottom,
 }
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
-enum Action {
+pub(super) enum Action {
     Move {
         source: ObjectId,
         destination: Zone,
@@ -30,7 +30,7 @@ enum Request {
     View { state: State, viewer: Player },
 }
 
-enum TransitionError {
+pub(super) enum TransitionError {
     InvalidState,
     ObjectNotFound,
     InvalidMove,
@@ -53,7 +53,7 @@ impl TransitionError {
     }
 }
 
-fn valid(state: &State) -> bool {
+pub(super) fn valid(state: &State) -> bool {
     let mut ids = HashSet::new();
     let mut cards = HashSet::new();
     state.objects.iter().all(|object| {
@@ -70,7 +70,7 @@ fn valid(state: &State) -> bool {
     })
 }
 
-fn apply(state: &mut State, action: Action) -> Result<Value, TransitionError> {
+pub(super) fn apply(state: &mut State, action: Action) -> Result<Value, TransitionError> {
     match action {
         Action::Move { source, destination, placement, controller } => {
             let index = state.objects.iter().position(|object| object.id == source)

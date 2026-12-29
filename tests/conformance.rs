@@ -44,6 +44,33 @@ fn run(executable: &OsStr, request: &[u8]) -> (i32, Value) {
 }
 
 #[test]
+fn tagged_requests_accept_an_allocator_above_u64() {
+    let cases = [(
+        include_bytes!("../conformance/v3-differential.json").as_slice(),
+        "choiceRequired",
+    )];
+    for (bytes, expected_status) in cases {
+        let fixtures: Vec<Fixture> = serde_json::from_slice(bytes).expect("fixture array");
+        let mut request = fixtures
+            .into_iter()
+            .next()
+            .expect("initial request")
+            .request;
+        let id = serde_json::json!(1_u128 << 80);
+        request["state"]["game"]["nextObjectId"] = id.clone();
+        let input = serde_json::to_vec(&request).expect("request");
+
+        let (exit, response) = run(OsStr::new(env!("CARGO_BIN_EXE_rust-mtg")), &input);
+
+        assert_eq!(exit, 0, "{response}");
+        assert_eq!(response["status"], expected_status);
+        if expected_status != "analysis" {
+            assert_eq!(response["state"]["game"]["nextObjectId"], id);
+        }
+    }
+}
+
+#[test]
 #[ignore = "requires LEAN_MTG_BIN and paths to fixture arrays in MTG_CONFORMANCE_FIXTURES"]
 fn shared_scenarios_match_pinned_lean_responses_and_exit_status() {
     let lean = std::env::var_os("LEAN_MTG_BIN").expect("set LEAN_MTG_BIN to the pinned executable");
