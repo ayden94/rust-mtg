@@ -1,7 +1,7 @@
-use super::{end_step, move_card, trace, Action, Error, ObjectId, Player, Zone};
+use super::{bridge, move_card, trace, Action, Error, ObjectId, Player, Zone};
 use super::mana::Pool;
-use super::model::{proof_player, wire_player, Cursor, Profile, Snapshot, StackEntry};
-use crate::progression;
+use super::model::{proof_player, Cursor, Profile, Snapshot, StackEntry};
+use crate::turn;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
@@ -28,18 +28,16 @@ fn pending_cast(state: &Snapshot, actor: Player) -> Result<(&ObjectId, bool), Er
     }
 }
 
-pub(super) fn act(state: &mut Snapshot, action: Action, events: &mut Vec<Value>) -> Result<(), Error> {
+pub(super) fn act(mut snapshot: Snapshot, action: Action, events: &mut Vec<Value>) -> Result<Snapshot, Error> {
+    let state = &mut snapshot;
     match action {
         Action::Pass { player } => {
-            let passed = priority(state, player)?;
-            trace(events, "priorityPassed", json!({"player":player}), &["117.3d","117.4"]);
-            match progression::pass(proof_player(player), passed, state.stack.is_empty()) {
-                progression::Pass::HandOff(next) => state.cursor = Cursor::CheckSba {
-                    player: wire_player(next), passed: true,
-                },
-                progression::Pass::Resolve => state.cursor = Cursor::ResolveTop,
-                progression::Pass::Advance => end_step(state, events),
-            }
+            let tick = turn::pass_priority(snapshot.into_core(), proof_player(player))
+                .map_err(|error| match error {
+                    turn::Error::WrongPlayer => Error::WrongPlayer,
+                    turn::Error::WrongCursor => Error::WrongCursor,
+                })?;
+            return Ok(bridge::emit(tick, events));
         }
         Action::PlayLand { player, source } => {
             priority(state, player)?;
@@ -119,5 +117,5 @@ pub(super) fn act(state: &mut Snapshot, action: Action, events: &mut Vec<Value>)
             state.cursor = Cursor::FinishCleanup;
         }
     }
-    Ok(())
+    Ok(snapshot)
 }

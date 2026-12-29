@@ -1,9 +1,10 @@
 use super::{Keyword, Seat, layers::{Permanent, RuleText}};
 use crate::protocol::{play::mana::Cost, state::{Characteristics, ObjectId}};
 use serde::Deserialize;
+use crate::face_transition as transition;
 
 #[derive(Deserialize)]
-struct Face {
+pub(super) struct Face {
     characteristics: Characteristics,
     keywords: Vec<Keyword>,
     text: Vec<RuleText>,
@@ -15,48 +16,61 @@ impl Face {
     }
 }
 
+type Layout = transition::Layout<Face>;
+type Definition = transition::Definition<Face>;
+type Orientation = transition::Orientation<Face>;
+use transition::Zone as FaceZone;
+type FacedObject = transition::Object<ObjectId, Seat, Face>;
+
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-enum Layout {
+#[serde(remote = "Layout", rename_all = "camelCase")]
+enum LayoutWire {
     Single,
     Transforming { back: Face },
     Modal { back: Face },
 }
 
 #[derive(Deserialize)]
-struct Definition {
+#[serde(remote = "Definition")]
+struct DefinitionWire {
     front: Face,
+    #[serde(with = "LayoutWire")]
     layout: Layout,
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-enum Orientation {
+#[serde(remote = "Orientation", rename_all = "camelCase")]
+enum OrientationWire {
     Front,
     Back,
     Down { visible: Box<Face> },
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-enum FaceZone {
+#[serde(remote = "FaceZone", rename_all = "camelCase")]
+enum ZoneWire {
     Battlefield,
     Stack,
     Elsewhere,
 }
 
 #[derive(Deserialize)]
-pub(super) struct FacedObject {
-    pub(super) id: ObjectId,
+#[serde(remote = "FacedObject")]
+struct ObjectWire {
+    id: ObjectId,
     controller: Seat,
+    #[serde(with = "DefinitionWire")]
     definition: Definition,
+    #[serde(with = "ZoneWire")]
     zone: FaceZone,
+    #[serde(with = "OrientationWire")]
     orientation: Orientation,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct FacedPermanent {
+    #[serde(with = "ObjectWire")]
     pub(super) printed: FacedObject,
     pub(super) turn_up_cost: Option<Cost>,
 }
@@ -78,24 +92,10 @@ impl FacedObject {
 
     pub(super) fn is_concealed(&self) -> bool { matches!(self.orientation, Orientation::Down { .. }) }
 
-    pub(super) fn can_turn_up(&self) -> bool {
-        matches!(self.zone, FaceZone::Battlefield) && self.is_concealed() && self.definition.front.can_be_permanent()
-    }
+    pub(super) fn front_permanent(&self) -> bool { self.definition.front.can_be_permanent() }
 
-    pub(super) fn turn_up(&mut self) { self.orientation = Orientation::Front; }
-
-    pub(super) fn transform(&mut self) -> bool {
-        if !matches!(self.zone, FaceZone::Battlefield) { return false; }
-        match (&self.definition.layout, &self.orientation) {
-            (Layout::Transforming { back }, Orientation::Front) if back.can_be_permanent() => {
-                self.orientation = Orientation::Back;
-                true
-            }
-            (Layout::Transforming { .. }, Orientation::Back) if self.definition.front.can_be_permanent() => {
-                self.orientation = Orientation::Front;
-                true
-            }
-            _ => false,
-        }
+    pub(super) fn transform_permanent(&mut self) -> bool {
+        let back_permanent = matches!(&self.definition.layout, Layout::Transforming { back } if back.can_be_permanent());
+        self.transform(self.front_permanent(), back_permanent)
     }
 }

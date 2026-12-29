@@ -1,5 +1,8 @@
 # Same-machine measurements
 
+Historical Rust baseline `03d3341`. See [the M6.5 comparison](M65-COST.md)
+for a paired rerun of both Rust revisions and Lean.
+
 Measured on 2026-12-29 on the same Apple M4 Pro with Lean at `13ba7bb4f8227cf1bf0f30fd0b4e7ec825e67ab2`,
 Rust `1.100.1`, and Verus `0.2026.12.06.d8ac11a`. Each cold run used an
 empty build output directory and preinstalled tools; downloads are excluded.

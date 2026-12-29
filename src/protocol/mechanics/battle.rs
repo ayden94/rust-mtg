@@ -51,14 +51,15 @@ impl Battle {
         if let Some(next) = u64::try_from(&self.next_object_id.0).ok().and_then(crate::identity::advance_cursor) {
             self.next_object_id = Nat(next.into());
         } else {
-            self.next_object_id.0 += 1u8;
+            self.next_object_id.0 = crate::protocol::successor(&self.next_object_id.0);
         }
         object
     }
 
     fn change_life(&mut self, seat: &Seat, delta: BigInt) {
         if let Some(player) = self.seats.iter_mut().find(|player| player.seat == *seat) {
-            player.life.0 += delta;
+            let current = crate::protocol::signed(&player.life.0);
+            player.life.0 = crate::protocol::bigint(current.calculate(&crate::protocol::signed(&delta), false));
         }
     }
 

@@ -1,5 +1,9 @@
 # Lean reference contract
 
+This records the M6 baseline (`03d3341`). M6.5 keeps these fixtures and
+extends [the verified implementation](M65-PROOFS.md). In particular, the
+signed limb fallback is now verified; the external conversion is not.
+
 The baseline is `ayden94/lean-mtg` at
 `13ba7bb4f8227cf1bf0f30fd0b4e7ec825e67ab2`. Milestone compatibility means
 matching the documented subset, not adding support for all of Magic.

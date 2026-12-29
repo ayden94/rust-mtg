@@ -1,7 +1,7 @@
 use super::{Seat, layers::Modification};
-use crate::protocol::{play::mana::Cost, state::{Nat, ObjectId}};
+use crate::payments;
+use crate::protocol::{play::mana::{Cost, Pool}, state::{Nat, ObjectId}};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
 
 #[derive(Deserialize)]
 struct CostOption {
@@ -27,25 +27,36 @@ pub(super) struct CostSelection {
     additional: Vec<Nat>,
 }
 
+pub(super) struct LockedCost(payments::Cost);
+
+impl LockedCost {
+    pub(super) fn pay(&self, available: &Pool, payment: &Pool) -> Option<Pool> {
+        payments::pay(&self.0, &available.digits(), &payment.digits()).map(Pool::from_digits)
+    }
+}
+
+fn options(entries: &[CostOption]) -> Vec<(payments::Amount, payments::Cost)> {
+    let mut sorted: Vec<_> = entries.iter().collect();
+    sorted.sort_unstable_by_key(|entry| &entry.id);
+    sorted.into_iter().map(|entry| (entry.id.0.to_u32_digits(), entry.mana.digits())).collect()
+}
+
 impl CastingCosts {
-    pub(super) fn lock(&self, selection: &CostSelection) -> Option<Cost> {
-        let unique = |options: &[CostOption]| options.iter().map(|c| &c.id).collect::<HashSet<_>>().len() == options.len();
-        if !unique(&self.alternatives) || !unique(&self.optional_additional)
-            || selection.additional.iter().collect::<HashSet<_>>().len() != selection.additional.len()
-        {
-            return None;
-        }
-        let mut total = match &selection.alternative {
-            None => self.normal.as_ref()?,
-            Some(id) => &self.alternatives.iter().find(|option| option.id == *id)?.mana,
-        }.clone();
-        for extra in &self.required_additional { total.add(extra); }
-        for id in &selection.additional {
-            total.add(&self.optional_additional.iter().find(|option| option.id == *id)?.mana);
-        }
-        for increase in &self.increases { total.add(increase); }
-        total.adjust_generic(&self.generic_reduction, &self.minimum_total);
-        Some(total)
+    pub(super) fn lock(&self, selection: &CostSelection) -> Option<LockedCost> {
+        // Additional costs are summed before reduction; their order does not affect the cost.
+        let mut additional: Vec<_> = selection.additional.iter().collect();
+        additional.sort_unstable();
+        payments::lock(&payments::Casting {
+            normal: self.normal.as_ref().map(Cost::digits),
+            alternatives: options(&self.alternatives),
+            optional: options(&self.optional_additional),
+            required: self.required_additional.iter().map(Cost::digits).collect(),
+            increases: self.increases.iter().map(Cost::digits).collect(),
+            reduction: self.generic_reduction.0.to_u32_digits(),
+            floor: self.minimum_total.0.to_u32_digits(),
+            alternative: selection.alternative.as_ref().map(|id| id.0.to_u32_digits()),
+            additional: additional.into_iter().map(|id| (id.0.to_u32_digits(), ())).collect(),
+        }).map(LockedCost)
     }
 }
 

@@ -17,12 +17,23 @@ pub enum Step {
     Cleanup,
 }
 
+pub open spec fn successor(current: Step, first_turn: bool) -> Step {
+    match current {
+        Step::Untap => Step::Upkeep,
+        Step::Upkeep => if first_turn { Step::PrecombatMain } else { Step::Draw },
+        Step::Draw => Step::PrecombatMain,
+        Step::PrecombatMain => Step::BeginningCombat,
+        Step::BeginningCombat => Step::DeclareAttackers,
+        Step::DeclareAttackers => Step::EndCombat,
+        Step::EndCombat => Step::PostcombatMain,
+        Step::PostcombatMain => Step::EndStep,
+        Step::EndStep => Step::Cleanup,
+        Step::Cleanup => Step::Untap,
+    }
+}
+
 pub fn next_step(current: Step, first_turn: bool) -> (next: Step)
-    ensures
-        current == Step::Upkeep && first_turn ==> next == Step::PrecombatMain,
-        current == Step::Upkeep && !first_turn ==> next == Step::Draw,
-        current == Step::DeclareAttackers ==> next == Step::EndCombat,
-        current == Step::Cleanup ==> next == Step::Untap,
+    ensures next == successor(current, first_turn),
 {
     match current {
         Step::Untap => Step::Upkeep,
@@ -114,6 +125,9 @@ fn pay_color(required: u64, available: u64, payment: u64) -> (remaining: Option<
 pub fn pay_exact(required: &[u64; 6], available: &[u64; 6], payment: &[u64; 6], generic: u64)
     -> (remaining: Option<[u64; 6]>)
     ensures
+        remaining.is_some() <==> (
+            total_view(payment@) == total_view(required@) + generic as int
+            && forall|i: int| 0 <= i < 6 ==> required@[i] <= (#[trigger] payment@[i]) <= available@[i]),
         match remaining {
             Some(pool) => {
                 &&& total_view(payment@) == total_view(required@) + generic as int
@@ -122,7 +136,8 @@ pub fn pay_exact(required: &[u64; 6], available: &[u64; 6], payment: &[u64; 6], 
                         && (#[trigger] pool@[i]) as int + payment@[i] as int == available@[i] as int)
                 &&& total_view(pool@) + total_view(payment@) == total_view(available@)
             },
-            None => true,
+            None => total_view(payment@) != total_view(required@) + generic as int
+                || exists|i: int| 0 <= i < 6 && (required@[i] > (#[trigger] payment@[i]) || payment@[i] > available@[i]),
         }
 {
     if total(payment) != total(required) + generic as u128 {

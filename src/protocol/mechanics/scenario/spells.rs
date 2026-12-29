@@ -40,18 +40,17 @@ impl Scenario {
 
     pub(super) fn turn_up(&mut self, current: Priority, actor: Seat, object: ObjectId, payment: Pool) -> Events {
         current.take_action(&self.seating, &actor).ok_or(ScenarioError::WrongPlayer)?;
-        let entry = self.faces.iter().find(|face| face.printed.id == object).ok_or(ScenarioError::InvalidFace)?;
-        let cost = entry.turn_up_cost.as_ref().ok_or(ScenarioError::InvalidFace)?;
-        if !entry.printed.can_turn_up() || !self.battle.field.evaluated().iter()
-            .any(|p| p.object == object && p.controller == actor)
-        {
-            return Err(ScenarioError::InvalidFace);
-        }
-        let remaining = cost.pay(&self.available(&actor), &payment).ok_or(ScenarioError::Casting)?;
-        self.set_mana(actor.clone(), remaining);
+        let available = self.available(&actor);
+        let controlled = self.battle.field.evaluated().iter().any(|p| p.object == object && p.controller == actor);
         let entry = self.faces.iter_mut().find(|face| face.printed.id == object).ok_or(ScenarioError::InvalidFace)?;
-        entry.printed.turn_up();
+        let paid = entry.turn_up_cost.as_ref().map(|cost| cost.pay(&available, &payment));
+        let remaining = entry.printed.paid_turn_up(controlled, entry.printed.front_permanent(), paid)
+            .map_err(|error| match error {
+                crate::face_transition::TurnUpError::InvalidFace => ScenarioError::InvalidFace,
+                crate::face_transition::TurnUpError::Casting => ScenarioError::Casting,
+            })?;
         let face = entry.printed.public_on_battlefield().ok_or(ScenarioError::InvalidFace)?;
+        self.set_mana(actor.clone(), remaining);
         let mut events = vec![BattleTrace::TurnedUp { object }];
         events.extend(self.battle.change_facing(face, false));
         events.extend(self.settle());
@@ -72,7 +71,7 @@ impl Scenario {
                         SpellEffect::Transform => {
                             let entry = self.faces.iter_mut().find(|f| f.printed.id == target)
                                 .ok_or(ScenarioError::InvalidFace)?;
-                            if entry.printed.transform() {
+                            if entry.printed.transform_permanent() {
                                 let face = entry.printed.public_on_battlefield().ok_or(ScenarioError::InvalidFace)?;
                                 follow.push(BattleTrace::Transformed { object: target });
                                 follow.extend(self.battle.change_facing(face, false));
@@ -80,12 +79,12 @@ impl Scenario {
                             } else { false }
                         }
                         SpellEffect::ChangeStats { change } => {
-                            let timestamp = Nat(self.battle.field.effects.iter().map(|e| &e.timestamp.0 + 1u8)
+                            let timestamp = Nat(self.battle.field.effects.iter().map(|e| crate::protocol::successor(&e.timestamp.0))
                                 .max().unwrap_or_else(|| 1u8.into()));
                             let effect = Effect { id: self.next_effect_id.clone(), timestamp, characteristic_defining: false,
                                 source: None, selector: Selector::Object { id: target }, changes: vec![*change] };
                             follow.extend(self.battle.install_effect(effect).ok_or(ScenarioError::InvalidState)?);
-                            self.next_effect_id.0 += 1u8;
+                            self.next_effect_id.0 = crate::protocol::successor(&self.next_effect_id.0);
                             true
                         }
                     }

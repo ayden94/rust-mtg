@@ -6,7 +6,6 @@ use super::super::{
     state::{CardId, Characteristics, Counter, GameObject, Nat, ObjectId, PhysicalCard, Player, Zone},
     zones::{self, Action, Placement},
 };
-use num_bigint::BigInt;
 use serde_json::{json, Value};
 
 pub(super) fn propose(effect: &Effect, ctx: &Context, tapped_for_mana: bool) -> Event {
@@ -130,17 +129,6 @@ pub(super) struct Committed {
     pub(super) movement: Value,
 }
 
-fn life(state: &mut Scenario, player: Player, effect: &LifeEffect) {
-    let value = match player {
-        Player::P1 => &mut state.game.life.player_one_life.0,
-        Player::P2 => &mut state.game.life.player_two_life.0,
-    };
-    match effect {
-        LifeEffect::GainLife { amount } => *value += BigInt::from(amount.0.clone()),
-        LifeEffect::LoseLife { amount } => *value -= BigInt::from(amount.0.clone()),
-    }
-}
-
 pub(super) fn commit(
     state: &mut Scenario, event: Event, events: &mut Vec<Value>,
 ) -> Result<Committed, Error> {
@@ -212,13 +200,14 @@ pub(super) fn commit(
             (event, movement, rule)
         }
         Event::Life { player, effect } => {
-            life(state, *player, effect);
+            effect.apply(&mut state.game.life, *player);
             (event, Value::Null, &["119"][..])
         }
         Event::Damage { victim, amount, .. } => {
             if amount.0.bits() == 0 { return commit(state, Event::None, events); }
             match victim {
-                Victim::Player { id } => life(state, *id, &LifeEffect::LoseLife { amount: amount.clone() }),
+                Victim::Player { id } => LifeEffect::LoseLife { amount: amount.clone() }
+                    .apply(&mut state.game.life, *id),
                 Victim::Permanent { id } if state.creature(id) => {
                     let total = Nat(state.marked(id).0 + &amount.0);
                     state.damage.retain(|mark| mark.object != *id);
@@ -241,8 +230,8 @@ pub(super) fn commit(
                 card: PhysicalCard { id: CardId(state.next_card_id.clone()), definition_id: definition.clone(),
                     owner: *controller, characteristics },
             });
-            state.game.next_object_id.0 += 1u8;
-            state.next_card_id.0 += 1u8;
+            state.game.next_object_id.0 = crate::protocol::successor(&state.game.next_object_id.0);
+            state.next_card_id.0 = crate::protocol::successor(&state.next_card_id.0);
             (event, Value::Null, &["111","701.7"][..])
         }
         Event::None => (event, Value::Null, &["614.6"][..]),

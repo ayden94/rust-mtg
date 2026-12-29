@@ -2,6 +2,7 @@ use super::{combo, Action, Nat, Player, Scenario, Stop};
 use serde::Serialize;
 use serde_json::Value;
 use super::Growth;
+use crate::loop_certificate::{authorize, record, Boundary};
 
 #[derive(Serialize)]
 pub(super) struct Decision {
@@ -16,18 +17,19 @@ pub(super) struct Replay {
 }
 
 pub(super) fn step(state: Scenario, action: &Action, fuel: &Nat) -> Result<Replay, Stop> {
-    let actor = combo::priority(&state).ok_or(Stop::NoPriority)?;
-    if !matches!(action, Action::Activate { .. } | Action::Pass { .. }) {
-        return Err(Stop::NotShortcuttable);
-    }
-    let (state, events) = combo::run(state, fuel.clone(), Some(action.clone()))
-        .map_err(|reason| Stop::IllegalAction { reason })?;
-    match combo::status(&state) {
-        "inputRequired" => Ok(Replay { state, decisions: vec![Decision { actor, action: action.clone() }], events }),
-        "suspended" => Err(Stop::AutomaticBudget),
-        "choiceRequired" => Err(Stop::PendingChoice),
-        _ => Err(Stop::NoPriority),
-    }
+    let permit = authorize(combo::priority(&state), action,
+        matches!(action, Action::Activate { .. } | Action::Pass { .. }))?;
+    let acted = combo::run(state, fuel.clone(), Some(action.clone())).map(|(after, events)| {
+        let boundary = match combo::status(&after) {
+            "inputRequired" => Boundary::Priority,
+            "suspended" => Boundary::Suspended,
+            "choiceRequired" => Boundary::Choice,
+            _ => Boundary::End,
+        };
+        (after, events, boundary)
+    });
+    let (actor, action, state, events) = record(permit, acted)?;
+    Ok(Replay { state, decisions: vec![Decision { actor, action: action.clone() }], events })
 }
 
 pub(super) fn segment(state: Scenario, actions: &[Action], fuel: &Nat) -> Result<Replay, Stop> {

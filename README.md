@@ -11,14 +11,18 @@ and moves (M1), game progression (M2), typed combo replay (M3), loop certificate
 and shortcuts (M4), scoped combat and mechanics (M5), then the versioned
 catalog and external comparisons (M6). No bulk card data is included.
 These are distinct scenario contracts, not a complete game of Magic.
-See [compatibility](COMPARISON.md), [proof boundaries](PROOF-COMPARISON.md)
-and [M6 measurements](PERFORMANCE.md). The historical M0 measurements
-below apply only to that earlier implementation.
+**M6.5** extends verification of the existing runtime without introducing
+a new protocol. See the [property ledger](M65-PROOFS.md) for the exact
+scope and remaining assumptions, and [build and runtime costs](M65-COST.md)
+for a comparison with M6. Historical [compatibility](COMPARISON.md),
+[proof boundaries](PROOF-COMPARISON.md) and [measurements](PERFORMANCE.md)
+refer to Rust M6. The M0 measurements below apply only to that prototype.
 
 The v1 CLI sends representable life transitions through the Verus-checked
-operation. For larger operands or overflowing results the adapter uses
-arbitrary-precision integer arithmetic. The parser, serializer, and
-arbitrary-precision fallback are outside the current Verus proof.
+operation. For larger operands or overflowing results it uses verified
+arbitrary-length signed limb arithmetic. The parser, serializer, and
+conversion between `num-bigint` and the verified representation are
+outside the proof.
 The adapter bounds exponent expansion and does not promise verbatim
 diagnostic messages from Lean. Compatibility remains under test.
 Duplicate JSON object keys are rejected before any transition. A lone
@@ -33,8 +37,8 @@ resource limit applies before the transition, not to the life calculation.
 With the pinned Verus binaries on `PATH`:
 
 ```sh
-cargo verus focus --locked
-cargo test --locked
+cargo verus focus --locked -- --no-cheating
+cargo test --locked --all-targets
 export LEAN_MTG_BIN=/absolute/path/to/lean-mtg/.lake/build/bin/mtg
 fixtures=$(printf '%s:' conformance/*.json)
 MTG_CONFORMANCE_FIXTURES=${fixtures%:} \
@@ -45,8 +49,8 @@ The last command compares exit codes and JSON on both binaries (11 raw
 v1 requests and 193 structured requests covering v2–v7), including
 exact integers that exceed `i64`. It ignores only the explanatory `message`
 field on rejected inputs. The Rust adapter rejects compact exponent notation
-that would add more than 1,000,000 decimal zeros; that resource limit and
-the unproved fallback are explicit differences from the Lean model.
+that would add more than 1,000,000 decimal zeros. Such resource limits and
+the unverified conversion layer remain differences from the Lean model.
 
 ## Comparison protocol
 
