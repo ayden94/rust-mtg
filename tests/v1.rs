@@ -94,6 +94,43 @@ fn rejects_duplicate_keys_before_running_even_in_ignored_fields() {
 }
 
 #[test]
+fn v1_never_decodes_object_keys_as_scalar_tokens() {
+    for key in [
+        "$serde_json::private::Number",
+        "$serde_json::private::RawValue",
+    ] {
+        let object = format!(r#"{{"{key}":"3"}}"#);
+        let input = request(&object, "20", "loseLife", "p2");
+
+        let (code, response) = cli(&input);
+
+        assert_eq!(code, 1, "{input}");
+        assert_eq!(response["code"], "invalid_request");
+        assert!(response.get("state").is_none());
+        assert!(response.get("event").is_none());
+    }
+}
+
+#[test]
+fn v1_ignores_ordinary_objects_with_private_looking_keys() {
+    for key in [
+        "$serde_json::private::Number",
+        "$serde_json::private::RawValue",
+    ] {
+        let input = request("3", "20", "loseLife", "p2").replacen(
+            '{',
+            &format!(r#"{{"ignored":{{"{key}":"x"}},"#),
+            1,
+        );
+
+        let (code, response) = cli(&input);
+
+        assert_eq!(code, 0, "{input}");
+        assert_eq!(response["state"]["playerTwoLife"], 17);
+    }
+}
+
+#[test]
 fn v1_checks_nesting_in_ignored_fields_before_applying_life() {
     let base = request("3", "20", "loseLife", "p2");
     for depth in [126, 127] {

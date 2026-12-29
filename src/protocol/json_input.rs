@@ -1,59 +1,118 @@
-use serde::de::{self, Deserialize, Deserializer, MapAccess, Visitor};
-use serde_json::{value::RawValue, Value};
-use std::collections::HashMap;
+use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
+use serde_json::{Map, Number, Value};
 use std::fmt;
 
-struct Object<'a>(HashMap<String, &'a RawValue>);
+const NUMBER_TOKEN: &str = "$serde_json::private::Number";
 
-impl<'de> Deserialize<'de> for Object<'de> {
+enum Key {
+    Field(String),
+    ExactNumber,
+}
+
+impl<'de> Deserialize<'de> for Key {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct UniqueKeys;
+        struct KeyVisitor;
 
-        impl<'de> Visitor<'de> for UniqueKeys {
-            type Value = Object<'de>;
+        impl<'de> Visitor<'de> for KeyVisitor {
+            type Value = Key;
 
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("a JSON object with unique keys")
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a JSON object key or an exact number token")
             }
 
-            fn visit_map<A: MapAccess<'de>>(self, mut access: A) -> Result<Self::Value, A::Error> {
-                let mut members = HashMap::new();
-                while let Some((key, value)) = access.next_entry::<String, &RawValue>()? {
-                    if members.insert(key, value).is_some() {
+            // A real JSON key honors the newtype request even when its decoded
+            // spelling matches serde_json's private arbitrary-precision token.
+            fn visit_newtype_struct<D: Deserializer<'de>>(
+                self,
+                deserializer: D,
+            ) -> Result<Key, D::Error> {
+                String::deserialize(deserializer).map(Key::Field)
+            }
+
+            // The pinned number adapter instead supplies a string directly.
+            fn visit_str<E: de::Error>(self, token: &str) -> Result<Key, E> {
+                match token {
+                    NUMBER_TOKEN => Ok(Key::ExactNumber),
+                    _ => Err(E::custom("unexpected synthetic JSON key")),
+                }
+            }
+        }
+
+        deserializer.deserialize_newtype_struct("Key", KeyVisitor)
+    }
+}
+
+struct Input(Value);
+
+impl<'de> Deserialize<'de> for Input {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(InputVisitor).map(Self)
+    }
+}
+
+struct InputVisitor;
+
+impl<'de> Visitor<'de> for InputVisitor {
+    type Value = Value;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("JSON with unique object keys")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut access: A) -> Result<Value, A::Error> {
+        let mut fields = Map::new();
+        while let Some(key) = access.next_key::<Key>()? {
+            match key {
+                Key::ExactNumber => {
+                    let digits = access.next_value::<String>()?;
+                    return digits
+                        .parse::<Number>()
+                        .map(Value::Number)
+                        .map_err(de::Error::custom);
+                }
+                Key::Field(name) => {
+                    let Input(value) = access.next_value()?;
+                    if fields.insert(name, value).is_some() {
                         return Err(de::Error::custom("duplicate JSON object key"));
                     }
                 }
-                Ok(Object(members))
             }
         }
+        // No protocol field has this name. Remove it only after validating
+        // duplicates, so a later typed Number decode still sees an object.
+        fields.remove(NUMBER_TOKEN);
+        Ok(Value::Object(fields))
+    }
 
-        deserializer.deserialize_map(UniqueKeys)
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
+        let mut items = Vec::new();
+        while let Some(Input(item)) = seq.next_element()? {
+            items.push(item);
+        }
+        Ok(Value::Array(items))
     }
-}
 
-fn check_unique_keys(raw: &RawValue, depth: u8) -> serde_json::Result<()> {
-    if depth == 128 {
-        return Err(de::Error::custom("JSON nesting limit exceeded"));
+    fn visit_bool<E>(self, value: bool) -> Result<Value, E> {
+        Ok(Value::Bool(value))
     }
-    let text = raw.get();
-    match text.as_bytes().first() {
-        Some(b'{') => {
-            for member in serde_json::from_str::<Object<'_>>(text)?.0.into_values() {
-                check_unique_keys(member, depth + 1)?;
-            }
-        }
-        Some(b'[') => {
-            for element in serde_json::from_str::<Vec<&RawValue>>(text)? {
-                check_unique_keys(element, depth + 1)?;
-            }
-        }
-        _ => {}
+
+    fn visit_unit<E>(self) -> Result<Value, E> {
+        Ok(Value::Null)
     }
-    Ok(())
+
+    fn visit_str<E>(self, value: &str) -> Result<Value, E> {
+        Ok(Value::from(value))
+    }
+
+    fn visit_i64<E>(self, value: i64) -> Result<Value, E> {
+        Ok(Value::from(value))
+    }
+
+    fn visit_u64<E>(self, value: u64) -> Result<Value, E> {
+        Ok(Value::from(value))
+    }
 }
 
 pub(super) fn parse(input: &[u8]) -> serde_json::Result<Value> {
-    let raw: &RawValue = serde_json::from_slice(input)?;
-    check_unique_keys(raw, 0)?;
-    serde_json::from_str(raw.get())
+    serde_json::from_slice::<Input>(input).map(|input| input.0)
 }
