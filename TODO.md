@@ -85,28 +85,58 @@ remaining work after these slices is listed separately. Start with
 - [x] Influence rings, a Two-Headed Giant resource model, Planechase die
   decisions and Archenemy scheme transitions.
 
-## Remaining implementation backlog (not covered by the checks above)
+## Roadmap: M18–M28
 
-Use the [per-clause probes](rules/AUDIT.md) to refine these items. `audit`
-is the v1–v7 baseline. Look for the **separate** `v8` anchor, run its
-suite and compare actual execution before deciding a gap is still open.
+Start with M18. The checked items through M17 cover specific cases, not
+entire rule families. Apply the release gates above to each extension.
+Run M27 and M28 alongside M19–M26 rather than waiting until M26 ends.
 
-- [ ] External mode choosers, retargeting, grouped distributions, exotic
-  costs, card-specific permission effects and irreversible rollback.
-- [ ] Extend characteristic formulas; linked, reflexive, targeted delayed
-  and simultaneous one-shot trigger programs.
-- [ ] Simultaneous entrants with replacements, competing shared shields
-  with redirect chains, prevention riders and arbitrary durations.
-- [ ] Non-permanent attachment hosts, protection exceptions, battle
-  protectors, split layouts, merged objects and nonmana turn-up.
-- [ ] Declaration costs, multi-block permissions, trample over planeswalkers
-  and restrictions outside the typed declaration descriptors.
-- [ ] Extend reusable keyword programs and state-based checks from the
-  remaining 701/702 families. A keyword name alone supplies no behavior.
-- [ ] Extend recurrence certificates beyond exact and fixed-credit cases:
-  multiple drivers, nested shortcuts and wider mandatory-loop witnesses.
-- [ ] Unequal influence ranges, Emperor, shared team turns, Grand Melee,
-  continuous variant stacks and draft procedures.
-- [ ] Broaden machine-checked refinement of typed adapters, layer
-  dependencies, event ordering, replay and serialization. Keep input facts,
-  human choices, randomness and unmodeled rules explicit.
+### Coverage baseline
+
+- [ ] **M18 — Reassess CR coverage (highest).** Pin the `main` commit under
+  review and define what counts as full, partial or unsupported behavior
+  for each clause. Use the [per-clause probes](rules/AUDIT.md): `audit`
+  describes v1–v7, not current coverage. Check the separate `v8` evidence
+  against actual execution. Publish counts with a stated denominator and
+  report definitions and out-of-model procedures separately.
+
+### Rule implementation
+
+- [ ] **M19 — Casting and illegal actions (highest).** Generalize casting
+  permissions, external mode choices, retargeting, grouped distributions
+  and unusual costs. Test reversal of illegal actions and identify which
+  effects cannot be undone.
+- [ ] **M20 — Interacting effects and triggers (highest).** Extend
+  characteristic formulas and test layer dependencies with linked,
+  reflexive, targeted delayed and simultaneous one-shot triggers. Cover
+  simultaneous entrants, competing replacement and prevention effects,
+  shared shields, redirection chains, prevention riders and durations.
+- [ ] **M21 — Special objects (high).** Handle copy exceptions, attachments
+  to non-permanents, protection exceptions, battle protectors, split cards,
+  merged objects and nonmana costs to turn a permanent face up.
+- [ ] **M22 — Keyword actions (high).** Implement every CR 701 action as a
+  reusable operation, including its exceptions and state-based checks.
+- [ ] **M23 — Keyword abilities (high).** Implement every CR 702 ability
+  and test its interactions with other abilities and state-based actions.
+  Recognizing a keyword name does not establish its behavior.
+- [ ] **M24 — Combat (high).** Cover declaration costs, restrictions beyond
+  the current descriptors, permission to block multiple attackers, trample
+  over planeswalkers and combat involving battles.
+- [ ] **M25 — Loops and shortcuts (high).** Extend recurrence certificates
+  beyond exact and fixed-credit cases to multiple drivers, nested shortcuts
+  and mandatory loops. Check where each participant can intervene.
+- [ ] **M26 — Multiplayer and variants (medium).** Cover unequal influence
+  ranges, Emperor, shared team turns, Grand Melee, continuous effects in
+  variant stacks and draft procedures.
+
+### Verification across milestones
+
+- [ ] **M27 — Generated interaction tests (high).** Generate combinations
+  of rules at scale and compare rulings against an independent reference
+  where available. Save reproducible inputs and minimized counterexamples
+  as regression cases.
+- [ ] **M28 — Formal verification of execution paths (highest).** Prove
+  that typed adapters and state transitions implement their specifications,
+  including layer dependencies, event ordering, replay and serialization.
+  Record which input facts, human choices, randomness and unmodeled rules
+  remain outside the proofs.
