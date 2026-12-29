@@ -115,6 +115,19 @@ pub(in crate::protocol) struct Cost {
 }
 
 impl Cost {
+    pub(in crate::protocol) fn add(&mut self, extra: &Self) {
+        self.generic.0 += &extra.generic.0;
+        self.required = self.required.zip(&extra.required, |a, b| a + b);
+    }
+
+    pub(in crate::protocol) fn adjust_generic(&mut self, reduction: &Nat, floor: &Nat) {
+        fn saturating_sub(a: &BigUint, b: &BigUint) -> BigUint {
+            if a >= b { a - b } else { BigUint::default() }
+        }
+        self.generic.0 = saturating_sub(&self.generic.0, &reduction.0)
+            .max(saturating_sub(&floor.0, &self.required.total()));
+    }
+
     pub(in crate::protocol) fn pay(&self, available: &Pool, payment: &Pool) -> Option<Pool> {
         if let (Some(required), Some(available), Some(payment), Ok(generic)) = (
             self.required.bounded(), available.bounded(), payment.bounded(), u64::try_from(&self.generic.0),

@@ -7,6 +7,7 @@ use std::process::ExitCode;
 mod combo;
 mod json_input;
 mod loops;
+mod mechanics;
 mod play;
 mod state;
 mod zones;
@@ -85,6 +86,12 @@ pub fn run() -> io::Result<ExitCode> {
     let mut input = Vec::new();
     io::stdin().lock().read_to_end(&mut input)?;
     let (response, code) = match json_input::parse(&input) {
+        Ok(request) if integer(&request["version"]) == Some(BigInt::from(6)) => {
+            match mechanics::execute(request) {
+                Ok(response) => (response, ExitCode::SUCCESS),
+                Err(response) => (response, ExitCode::FAILURE),
+            }
+        }
         Ok(request) if integer(&request["version"]) == Some(BigInt::from(5)) => {
             match loops::execute(request) {
                 Ok(response) => (response, ExitCode::SUCCESS),
