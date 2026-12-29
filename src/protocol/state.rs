@@ -11,7 +11,7 @@ pub struct CardId(pub Nat);
 #[serde(transparent)]
 pub struct ObjectId(pub Nat);
 
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Nat(pub BigUint);
 
 impl<'de> Deserialize<'de> for Nat {
@@ -32,7 +32,7 @@ impl Serialize for Nat {
 }
 
 #[derive(Clone, Debug)]
-pub struct Int(BigInt);
+pub struct Int(pub BigInt);
 
 impl<'de> Deserialize<'de> for Int {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -55,6 +55,15 @@ impl Serialize for Int {
 pub enum Player {
     P1,
     P2,
+}
+
+impl Player {
+    pub fn other(self) -> Self {
+        match self {
+            Self::P1 => Self::P2,
+            Self::P2 => Self::P1,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -106,7 +115,7 @@ pub struct Characteristics {
     colors: Vec<Color>,
     color_indicator: Vec<Color>,
     supertypes: Vec<String>,
-    card_types: Vec<String>,
+    pub card_types: Vec<String>,
     subtypes: Vec<String>,
     rules_text_ref: Option<String>,
     ability_refs: Vec<String>,
@@ -143,8 +152,8 @@ pub struct GameObject {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Life {
-    player_one_life: Int,
-    player_two_life: Int,
+    pub player_one_life: Int,
+    pub player_two_life: Int,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
