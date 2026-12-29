@@ -5,6 +5,8 @@ use std::io::{self, Read, Write};
 use std::process::ExitCode;
 
 mod json_input;
+mod state;
+mod zones;
 
 fn integer(value: &Value) -> Option<BigInt> {
     let raw = value.as_number()?.to_string();
@@ -80,6 +82,12 @@ pub fn run() -> io::Result<ExitCode> {
     let mut input = Vec::new();
     io::stdin().lock().read_to_end(&mut input)?;
     let (response, code) = match json_input::parse(&input) {
+        Ok(request) if integer(&request["version"]) == Some(BigInt::from(2)) => {
+            match zones::execute(request) {
+                Ok(response) => (response, ExitCode::SUCCESS),
+                Err(response) => (response, ExitCode::FAILURE),
+            }
+        }
         Ok(request) => match execute(&request) {
             Some(response) => (response, ExitCode::SUCCESS),
             None => (json!({"version": 1, "status": "error", "code": "invalid_request",

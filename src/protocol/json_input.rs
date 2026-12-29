@@ -116,3 +116,10 @@ impl<'de> Visitor<'de> for InputVisitor {
 pub(super) fn parse(input: &[u8]) -> serde_json::Result<Value> {
     serde_json::from_slice::<Input>(input).map(|input| input.0)
 }
+
+pub(super) fn typed_request<T: de::DeserializeOwned>(request: &Value) -> serde_json::Result<T> {
+    // Serde's internally tagged enum buffer rejects i128/u128 visits from
+    // Value. Decode the validated JSON bytes so serde_json keeps exact digits
+    // even when a returned snapshot crosses the machine-integer boundary.
+    serde_json::from_slice(&serde_json::to_vec(request)?)
+}
