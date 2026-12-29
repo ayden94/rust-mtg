@@ -1,18 +1,19 @@
-# What broader verification costs
+# M6.5 build, verification and runtime costs
 
-2026-12-29, Apple M4 Pro, macOS arm64. Rust M6 is `03d3341`, Lean M6 is
-`13ba7bb`. The M6.5 numbers below are for the code beside this report.
-They do **not** compare two equally complete proofs. See the
-[theorem ledger](M65-PROOFS.md) for premises and remaining gaps.
+Warm Verus checking took 12.864 s at Rust M6.5 (`281aa3e`), up from
+11.351 s at M6 (`03d3341`). The CLI timings do not show a general speedup.
+These runs used Lean M6 (`13ba7bb`) on the same Apple M4 Pro, macOS arm64,
+on 2026-12-29. The [theorem ledger](m65-proofs.md) explains why the proof
+scopes differ.
 
-## Build and maintenance
+## Build and verification
 
 Clean means an empty output directory with the toolchains and dependencies
 already installed. Warm means the immediately following invocation with no
 changes. These are individual elapsed times, not averages. Rust release
 and Verus used separate target directories, six Cargo jobs and three
 verifier threads. Lean checks proofs in its build. A Rust release build
-alone **does not run Verus**.
+alone does not run Verus.
 
 | Operation | Clean (s) | Warm (s) | Output (KiB) |
 | --- | ---: | ---: | ---: |
@@ -21,6 +22,8 @@ alone **does not run Verus**.
 | Rust M6.5 release | 15.144 | 0.048 | 127,780 |
 | M6 Verus | 16.472 | 11.351 | 206,244 |
 | M6.5 Verus | 18.166 | 12.864 | 212,284 |
+
+## Maintenance
 
 | Measure | Lean M6 | Rust M6 | Rust M6.5 |
 | --- | ---: | ---: | ---: |
@@ -37,20 +40,18 @@ and `tests/**/*.rs`, or `Mtg/**/*.lean`, `Mtg.lean`, `Main.lean` and
 `Tests/**/*.lean`, `Tests.lean`. Fixtures, benchmarks, dependencies and
 build products are excluded. The declaration count includes optional
 `pub`, `open` and `closed` prefixes; it misses inline contracts, assertions
-and loop invariants by design. It is **not** a proof coverage score.
+and loop invariants by design. The count does not measure proof coverage.
 
-Compared with Rust M6 the checked implementation adds 3,583 source lines
-and 840 test lines. Warm verification took 1.513 s longer. The most
-important maintenance cost is keeping the typed kernels and their adapters
-in sync: adding a zone touches legality and visibility, a cursor touches
-the turn and continuation bridge, and a new effect may invalidate the
-reserve or forced-chain guards. Update those contracts and add a cross-CLI
-case before relying on an existing certificate. These are change surfaces,
-not a measurement of engineering hours.
+M6.5 adds 3,583 source lines and 840 test lines over Rust M6. The 1.513 s
+increase in warm verification time says little about maintenance effort.
+For example, a new zone affects legality and visibility. A new cursor affects
+turn progression and resumption. A new effect can invalidate reserve or
+forced-chain guards. Update the relevant contracts and add a cross-CLI case
+before relying on an existing certificate.
 
-## Execution
+## CLI latency
 
-Each entry is **median / p95 in milliseconds**, including process launch,
+The table reports median / p95 in milliseconds, including process launch,
 JSON I/O and shutdown. Two interleaved pairwise runs, ten warmups and
 100 samples per executable per input in each pair. The harness requires
 successful exits and equal parsed responses. Keep the two M6.5 columns
@@ -66,10 +67,13 @@ within-pair differences. No general speedup is inferred.
 | v6 combat prefix 8 | 1.44 / 1.64 | 1.44 / 1.57 | 18.51 / 19.49 | 1.97 / 2.18 |
 | v7 coverage | 1.34 / 1.57 | 1.34 / 1.52 | 18.21 / 19.17 | 1.70 / 2.00 |
 
-The verified shuffle uses stable extraction instead of the M6 hash-map
-lookup. It can take quadratic time. The 250-card run was 0.12 ms slower
+The M6.5 shuffle uses stable extraction instead of the M6 hash-map lookup. It can take quadratic time. The 250-card run was 0.12 ms slower
 at the median; do not extrapolate that difference to arbitrarily large
-libraries. The 5,000,003-step bounded-life microbenchmark (12 samples,
+libraries.
+
+### Native life transition
+
+The 5,000,003-step bounded-life microbenchmark (12 samples,
 rotating order, final life 20/21) had medians 21.544 ms Lean, 11.417 ms
 Rust M6 and 11.380 ms Rust M6.5. The Rust control is unchanged `apply_delta`:
 this does not measure limb conversion, fallback arithmetic or a game loop.
@@ -87,7 +91,7 @@ time CARGO_TARGET_DIR="$PWD/proof" cargo verus focus --offline --locked -- --no-
 cargo build --offline --release --locked --examples
 ```
 
-Use the [M6 native benchmark instructions](PERFORMANCE.md) for the
+Use the [M6 native benchmark instructions](performance.md) for the
 Lean executable. From M6.5, with the sibling checkout paths adjusted:
 
 ```sh

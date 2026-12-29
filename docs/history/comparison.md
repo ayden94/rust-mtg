@@ -1,12 +1,12 @@
-# Lean reference contract
+# Rust M6 and Lean M6: scenario agreement
 
-This records the M6 baseline (`03d3341`). M6.5 keeps these fixtures and
-extends [the verified implementation](M65-PROOFS.md). In particular, the
-signed limb fallback is now verified; the external conversion is not.
+The two CLIs agreed on 204 requests, from life changes to catalog lookup.
+This comparison pairs Rust `03d3341` with `ayden94/lean-mtg` at
+`13ba7bb4f8227cf1bf0f30fd0b4e7ec825e67ab2`. M6.5 retained the corpus
+and [extended the arithmetic proofs](m65-proofs.md#boundaries).
 
-The baseline is `ayden94/lean-mtg` at
-`13ba7bb4f8227cf1bf0f30fd0b4e7ec825e67ab2`. Milestone compatibility means
-matching the documented subset, not adding support for all of Magic.
+## Comparison contract
+
 Successful shared requests compare complete parsed JSON and exit status.
 For rejected requests, compare the envelope, error code, and applicable
 action index; explanatory prose is not a portable diagnostic contract.
@@ -23,11 +23,13 @@ action index; explanatory prose is not a portable diagnostic contract.
 
 ## M6 comparison — 2026-12-29
 
-The [README commands](README.md) run both executables for each request.
+The [comparison commands](README.md#differential-checks) run both executables for each request.
 The corpus contains inputs, not cached answers. Each row below matched
 on the stated contract. Debug Rust ran all 204 cases. The optimized
-binary used for [performance measurements](PERFORMANCE.md) was separately
+binary used for [performance measurements](performance.md) was separately
 checked on the 193 structured requests.
+
+### Additional probes
 
 Outside these counts, both measured binaries agreed on 15 successful
 large-allocator requests. For the first move, cast choice, mana activation,
@@ -43,15 +45,17 @@ with the original budget reason, not `invalidResponse` or a draw. We also
 compared 132 distinct shorter action prefixes derived from the v6 fixtures.
 They overlap the stored cases and are not added to the corpus total.
 
+### Results by protocol
+
 | Input | Matches | Scope |
 | --- | ---: | --- |
 | v1 | 11 | Raw strings including duplicate keys, exponent spelling and overflow |
-| v2 | 11 | [Movement, replay, visibility](M1-VALIDATION.md) |
-| v3 | 20 | [Turn, priority, payment and suspension](M2-BOUNDARY.md) |
-| v4 | 70 | [Typed events, replacements, trigger ordering](M3-VALIDATION.md) |
-| v5 | 25 | [Loop classification, shortcut and intervention](M4-VALIDATION.md) |
-| v6 | 52 | [Combat, layers, spells and faces](M5-VALIDATION.md) |
-| v7 | 15 | [Catalog and profile handoff](M6-VALIDATION.md) |
+| v2 | 11 | [Movement, replay, visibility](validation.md#m1-objects-and-zones) |
+| v3 | 20 | [Turn, priority, payment and suspension](validation.md#m2-turn-progression) |
+| v4 | 70 | [Typed events, replacements, trigger ordering](validation.md#m3-combos) |
+| v5 | 25 | [Loop classification, shortcut and intervention](validation.md#m4-loops) |
+| v6 | 52 | [Combat, layers, spells and faces](validation.md#m5-combat-and-layers) |
+| v7 | 15 | [Catalog and profile handoff](validation.md#m6-catalog-and-comparisons) |
 
 These are sampled observations, not a proof of equivalence. The v2–v7
 runner reserializes requests, so it cannot test duplicate keys or exact
@@ -59,7 +63,7 @@ lexical spellings. Whitespace, key order, and rejected-input `message`
 text are not compared. Error codes, action indices and ordered event traces
 are compared where present.
 
-Known exceptions outside the matched corpus:
+### Differences outside the corpus
 
 - Rust rejects lone UTF-16 surrogate escapes rather than substituting U+FFFD.
 - A scalar inside 126 arrays in an ignored top-level field succeeds in
@@ -69,7 +73,7 @@ Known exceptions outside the matched corpus:
   Arbitrary-precision fallbacks preserve large supported integer values
   but do not extend the machine-integer Verus proofs.
 
-The [proof comparison](PROOF-COMPARISON.md) separates tested behavior from
+The [proof comparison](proof-comparison.md) separates tested behavior from
 proved properties. Neither a full game, a full card implementation nor a
 general loop adjudicator follows from these comparisons. Raw Oracle/ruling
 exports, local inventory output and upstream engine source stay outside

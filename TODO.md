@@ -1,95 +1,14 @@
-# Rust CR adjudicator — delivery plan
+# Rust adjudicator delivery plan
 
-**Goal:** adjudicate the largest faithful subset of the pinned Comprehensive
-Rules using shared Rust semantics, with Verus contracts on the executed
-operations. The inventory, a proof count and a set of matching fixtures
-are evidence, not the product. A milestone ending is not a stop condition.
-
-## Release gates
-
-- A supported ruling identifies the original state, requested action, any
-  explicit choices, committed events, resulting state and applicable CR IDs.
-  Do not encode a named card pair as a ruling.
-- Do not turn a malformed request, unavailable rule, missing choice,
-  unresolved recurrence or exhausted budget into a game loss or illegal play.
-  Never commit a partial transition on rejection.
-- For each extension: identify the rule and its exceptions, implement it on
-  the shared path, add positive and adversarial scenarios, check the actual
-  CLI and record the exact verified contract and remaining assumptions.
-- Preserve v1–v7 on the original 204 inputs. Run strict Clippy, formatting,
-  tests, release build and `cargo verus focus --locked -- --no-cheating`.
-  No new axioms, proof bypasses or silent fallbacks.
-- Keep `rules/coverage.json` and the per-clause review evidence synchronized.
-  Work left outside the model must be visible with a specific reason.
-  Do not mark a family implemented because one example or lemma succeeds.
-
-## Integrated delivery slices
-
-Checked means the specific slice below has a runnable implementation and
-associated regression evidence. It never closes a whole chapter. The
-remaining work after these slices is listed separately. Start with
-[the current adjudicator](ADJUDICATION.md) and [its contracts](VERIFICATION.md).
-
-- [x] M6.5 — keep the Rust reference release `281aa3e` and its verified
-  kernels. Lean `13ba7bb` is historical reference material only.
-- [x] M7 — pin the 2026-11-06 rule index, map all 3,183 clauses to areas,
-  separate citations from execution prerequisites and audit 181 clauses.
-- [x] M7 — individually review the remaining 3,002 clauses against the
-  Rust baseline. The numbers below are the starting queue, not coverage.
-  `--cr-inventory --summary` reports the baseline under `audit`.
-  - [x] 100s: 477 · concepts, resources, priority and actions
-  - [x] 200s: 120 · card structure and characteristics
-  - [x] 300s: 162 · types and type-specific rules
-  - [x] 400s: 70 · zones, visibility and identity exceptions
-  - [x] 500s: 128 · turn structure and combat
-  - [x] 600s: 266 · stack, triggers, resolution and effects
-  - [x] 700s: 1,478 · keyword actions, abilities and special mechanics
-  - [x] 800s: 170 · multiplayer, range and teams
-  - [x] 900s: 131 · variants
-- [x] M8 — common ruling API, explicit decisions and transactional state.
-  Test identity and private-destination routing (400.3, 400.7), simultaneous
-  decisions (101.4), priority (117) and reversal boundaries (734). Prove
-  state preservation and distinguish unmodeled reversal from cancellation.
-- [x] M9 — casting, activation and payment (118, 601, 602, 605). Connect
-  modes, target assignment, distribution, legality, cost lock, mana window,
-  payment and finalization. Check a failure after a reversible mana action.
-- [x] M10 — shared characteristic evaluation (604, 611–613). Check dependency
-  order, timestamps, cycles, copy values and target eligibility after changes.
-- [x] M11 — proposed events, replacement, prevention and affected-player
-  decisions (614–616). Test re-evaluation and prohibit repeated application.
-- [x] M12 — resolution, last-known information, simultaneous state checks,
-  triggers and APNAP before priority (603, 608, 704). Exercise interactions
-  across casting, layers, damage and zone changes in one state.
-- [x] M13 — typed characteristics, permanent spells, ordinary moves and
-  redirection, copies, morph, tokens and hidden views.
-- [x] M14 — turn scheduler and combat: extra or skipped steps, restrictions,
-  requirements, assignment, damage and departure.
-- [x] M15 — selected actions and abilities (701–702) through reusable
-  operations, deterministic random transcripts, exact loops and intervention.
-- [x] M16 — individual multiplayer, allied seats, Commander and a separate
-  Two-Headed Giant resource adjudicator.
-- [x] M17 — run end-to-end rulings, legacy comparisons and independent
-  review of the integrated subset. Reproduce and correct the reviewed
-  blockers, and document the boundary instead of claiming completeness.
-
-## Follow-through on the original gaps
-
-- [x] Multiple modes, per-group target binding and typed permission checks.
-- [x] All-zone characteristic definitions and copy exceptions for the
-  supplied formulas; delayed and intervening-if trigger programs.
-- [x] Single-entry replacements, persistent prevention and expiration.
-- [x] Permanent-only attachments, equipped target restrictions, typed
-  protection, transformation history and departed planeswalker defenders.
-- [x] Additional reusable exchanges, library operations and counter actions.
-- [x] Guarded mana growth with an interior checkpoint and intervention.
-- [x] Influence rings, a Two-Headed Giant resource model, Planechase die
-  decisions and Archenemy scheme transitions.
+**Next: M18.** Reassess the current Rust engine before using historical
+counts to choose a rule to implement. See the [inventory example](rules/README.md#inspect-an-entry)
+for a clause whose v2 and v8 behavior differs.
 
 ## Roadmap: M18–M28
 
-Start with M18. The checked items through M17 cover specific cases, not
-entire rule families. Apply the release gates above to each extension.
-Run M27 and M28 alongside M19–M26 rather than waiting until M26 ends.
+Apply the [release gates](#release-gates) to each extension. Run M27 and M28
+alongside M19–M26. The [delivery record](#integrated-delivery-slices) below
+shows which cases already have implementations and regression tests.
 
 ### Coverage baseline
 
@@ -140,3 +59,69 @@ Run M27 and M28 alongside M19–M26 rather than waiting until M26 ends.
   including layer dependencies, event ordering, replay and serialization.
   Record which input facts, human choices, randomness and unmodeled rules
   remain outside the proofs.
+
+## Release gates
+
+- A supported ruling identifies the original state, requested action, any
+  explicit choices, committed events, resulting state and applicable CR IDs.
+  Do not encode a named card pair as a ruling.
+- Do not turn a malformed request, unavailable rule, missing choice,
+  unresolved recurrence or exhausted budget into a game loss or illegal play.
+  Never commit a partial transition on rejection.
+- For each extension: identify the rule and its exceptions, implement it on
+  the shared path, add positive and adversarial scenarios, check the actual
+  CLI and record the exact verified contract and remaining assumptions.
+- Preserve v1–v7 on the original 204 inputs. Run [the local checks](docs/verification.md#reproduce):
+  strict Clippy, formatting, tests, release build and
+  `cargo verus focus --locked -- --no-cheating`.
+  No new axioms, proof bypasses or silent fallbacks.
+- Keep `rules/coverage.json` and the per-clause review evidence synchronized.
+  Work left outside the model must be visible with a specific reason.
+  Do not mark a family implemented because one example or lemma succeeds.
+
+## Integrated delivery slices
+
+A checked milestone records the cases listed here, not an entire CR family.
+Use the [v8 API](docs/README.md) and [contract map](docs/verification.md)
+for the behavior and limits of each operation.
+
+- [x] **M6.5 — Reference release.** Rust [`281aa3e`](docs/history/m65-proofs.md)
+  is the v1–v7 baseline. Lean `13ba7bb` is a historical reference.
+- [x] **M7 — Rule inventory.** Pinned the 2026-11-06 edition and mapped
+  3,183 clauses to areas. Reviewed 181 first and then 3,002 more, keeping
+  citations separate from execution prerequisites. The [chapter table](rules/README.md#historical-evidence-ledger-first-181-entries)
+  shows the original queue. Use `--cr-inventory --summary` for the complete
+  baseline under `audit`.
+- [x] **M8 — Shared rulings.** Added explicit simultaneous decisions (101.4),
+  priority (117), identity and private-zone routing (400.3, 400.7), and
+  transactional state preservation. Distinguished cancellation from an
+  unmodeled reversal (734).
+- [x] **M9 — Casting and payments.** Connected modes, grouped targets,
+  distribution, permissions, cost locking, the mana window, payment and
+  finalization (118, 601, 602, 605). Tested failure after a reversible mana action.
+- [x] **M10 — Characteristics.** Evaluated the supplied formulas across zones,
+  copy values and exceptions, dependencies, timestamps and cycles. Rechecked
+  target eligibility after changes (604, 611–613).
+- [x] **M11 — Replacement and prevention.** Rechecked proposed events after
+  affected-player choices and barred repeated application (614–616). Covered
+  single entries, persistent damage shields and their expiration.
+- [x] **M12 — Resolution.** Combined last-known information, simultaneous state
+  checks, delayed and intervening-if triggers, and active-player-first ordering
+  before priority (603, 608, 704). Tested casting, layers, damage and zone
+  changes in the same state.
+- [x] **M13 — Objects.** Modeled permanent spells, typed characteristics,
+  moves and redirection, copies, morph, tokens and private views. Covered
+  permanent-only attachments, equip target restrictions, typed protection
+  and transformation history.
+- [x] **M14 — Turns and combat.** Handled extra or skipped steps, combat
+  restrictions and requirements, assignment, damage and departure, including
+  attacks on planeswalkers that left combat.
+- [x] **M15 — Actions and shortcuts.** Added reusable exchange, library and
+  counter operations from selected 701–702 families, recorded random outcomes,
+  exact loops and guarded mana growth with an interior intervention point.
+- [x] **M16 — Multiplayer.** Covered individual and allied seats, Commander,
+  influence rings, Two-Headed Giant resource checks, Planechase die decisions
+  and Archenemy scheme transitions.
+- [x] **M17 — Integration review.** Ran end-to-end rulings and legacy comparisons,
+  reproduced and fixed blockers found in independent review, and documented
+  the remaining limits.
