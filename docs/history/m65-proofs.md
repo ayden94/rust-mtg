@@ -1,9 +1,14 @@
-# M6.5: verification coverage, not whole-engine equivalence
+# M6.5 proof correspondence
 
-Baseline: `rust-mtg@03d3341` and `lean-mtg@13ba7bb4f8227cf1bf0f30fd0b4e7ec825e67ab2`.
-Use [the M6 comparison](PROOF-COMPARISON.md) for the previous implementation.
-The unit of comparison here is a **property on an execution path**, not
-the number of functions a verifier counts.
+Of 81 named Lean theorems, 61 have a corresponding Rust core property and
+20 require additional premises. This is a review of statements, not a proof
+that the two engines agree on every input. Start with the [grade definitions](#how-to-read-the-ledger)
+then check the [individual rows](#theorem-ledger).
+
+The audit compares Rust M6.5 (`281aa3e`) with
+`lean-mtg@13ba7bb4f8227cf1bf0f30fd0b4e7ec825e67ab2`. For Rust M6
+(`03d3341`), see the [earlier sample](proof-comparison.md). For v8, see
+the [integrated contract map](../verification.md#contract-map).
 
 ## Reproduce the audit
 
@@ -131,10 +136,8 @@ Private helpers are marked `*`. Names omit the leading `Mtg.`.
 
 ## Theorem ledger
 
-61 core correspondences and 20 conditional correspondences. This is not
-81 end-to-end proofs. See the adapter obligations above before comparing
-these figures with M6. All rows refer to the pinned Lean source, with
-`Mtg.` omitted from module and declaration names.
+Read each grade with its scope. Lines refer to the pinned Lean source;
+`Mtg.` is omitted from module and declaration names.
 
 | Lean module:line | Declaration | Grade | Rust anchor | Scope |
 | --- | --- | :---: | --- | --- |

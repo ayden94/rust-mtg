@@ -1,109 +1,45 @@
-# M7 · Comprehensive Rules inventory
+# Reading the Comprehensive Rules inventory
 
-The question is **which part of a ruling can the Rust engine justify?**
-An index entry is not a ruling. In particular, `unsupported` describes
-the engine, not the legality of a player's choice.
+Start with a rule number from a ruling. The inventory shows what the engine
+can justify for that clause under the 2026-11-06 edition. It does not decide
+whether an action is legal. Run the commands from the repository root.
 
 ## Inspect an entry
 
 ```sh
-cargo run --locked -- --cr-inventory --summary
-cargo run --locked -- --cr-inventory --areas
-cargo run --locked -- --cr-inventory --area casting
-cargo run --locked -- --cr-inventory --priorities
-cargo run --locked -- --cr-inventory --v8
-cargo run --locked -- --cr-inventory 601.2f
-cargo run --locked -- --cr-inventory 400.7
-cargo run --locked -- --cr-inventory 400.7a
-cargo run --locked -- --cr-inventory 704.5aa
-cargo run --locked -- --cr-inventory
+cargo run --locked -- --cr-inventory 400.3
 ```
 
-This is a local, read-only CLI. It needs neither the rule text nor a Lean
-installation. All modes return JSON with the edition, global totals and
-chapter totals. The last command includes every entry in source order.
-An exact ID selects one entry **without changing the denominator**.
-`--summary` omits entries. `--areas` gives counts by area name;
-`--area NAME` selects its entries. `--priorities` returns three rankings.
-Unknown IDs, unknown areas and extra arguments fail with nonzero exit
-status and no partial JSON.
+For CR `400.3`, look at `entries[0]`. Two fields describe different paths:
 
-`--v8` selects clauses with a separate [integrated-path anchor](rules/v8.json).
-These 196 curated anchors identify a related operation, test, kernel and
-limitation. They are neither an exhaustive list of implemented behaviors
-nor 196 proofs. For example, the v8 move kernel handles redirection under
-400.3 while the static audit of v2 still describes a rejection.
+- `audit.disposition` is `unsupported`. The v2 scenario rejected a private
+  destination that did not belong to the owner.
+- `v8.scope` describes redirection on the integrated path. Follow the
+  [zone code](../src/protocol/game/zones.rs), [regression cases](../tests/judge_zones.rs)
+  and [destination kernel](../src/judge_zones.rs). The `v8.limit` field
+  excludes some identity exceptions and attachment choices.
 
-* `400.7` is partial. The ordinary move kernel assigns a new identity;
-  the proof does not cover every exception.
-* `400.7a` has no original proof grade and the static audit records the
-  missing exception. An exception never inherits the parent grade.
-  `400.7e` has separate scenario evidence for a specific death trigger.
-* `400.3` is unsupported: v2 rejects an unnormalized private destination
-  instead of redirecting it. `704.5aa` is also unsupported: the v4
-  state-based action model has no speed resource.
-* `733.4` is partial with conditional evidence. The decision kernel
-  constrains draws, but it receives a classification and a projection
-  of possible interventions. A timeout still does not mean a draw.
+A missing `v8` field means no curated link. Check the implementation before
+concluding that the rule is missing. See the [proof boundaries](../docs/verification.md)
+for the difference between a regression and a kernel guarantee.
 
-## Baseline and denominator
+## Which count answers your question?
 
-The [official text](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
-effective **2026-11-06** is pinned, not fetched at build time. The tracked
-[index](rules/cr-20261106.tsv) holds just one-based source line and ID,
-separated by a tab. No rule text, glossary, examples, credits, card data
-or repeated table of contents are distributed. Numeric labels lose their
-terminal punctuation. Letter suffixes, including `aa`, are retained.
+| Question | JSON field | Scope |
+| --- | --- | --- |
+| How many clauses are in this edition? | `total.clauses` | 3,183 numbered clauses, not headings. |
+| Which clauses were outside the first review? | `total.unassessed` and entry `status` | 181 reviewed. The other 3,002 retain the historical label `unassessed`. |
+| What did the v1–v7 audit find? | `audit.total` and entry `audit` | All 3,183 reviewed against Rust M6.5 (`281aa3e`). |
+| Where is there a v8 implementation to inspect? | `audit.v8_anchors` and entry `v8` | 196 [evidence links](v8.json), each with a scope and limit. |
 
-The input is 985,613 bytes, UTF-8 with BOM and CRLF. SHA-256:
-`524f5195a1e5f54bb13c735edf399ac717a4458e2713f398d1a3e6877186b829`.
-Verify an unmodified local copy from the repository root:
+These populations overlap. Do not add the counts or divide the v8 anchors
+by the clause total to estimate coverage. [M18](../TODO.md#coverage-baseline)
+tracks the separate assessment of the current engine.
 
-```sh
-bash tools/check-cr.sh < "$CR_TXT"
-```
+## Rust M6.5 audit
 
-The script checks the digest, then independently extracts the numbered
-body between the second chapter-one heading and the glossary. It compares
-every ID and line to the index. It also runs the
-[Rust reference extractor](examples/cr_references.rs) and compares the
-directed edges with [the checked-in graph](rules/references.tsv).
-No output and exit zero mean agreement.
-Changing edition requires reviewing reordered, added, removed **and
-semantically changed** rules before carrying forward any assessment.
-
-Of 3,340 identifiers, 9 chapter and 148 section headings are navigational.
-The denominator is **3,183 numbered clauses**: 1,182 numeric entries plus
-2,001 lettered entries. Parents and their children count independently.
-Some numeric clauses introduce a list or keyword. The counts do not
-weight difficulty, independent obligations, gameplay frequency or reach.
-
-## Functional classification is not an implementation grade
-
-Every clause has exactly one [audit area](rules/areas.json). The 55 areas
-partition 413 families: 145 sections with ordinary numbered content and
-268 numeric groups within 701 and 702. Section 600 has a heading but no
-clauses. A family such as `702.2` includes its lettered children but not
-`702.20`. The CLI rejects missing, overlapping and unused assignments.
-Each area has a starting module and a reason for inspecting it. A module
-may be the closest boundary for a **missing** feature.
-
-| Review route | All clauses | Still need individual review |
-| --- | ---: | ---: |
-| `existingPath` · compare with a related operation | 1,437 | 1,258 |
-| `modelExtension` · inspect the need for new state or actions | 1,302 | 1,302 |
-| `reference` · setup, descriptions and terminology | 81 | 80 |
-| `variant` · special formats, team rules and related mechanics | 363 | 362 |
-
-These routes assign work, not credit. For example, loyalty and defense
-can be stored as descriptors without implementing their game rules.
-Classification never changes an entry's `status` or invents a `review`.
-
-## Complete baseline audit of Rust M6.5 (`281aa3e`)
-
-Use the `audit` object, **not** the historical `total.unassessed`, for
-the full review. It combines the initial 181 assessments with 3,002
-[individual findings and suggested probes](rules/AUDIT.md). Every clause
+The audit combines the initial 181 assessments with 3,002
+[individual findings and suggested probes](AUDIT.md). Every clause
 has one disposition, with no inherited results or catch-all fallback.
 Missing, reordered or duplicate records fail before a report is emitted.
 The review is static and scoped to v1–v7. A proposed probe isn't a passing
@@ -123,6 +59,75 @@ records the missing carry-over rule. Use the exact `audit.module`,
 `audit.finding` and, for new rows, `audit.probe` to plan implementation.
 This table deliberately does not regrade the old engine based on v8.
 
+## Query options
+
+```sh
+cargo run --locked -- --cr-inventory --summary
+cargo run --locked -- --cr-inventory --areas
+cargo run --locked -- --cr-inventory --area casting
+cargo run --locked -- --cr-inventory --priorities
+cargo run --locked -- --cr-inventory --v8
+cargo run --locked -- --cr-inventory 601.2f
+cargo run --locked -- --cr-inventory 400.7
+cargo run --locked -- --cr-inventory 400.7a
+cargo run --locked -- --cr-inventory 704.5aa
+cargo run --locked -- --cr-inventory
+```
+
+The inventory is read-only. It needs neither the rule text nor a Lean
+installation. All modes return JSON with the edition, global totals and
+chapter totals. The last command includes every entry in source order.
+An exact ID selects one entry **without changing the denominator**.
+`--summary` omits entries. `--areas` gives counts by area name;
+`--area NAME` selects its entries. `--priorities` returns three rankings.
+`--v8` filters to entries with curated evidence.
+Unknown IDs, unknown areas and extra arguments fail with nonzero exit
+status and no partial JSON.
+
+### Other baseline examples
+
+* `400.7` is partial. The ordinary move kernel assigns a new identity;
+  the proof does not cover every exception.
+* `400.7a` has no original proof grade and the static audit records the
+  missing exception. An exception never inherits the parent grade.
+  `400.7e` has separate scenario evidence for a specific death trigger.
+* `704.5aa` is unsupported: the v4 state-based action model has no speed resource.
+* `733.4` is partial with conditional evidence. The decision kernel
+  constrains draws, but it receives a classification and a projection
+  of possible interventions. A timeout still does not mean a draw.
+
+## Baseline and denominator
+
+The [official text](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+effective **2026-11-06** is pinned, not fetched at build time. The tracked
+[index](cr-20261106.tsv) holds just one-based source line and ID,
+separated by a tab. No rule text, glossary, examples, credits, card data
+or repeated table of contents are distributed. Numeric labels lose their
+terminal punctuation. Letter suffixes, including `aa`, are retained.
+
+The input is 985,613 bytes, UTF-8 with BOM and CRLF. SHA-256:
+`524f5195a1e5f54bb13c735edf399ac717a4458e2713f398d1a3e6877186b829`.
+Verify an unmodified local copy from the repository root:
+
+```sh
+bash tools/check-cr.sh < "$CR_TXT"
+```
+
+The script checks the digest, then independently extracts the numbered
+body between the second chapter-one heading and the glossary. It compares
+every ID and line to the index. It also runs the
+[Rust reference extractor](../examples/cr_references.rs) and compares the
+directed edges with [the checked-in graph](references.tsv).
+No output and exit zero mean agreement.
+Changing edition requires reviewing reordered, added, removed **and
+semantically changed** rules before carrying forward any assessment.
+
+Of 3,340 identifiers, 9 chapter and 148 section headings are navigational.
+The denominator is **3,183 numbered clauses**: 1,182 numeric entries plus
+2,001 lettered entries. Parents and their children count independently.
+Some numeric clauses introduce a list or keyword. The counts do not
+weight difficulty, independent obligations, gameplay frequency or reach.
+
 ## Historical evidence ledger (first 181 entries)
 
 | Chapter | Clauses | Partial | Unsupported | Unassessed |
@@ -138,16 +143,15 @@ This table deliberately does not regrade the old engine based on v8.
 | 9 · Variants | 132 | 0 | 1 | 131 |
 | **All** | **3,183** | **129** | **52** | **3,002** |
 
-**181 clauses reviewed, not 181 clauses implemented.** The first 121
+The first 121
 covered traces, verified kernels and known gaps. The next 60 complete
 the individual reviews of 601 (10 partial, 17 unsupported), 704
 (14 partial, 26 unsupported) and 734 (both unsupported), plus related
-timing, additional cost and combat checks. Unassessed means no individual
-review, not known absence of
-behavior. No clause is marked fully implemented. The [M6.5 ledger](M65-PROOFS.md)
+timing, additional cost and combat checks. An unassessed entry here can still have a complete baseline audit.
+No clause in this ledger is marked fully implemented. The [M6.5 ledger](../docs/history/m65-proofs.md)
 compares a different population: 81 Lean declarations, not CR clauses.
 
-The [review data](rules/coverage.json) assigns each reviewed ID once.
+The [review data](coverage.json) assigns each reviewed ID once.
 Groups share an anchor, scope and gap, not an implied range of rule IDs.
 The 129 partial rows split into mutually exclusive evidence categories:
 
@@ -163,6 +167,27 @@ implementation boundary. A `test` path is a regression or fixture anchor,
 not necessarily a dedicated per-rule assertion. The CLI reports curated
 evidence, not the outcome of a new verifier run.
 
+## How the first review assigned work
+
+Every clause has exactly one [audit area](areas.json). The 55 areas
+partition 413 families: 145 sections with ordinary numbered content and
+268 numeric groups within 701 and 702. Section 600 has a heading but no
+clauses. A family such as `702.2` includes its lettered children but not
+`702.20`. The CLI rejects missing, overlapping and unused assignments.
+Each area has a starting module and a reason for inspecting it. A module
+may be the closest boundary for a **missing** feature.
+
+| Review route | All clauses | Outside the first 181 |
+| --- | ---: | ---: |
+| `existingPath` · compare with a related operation | 1,437 | 1,258 |
+| `modelExtension` · inspect the need for new state or actions | 1,302 | 1,302 |
+| `reference` · setup, descriptions and terminology | 81 | 80 |
+| `variant` · special formats, team rules and related mechanics | 363 | 362 |
+
+These routes assign work, not credit. For example, loyalty and defense
+can be stored as descriptors without implementing their game rules.
+Classification never changes an entry's `status` or invents a `review`.
+
 ## Two different kinds of dependency
 
 * `links.cites` and `links.citedBy` are source references. There are
@@ -174,7 +199,7 @@ evidence, not the outcome of a new verifier run.
   not invent skipped letters or propagate section citations to children.
   References may be mutual, as with 601.2b and 601.2f.
 * `links.requires` and `links.requiredBy` are [reviewed Rust execution
-  relationships](rules/prerequisites.json). A consumer uses the indicated
+  relationships](prerequisites.json). A consumer uses the indicated
   prerequisite **on the stated path**, with a source anchor and reason.
   Both endpoints must have partial implementation evidence. These are
   56 direct relationships, not a complete call graph, an execution order,
@@ -186,13 +211,14 @@ additional and alternative cost choices (`118.8` and `118.9`). Conversely,
 `601.2h` consumes that locked amount in v6. The v3 mana window (`601.2g`)
 does not by itself supply v6 with a matching window.
 
-## Where to work next
+## Interpreting historical priority rankings
 
 `--priorities` gives at most ten clauses per list, omitting zero scores.
 Ties follow source order. `mostCited` ranks distinct source clauses;
 `mostRequired` ranks distinct reviewed consumers. `reviewNext` uses only
 unassessed clauses and incoming citations. Headings are never candidates.
-These counts deliberately do not combine into a completeness score.
+The following examples explain that ranking. For planned work, use the
+[roadmap](../TODO.md#coverage-baseline), not the initial review queue.
 
 1. **Unify casting and reversal.** The most cited clauses are 601.2b
    (59), 601.2f (54), 601.2h (52) and 601.2g (50). Test a proposal through

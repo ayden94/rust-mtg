@@ -1,12 +1,12 @@
 # Proof correspondence at M6
 
-Historical Rust baseline `03d3341`. For the current paths, use the
-[M6.5 theorem ledger](M65-PROOFS.md).
+Rust M6 (`03d3341`) reported 13 Verus items. The Lean comparison sampled
+28 theorems at `ayden94/lean-mtg@13ba7bb4f8227cf1bf0f30fd0b4e7ec825e67ab2`.
+These counts measure different things. Runtime paths called the checked
+functions, but the protocol adapters and BigInt fallbacks lay outside the
+M6 proofs. For the later audit, see the [M6.5 theorem ledger](m65-proofs.md).
 
-Baseline: `ayden94/lean-mtg@13ba7bb4f8227cf1bf0f30fd0b4e7ec825e67ab2`.
-The Rust proof run reported 13 verified items. The protocol module is
-outside Verus verification; the listed verified functions are called by
-runtime paths, but the call adapters and the BigInt fallbacks are not proved.
+## Properties by scenario
 
 | Scope | Lean contract | Rust contract and gap |
 | --- | --- | --- |
@@ -18,6 +18,8 @@ runtime paths, but the call adapters and the BigInt fallbacks are not proved.
 | M4 recurrence and adjudication | `exact_repetition`, `growing_repetition`, and `certified_jump` quantify over all repeat counts; `draw_needs_mandatory_certificate` constrains drawn outcomes. | `cap_mana` verifies the bounded cap; `affordable_offset_preserves_mana_core` proves an arithmetic reserve lemma for arbitrary natural offsets. No end-to-end replay/shift, damage reserve, jump, or adjudication theorem. |
 | M5 combat and facing | `transform_preservesObject` states checked transformation preserves the object ID. It is not a general combat proof. | Object-ID preservation on facing and combat sequencing were sampled by CLI regressions, not proved. The bounded cursor increment proof is reused for *new* object allocation, which is a separate claim. |
 | M6 catalog | No theorem of Oracle fidelity, full interactions, or equivalence to an independent engine. | Same limitation. The inventory and the four independent-engine observations are empirical checks, not proof coverage. |
+
+## Lean axiom sample
 
 The 2026-12-29 audit queried `#print axioms` on 28 selected Lean theorems
 in these groups, including `Mtg.Loop.certified_jump` and

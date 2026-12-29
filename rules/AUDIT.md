@@ -1,7 +1,11 @@
 # Clause audit contract
 
-The audit records a baseline, not a dispatch table. Runtime decisions must
-come from the state and rules code. Coverage cannot grant permission to act.
+Use this format when maintaining the v1–v7 baseline. For a ruling,
+[look up the clause](README.md#inspect-an-entry) and check its separate v8
+evidence. Runtime decisions must come from the game state and rules code,
+never from an audit label.
+
+## Record layout
 
 For the 2026-11-06 edition, each numbered clause has exactly one baseline
 source. `coverage.json` contains the 181 initial reviews, including scoped
@@ -14,12 +18,16 @@ records under `audit/`, in source order within a file:
 4. Specific implementation finding or gap.
 5. A probe or acceptance criterion. This is a test *idea*, not a pass.
 
+## Dispositions
+
 `partial` requires behavior on an actual path, but never means the whole
 clause is satisfied. `unsupported` identifies a missing capability, not an
 illegal action. `reference` covers terminology or exposition without a
 separate transition; definitions may still constrain another operation.
 `external` covers physical, organizational or social responsibility outside
 the engine. These last two outcomes do not count as implemented.
+
+## Preserve the baseline
 
 The snapshot compares the original v1–v7 endpoints at `281aa3e`. New
 adjudication paths need their own evidence and must not retroactively
