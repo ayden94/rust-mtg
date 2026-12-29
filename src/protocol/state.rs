@@ -31,7 +31,7 @@ impl Serialize for Nat {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Int(pub BigInt);
 
 impl<'de> Deserialize<'de> for Int {
@@ -50,7 +50,7 @@ impl Serialize for Int {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Player {
     P1,
@@ -107,22 +107,28 @@ enum Color {
     Green,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Characteristics {
     pub name: String,
     mana_cost: Option<String>,
     colors: Vec<Color>,
     color_indicator: Vec<Color>,
-    supertypes: Vec<String>,
+    pub supertypes: Vec<String>,
     pub card_types: Vec<String>,
     subtypes: Vec<String>,
     rules_text_ref: Option<String>,
     ability_refs: Vec<String>,
     power: Option<Int>,
-    toughness: Option<Int>,
+    pub toughness: Option<Int>,
     loyalty: Option<Nat>,
     defense: Option<Nat>,
+}
+
+impl Characteristics {
+    pub fn permanent(name: String, card_types: Vec<String>, toughness: Option<Int>) -> Self {
+        Self { name, card_types, toughness, ..Self::default() }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -134,7 +140,7 @@ pub struct PhysicalCard {
     pub characteristics: Characteristics,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Counter {
     pub kind: String,
     pub amount: Nat,
