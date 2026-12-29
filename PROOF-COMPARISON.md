@@ -1,5 +1,8 @@
 # Proof correspondence at M6
 
+Historical Rust baseline `03d3341`. For the current paths, use the
+[M6.5 theorem ledger](M65-PROOFS.md).
+
 Baseline: `ayden94/lean-mtg@13ba7bb4f8227cf1bf0f30fd0b4e7ec825e67ab2`.
 The Rust proof run reported 13 verified items. The protocol module is
 outside Verus verification; the listed verified functions are called by

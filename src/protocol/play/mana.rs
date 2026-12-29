@@ -1,4 +1,5 @@
 use super::Nat;
+use crate::payments;
 use num_bigint::BigUint;
 use serde::{Deserialize, Serialize};
 
@@ -35,15 +36,22 @@ impl Pool {
     }
 
     pub(in crate::protocol) fn add_one(&mut self, mana: ManaKind) {
-        self.slot(mana).0 += 1u8;
+        let slot = self.slot(mana);
+        slot.0 = crate::protocol::successor(&slot.0);
     }
 
     pub(in crate::protocol) fn add(&mut self, mana: ManaKind, amount: &Nat) {
-        self.slot(mana).0 += &amount.0;
+        let slot = self.slot(mana);
+        slot.0 = Nat::add_values(&slot.0, &amount.0);
     }
 
-    fn total(&self) -> BigUint {
-        self.values().into_iter().sum()
+    pub(in crate::protocol) fn digits(&self) -> payments::Pool {
+        self.values().map(BigUint::to_u32_digits)
+    }
+
+    pub(in crate::protocol) fn from_digits(lanes: payments::Pool) -> Self {
+        let [white, blue, black, red, green, colorless] = lanes.map(|d| Nat(BigUint::new(d)));
+        Self { white, blue, black, red, green, colorless }
     }
 
     fn bounded(&self) -> Option<[u64; 6]> {
@@ -81,30 +89,30 @@ pub(in crate::protocol) struct Pools {
 
 impl Pools {
     pub(in crate::protocol) fn plus(&self, other: &Self) -> Self {
-        Self { p1: self.p1.zip(&other.p1, |a, b| a + b), p2: self.p2.zip(&other.p2, |a, b| a + b) }
+        Self { p1: self.p1.zip(&other.p1, Nat::add_values), p2: self.p2.zip(&other.p2, Nat::add_values) }
     }
 
     pub(in crate::protocol) fn cap(&self, other: &Self) -> Self {
         let cap = |a: &BigUint, b: &BigUint| match (u64::try_from(a), u64::try_from(b)) {
             (Ok(available), Ok(demand)) => crate::progression::cap_mana(available, demand).into(),
-            _ => a.min(b).clone(),
+            _ => BigUint::new(payments::cap(&a.to_u32_digits(), &b.to_u32_digits())),
         };
         Self { p1: self.p1.zip(&other.p1, cap), p2: self.p2.zip(&other.p2, cap) }
     }
 
     pub(in crate::protocol) fn subtract(&self, other: &Self) -> Self {
-        let difference = |a: &BigUint, b: &BigUint| if a >= b { a - b } else { BigUint::default() };
-        Self { p1: self.p1.zip(&other.p1, difference), p2: self.p2.zip(&other.p2, difference) }
+        Self { p1: self.p1.zip(&other.p1, Nat::subtract_values), p2: self.p2.zip(&other.p2, Nat::subtract_values) }
     }
 
     pub(in crate::protocol) fn within(&self, other: &Self) -> bool {
         self.p1.values().into_iter().chain(self.p2.values())
-            .zip(other.p1.values().into_iter().chain(other.p2.values())).all(|(a, b)| a <= b)
+            .zip(other.p1.values().into_iter().chain(other.p2.values()))
+            .all(|(a, b)| payments::within(&a.to_u32_digits(), &b.to_u32_digits()))
     }
 
     pub(in crate::protocol) fn scale(&self, n: &Nat) -> Self {
-        Self { p1: self.p1.zip(&self.p1, |a, _| a * &n.0),
-            p2: self.p2.zip(&self.p2, |a, _| a * &n.0) }
+        Self { p1: self.p1.zip(&self.p1, |a, _| n.product(a).0),
+            p2: self.p2.zip(&self.p2, |a, _| n.product(a).0) }
     }
 }
 
@@ -115,17 +123,8 @@ pub(in crate::protocol) struct Cost {
 }
 
 impl Cost {
-    pub(in crate::protocol) fn add(&mut self, extra: &Self) {
-        self.generic.0 += &extra.generic.0;
-        self.required = self.required.zip(&extra.required, |a, b| a + b);
-    }
-
-    pub(in crate::protocol) fn adjust_generic(&mut self, reduction: &Nat, floor: &Nat) {
-        fn saturating_sub(a: &BigUint, b: &BigUint) -> BigUint {
-            if a >= b { a - b } else { BigUint::default() }
-        }
-        self.generic.0 = saturating_sub(&self.generic.0, &reduction.0)
-            .max(saturating_sub(&floor.0, &self.required.total()));
+    pub(in crate::protocol) fn digits(&self) -> payments::Cost {
+        payments::Cost { required: self.required.digits(), generic: self.generic.0.to_u32_digits() }
     }
 
     pub(in crate::protocol) fn pay(&self, available: &Pool, payment: &Pool) -> Option<Pool> {
@@ -135,19 +134,6 @@ impl Cost {
             return crate::progression::pay_exact(&required, &available, &payment, generic)
                 .map(Pool::from_bounded);
         }
-        if !self.required.values().into_iter().zip(payment.values()).zip(available.values())
-            .all(|((needed, spent), have)| needed <= spent && spent <= have)
-            || payment.total() != self.required.total() + &self.generic.0
-        {
-            return None;
-        }
-        Some(Pool {
-            white: Nat(&available.white.0 - &payment.white.0),
-            blue: Nat(&available.blue.0 - &payment.blue.0),
-            black: Nat(&available.black.0 - &payment.black.0),
-            red: Nat(&available.red.0 - &payment.red.0),
-            green: Nat(&available.green.0 - &payment.green.0),
-            colorless: Nat(&available.colorless.0 - &payment.colorless.0),
-        })
+        payments::pay(&self.digits(), &available.digits(), &payment.digits()).map(Pool::from_digits)
     }
 }

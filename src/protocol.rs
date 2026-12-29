@@ -1,5 +1,6 @@
-use crate::life::{apply_delta, LifeState, Player};
-use num_bigint::BigInt;
+use crate::life::Player;
+use crate::numbers::{self, LifeResult, Signed};
+use num_bigint::{BigInt, BigUint, Sign};
 use serde_json::{json, Number, Value};
 use std::io::{self, Read, Write};
 use std::process::ExitCode;
@@ -41,6 +42,28 @@ fn encode(n: &BigInt) -> Option<Number> {
     n.to_string().parse().ok()
 }
 
+fn successor(n: &BigUint) -> BigUint {
+    BigUint::new(numbers::successor(&n.to_u32_digits()))
+}
+
+fn signed(n: &BigInt) -> Signed {
+    let (sign, words) = n.to_u32_digits();
+    Signed { negative: sign == Sign::Minus, words }
+}
+
+fn bigint(n: Signed) -> BigInt {
+    BigInt::new(if n.negative { Sign::Minus } else { Sign::Plus }, n.words)
+}
+
+fn life_totals(
+    totals: (&BigInt, &BigInt), player: Player, lose: bool, amount: &BigUint,
+) -> (BigInt, BigInt) {
+    match numbers::apply_effect(signed(totals.0), signed(totals.1), player, lose, amount.to_u32_digits()) {
+        LifeResult::Checked(state) => (state.p1.into(), state.p2.into()),
+        LifeResult::Exact(a, b) => (bigint(a), bigint(b)),
+    }
+}
+
 fn execute(request: &Value) -> Option<Value> {
     if integer(&request["version"])? != BigInt::from(1) {
         return None;
@@ -58,24 +81,16 @@ fn execute(request: &Value) -> Option<Value> {
     };
     let effect = &card["effect"];
     let amount = integer(&effect["amount"])?;
-    if amount.sign() == num_bigint::Sign::Minus {
+    if amount.sign() == Sign::Minus {
         return None;
     }
     let kind = effect["kind"].as_str()?;
-    let delta = match kind {
-        "gainLife" => amount.clone(),
-        "loseLife" => -&amount,
+    let lose = match kind {
+        "gainLife" => false,
+        "loseLife" => true,
         _ => return None,
     };
-    let small = match (i64::try_from(&p1), i64::try_from(&p2), i64::try_from(&delta)) {
-        (Ok(p1), Ok(p2), Ok(delta)) => apply_delta(LifeState { p1, p2 }, player, delta),
-        _ => None,
-    };
-    let (p1, p2) = match (small, player) {
-        (Some(after), _) => (BigInt::from(after.p1), BigInt::from(after.p2)),
-        (None, Player::One) => (p1 + delta, p2),
-        (None, Player::Two) => (p1, p2 + delta),
-    };
+    let (p1, p2) = life_totals((&p1, &p2), player, lose, amount.magnitude());
     Some(json!({
         "version": 1, "status": "success",
         "state": {"playerOneLife": encode(&p1)?, "playerTwoLife": encode(&p2)?},
@@ -138,4 +153,21 @@ pub fn run() -> io::Result<ExitCode> {
     serde_json::to_writer(&mut stdout, &response)?;
     writeln!(stdout)?;
     Ok(code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn successor_across_limb_boundaries_carries_into_new_word() {
+        for bits in [0usize, 32, 64, 1024] {
+            let expected = BigUint::from(1u32) << bits;
+            let input = &expected - 1u32;
+
+            let actual = successor(&input);
+
+            assert_eq!(actual, expected);
+        }
+    }
 }

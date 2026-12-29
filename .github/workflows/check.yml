@@ -49,5 +49,5 @@ jobs:
           git rev-parse HEAD
           rustc --version
           verus --version
-          cargo verus focus --locked
+          cargo verus focus --locked -- --no-cheating
           cargo test --locked --all-targets

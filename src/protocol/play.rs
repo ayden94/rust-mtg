@@ -1,4 +1,5 @@
 mod automation;
+mod bridge;
 mod choices;
 pub(super) mod mana;
 pub(super) mod model;
@@ -6,7 +7,8 @@ pub(super) mod model;
 use super::state::{Nat, ObjectId, Player, State, Zone};
 use super::zones::{self, Action as ZoneAction, Placement};
 use mana::{Pool, Pools};
-use model::{Cursor, Snapshot, TurnStep};
+use crate::turn::{advance_from, Status};
+use model::Snapshot;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -64,20 +66,6 @@ fn trace(events: &mut Vec<Value>, kind: &str, body: Value, rules: &[&str]) {
     events.push(json!({"event":{(kind):body}, "rules":rules}));
 }
 
-fn end_step(state: &mut Snapshot, events: &mut Vec<Value>) {
-    trace(events, "stepEnded", json!({"step":state.turn.step}), &["500.2","500.3"]);
-    trace(events, "manaEmptied", json!({"previous":state.mana}), &["106.4"]);
-    state.mana = Pools::default();
-    let previous = state.turn.step;
-    state.turn.step = previous.advance(state.turn.is_first());
-    if previous == TurnStep::Cleanup {
-        state.turn.number.0 += 1u8;
-        state.turn.land_played = false;
-        state.turn.active = state.turn.active.other();
-    }
-    state.cursor = Cursor::BeginStep;
-}
-
 fn move_card(
     state: &mut Snapshot, source: ObjectId, destination: Zone, controller: Option<Player>,
 ) -> Result<(ObjectId, Value), Error> {
@@ -101,15 +89,28 @@ pub(super) fn execute(value: Value) -> Result<Value, Value> {
     if !state.valid() {
         return Err(Error::InvalidState.response());
     }
-    let mut events = Vec::new();
+    let mut prior = None;
     if let Some(action) = action {
-        choices::act(&mut state, action, &mut events).map_err(Error::response)?;
+        let mut events = Vec::new();
+        state = choices::act(state, action, &mut events).map_err(Error::response)?;
         if !state.valid() { return Err(Error::InvalidTransition.response()); }
+        prior = Some(events);
     }
-    while state.cursor.status() == "suspended" && fuel.0.bits() != 0 {
+    loop {
+        let (core, mut events, stop) = advance_from(state.into_core(), prior, fuel.0.to_bytes_le());
+        if let Some(status) = stop {
+            let status = match status {
+                Status::Suspended => "suspended",
+                Status::InputRequired => "inputRequired",
+                Status::ChoiceRequired => "choiceRequired",
+                Status::GameOver => "gameOver",
+            };
+            let state = Snapshot::from_core(core);
+            return Ok(json!({"version":3,"status":status,"state":state,"events":events}));
+        }
         fuel.0 -= 1u8;
-        automation::tick(&mut state, &mut events).map_err(Error::response)?;
+        state = automation::tick(core, &mut events).map_err(Error::response)?;
         if !state.valid() { return Err(Error::InvalidTransition.response()); }
+        prior = Some(events);
     }
-    Ok(json!({"version":3,"status":state.cursor.status(),"state":state,"events":events}))
 }

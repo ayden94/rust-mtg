@@ -6,7 +6,7 @@ mod triggers;
 mod validity;
 
 use super::{play::{mana::{Pool, Pools}, model::{proof_player, wire_player}}, state::{Nat, ObjectId, Player}};
-use crate::progression;
+use crate::{combo_runner::{self, Phase}, progression};
 use model::{Context, Continuation, Cursor, Destination, Event, Frame, Input, MoveCause, Origin, RuleRef, Scenario, Task};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -254,9 +254,11 @@ pub(super) fn priority(state: &Scenario) -> Option<Player> {
 pub(super) fn is_valid(state: &Scenario) -> bool { validity::validate(state).is_ok() }
 
 pub(super) fn cannot_activate(state: &Scenario, id: &ObjectId) -> bool {
-    state.permanent(id).is_some_and(|(_, profile)| profile.activated.iter().all(|ability|
-        ability.cost.tap && (state.tapped.contains(id)
-            || (state.creature(id) && state.summoning_sick.contains(id)))))
+    state.permanent(id).is_some_and(|(_, profile)| {
+        let taps: Vec<_> = profile.activated.iter().map(|ability| ability.cost.tap).collect();
+        crate::loop_certificate::cannot_activate(&taps, state.tapped.contains(id),
+            state.creature(id), state.summoning_sick.contains(id))
+    })
 }
 
 pub(super) fn has_potential_intervention(state: &Scenario) -> bool {
@@ -264,22 +266,63 @@ pub(super) fn has_potential_intervention(state: &Scenario) -> bool {
     state.game.objects.iter().any(|o| o.zone == Zone::Battlefield && !cannot_activate(state, &o.id))
 }
 
-pub(super) fn run(
-    mut state: Scenario, mut fuel: Nat, command: Option<Action>,
-) -> Result<(Scenario, Vec<Value>), Error> {
-    let reserve = command.as_ref().filter(|_| priority(&state).is_some())
-        .map(|action| reserve::Reserve::prepare(&mut state, action));
+type Board = combo_runner::State<Scenario, Pools, Vec<model::DamageMark>>;
+type Run = Result<(Board, Vec<Value>), Error>;
+
+// The unverified representation boundary: extract resources rather than
+// keeping a second copy visible to the checked transition callbacks.
+fn unpack(mut body: Scenario) -> Board {
+    Board {
+        phase: match body.cursor {
+            Cursor::Priority { .. } => Phase::Priority,
+            Cursor::Automatic { .. } => Phase::Automatic,
+            Cursor::StepEnded => Phase::StepEnded,
+            Cursor::Choose { .. } | Cursor::GameOver { .. } => Phase::Stopped,
+        },
+        mana: std::mem::take(&mut body.mana),
+        damage: std::mem::take(&mut body.damage),
+        body,
+    }
+}
+
+fn pack(board: Board) -> Scenario {
+    Scenario { mana: board.mana, damage: board.damage, ..board.body }
+}
+
+fn checked_tick(board: Board) -> Run {
+    let mut state = pack(board);
+    let mut events = Vec::new();
+    tick(&mut state, &mut events)?;
+    validity::validate(&state).map_err(|_| Error::InvalidTransition)?;
+    Ok((unpack(state), events))
+}
+
+fn core(mut state: Scenario, fuel: Nat, command: Option<Action>) -> Run {
     validity::validate(&state)?;
     let mut events = Vec::new();
     if let Some(command) = command {
         action(&mut state, command, &mut events)?;
         validity::validate(&state).map_err(|_| Error::InvalidTransition)?;
     }
-    while matches!(state.cursor, Cursor::Automatic { .. }) && fuel.0.bits() != 0 {
-        fuel.0 -= 1u8;
-        tick(&mut state, &mut events)?;
-        validity::validate(&state).map_err(|_| Error::InvalidTransition)?;
-    }
-    if let Some(reserve) = reserve { reserve.restore(&mut state); }
-    Ok((state, events))
+    combo_runner::continue_from(Ok((unpack(state), events)), fuel.0.to_bytes_le(), checked_tick)
+}
+
+pub(super) fn run(
+    state: Scenario, fuel: Nat, command: Option<Action>,
+) -> Result<(Scenario, Vec<Value>), Error> {
+    let (board, events) = if let Some(command) = command {
+        let protected = reserve::protected(&state);
+        let payment = reserve::demand(&command);
+        combo_runner::reserve::perform(
+            unpack(state),
+            |mana| reserve::split_mana(mana, &payment),
+            |damage| reserve::split_damage(damage, protected),
+            |board| core(pack(board), fuel, Some(command)),
+            |mana, bank| mana.plus(&bank),
+            reserve::restore_damage,
+        )?
+    } else {
+        core(state, fuel, None)?
+    };
+    Ok((pack(board), events))
 }

@@ -8,10 +8,14 @@ macro_rules! steps {
         #[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
         #[serde(rename_all = "camelCase")]
         pub(in crate::protocol) enum TurnStep { $($step),+ }
-        impl TurnStep {
-            pub(super) fn advance(self, first: bool) -> Self {
-                let core = match self { $(Self::$step => progression::Step::$step),+ };
-                match progression::next_step(core, first) { $(progression::Step::$step => Self::$step),+ }
+        impl From<TurnStep> for progression::Step {
+            fn from(step: TurnStep) -> Self {
+                match step { $(TurnStep::$step => Self::$step),+ }
+            }
+        }
+        impl From<progression::Step> for TurnStep {
+            fn from(step: progression::Step) -> Self {
+                match step { $(progression::Step::$step => Self::$step),+ }
             }
         }
     };
@@ -77,17 +81,6 @@ pub(super) enum Cursor {
     GameOver { outcome: Outcome },
 }
 
-impl Cursor {
-    pub(super) fn status(&self) -> &'static str {
-        match self {
-            Self::BeginStep | Self::CheckSba { .. } | Self::ResolveTop | Self::FinishCleanup => "suspended",
-            Self::Priority { .. } => "inputRequired",
-            Self::ChooseCast { .. } | Self::ChooseDiscard { .. } => "choiceRequired",
-            Self::GameOver { .. } => "gameOver",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum Speed { Instant, Sorcery }
@@ -115,6 +108,18 @@ pub(super) enum Recipient { Controller, Target }
 pub(in crate::protocol) enum Effect {
     GainLife { amount: Nat },
     LoseLife { amount: Nat },
+}
+
+impl Effect {
+    pub(in crate::protocol) fn apply(&self, life: &mut crate::protocol::state::Life, actor: Player) {
+        let (lose, amount) = match self {
+            Self::GainLife { amount } => (false, amount),
+            Self::LoseLife { amount } => (true, amount),
+        };
+        (life.player_one_life.0, life.player_two_life.0) = crate::protocol::life_totals(
+            (&life.player_one_life.0, &life.player_two_life.0), proof_player(actor), lose, &amount.0,
+        );
+    }
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -163,7 +168,7 @@ pub(super) struct Snapshot {
     pub(super) game: State,
     pub(super) turn: Turn,
     pub(super) cursor: Cursor,
-    catalog: Vec<Entry>,
+    pub(super) catalog: Vec<Entry>,
     pub(super) mana: Pools,
     pub(super) tapped: Vec<ObjectId>,
     pub(super) stack: Vec<StackEntry>,
@@ -189,14 +194,7 @@ impl Snapshot {
     }
 
     pub(super) fn outcome(&self) -> Option<Outcome> {
-        let one = self.game.life.player_one_life.0.sign() != num_bigint::Sign::Plus
-            || self.failed_draw == Some(Player::P1);
-        let two = self.game.life.player_two_life.0.sign() != num_bigint::Sign::Plus
-            || self.failed_draw == Some(Player::P2);
-        progression::settle_losses(one, two).map(|outcome| match outcome {
-            progression::Outcome::Winner(player) => Outcome::Winner { player: wire_player(player) },
-            progression::Outcome::Draw => Outcome::Draw,
-        })
+        crate::turn::loss_outcome(&self.core_life()).map(Outcome::from)
     }
 
     fn valid_cursor(&self) -> bool {

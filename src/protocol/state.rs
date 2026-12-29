@@ -14,6 +14,20 @@ pub struct ObjectId(pub Nat);
 #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Nat(pub BigUint);
 
+impl Nat {
+    pub(super) fn product(&self, other: &BigUint) -> Self {
+        Self(BigUint::new(crate::numbers::multiply(&self.0.to_u32_digits(), &other.to_u32_digits())))
+    }
+
+    pub(super) fn add_values(a: &BigUint, b: &BigUint) -> BigUint {
+        BigUint::new(crate::payments::add(&a.to_u32_digits(), &b.to_u32_digits()))
+    }
+
+    pub(super) fn subtract_values(a: &BigUint, b: &BigUint) -> BigUint {
+        BigUint::new(crate::payments::reduce(&a.to_u32_digits(), &b.to_u32_digits()))
+    }
+}
+
 impl<'de> Deserialize<'de> for Nat {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let n = Number::deserialize(deserializer)?;
