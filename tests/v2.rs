@@ -60,6 +60,25 @@ fn move_changes_current_identity_but_preserves_the_physical_card() {
 }
 
 #[test]
+fn move_reuses_the_returned_snapshot_across_the_u64_boundary() {
+    let mut initial = state();
+    initial["nextObjectId"] = json!(u64::MAX);
+    let (exit, first) =
+        run(&json!({"version":2,"operation":"step","state":initial,"action":move_card()}));
+    assert_eq!(exit, 0);
+    let next = json!({"version":2,"operation":"step","state":first["state"],
+        "action":{"type":"move","source":u64::MAX,"destination":{"type":"hand","player":"p2"},
+        "placement":"top","controller":null}});
+
+    let (exit, second) = run(&next);
+
+    assert_eq!(exit, 0, "{second}");
+    assert_eq!(second["events"][0]["newId"], json!(1_u128 << 64));
+    assert_eq!(second["state"]["nextObjectId"], json!((1_u128 << 64) + 1));
+    assert_eq!(second["state"]["objects"][0]["card"]["id"], 104);
+}
+
+#[test]
 fn replay_rejects_a_stale_id_without_a_partial_state() {
     let (exit, response) = run(&json!({"version":2,"operation":"replay","state":state(),
         "actions":[move_card(),move_card()]}));

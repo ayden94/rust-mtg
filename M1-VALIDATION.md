@@ -10,7 +10,8 @@ allocator's current ID, increments the allocator, and clears counters. A
 failed replay includes the action index and returns no partial state. The
 view does not authenticate its supplied viewer.
 
-`cargo test --locked --test v2` covers four process regressions. During
+`cargo test --locked --test v2` covers five process regressions, including
+feeding the snapshot returned at `u64::MAX` into a second move. During
 snapshot development, requests matched Lean for 75 runs (11 core scenarios, five numeric/shape
 probes, and 59 generated moves and shuffles). JSON values and exit codes were
 compared, excluding only diagnostics on rejected requests. The 64-bit

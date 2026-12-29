@@ -149,7 +149,7 @@ fn view(state: &State, viewer: Player) -> Result<Value, Value> {
 }
 
 pub(super) fn execute(value: Value) -> Result<Value, Value> {
-    let request = serde_json::from_value(value).map_err(|err| {
+    let request = super::json_input::typed_request(&value).map_err(|err| {
         json!({"version":2,"status":"error","code":"invalid_request","message":err.to_string()})
     })?;
     match request {
