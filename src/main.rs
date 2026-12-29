@@ -1,3 +1,4 @@
+mod identity;
 mod life;
 
 use vstd::prelude::*;
