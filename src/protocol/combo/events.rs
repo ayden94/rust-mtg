@@ -194,7 +194,7 @@ pub(super) fn commit(
             let id = object.clone();
             let mut movement = zones::apply(&mut state.game, Action::Move {
                 source: id.clone(), destination: zone, placement: Placement::Top, controller,
-            }).map_err(|_| Error::PrimitiveFailure)?;
+            }).map_err(|error| Error::Primitive { error })?;
             movement.as_object_mut().ok_or(Error::InvalidTransition)?.remove("type");
             state.tapped.retain(|other| *other != id);
             state.summoning_sick.retain(|other| *other != id);

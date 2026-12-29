@@ -60,12 +60,52 @@ impl Pool {
             red: Nat(red.into()), green: Nat(green.into()), colorless: Nat(colorless.into()),
         }
     }
+
+    fn zip(&self, other: &Self, f: impl Fn(&BigUint, &BigUint) -> BigUint) -> Self {
+        Self {
+            white: Nat(f(&self.white.0, &other.white.0)),
+            blue: Nat(f(&self.blue.0, &other.blue.0)),
+            black: Nat(f(&self.black.0, &other.black.0)),
+            red: Nat(f(&self.red.0, &other.red.0)),
+            green: Nat(f(&self.green.0, &other.green.0)),
+            colorless: Nat(f(&self.colorless.0, &other.colorless.0)),
+        }
+    }
 }
 
 #[derive(Clone, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub(in crate::protocol) struct Pools {
     pub(in crate::protocol) p1: Pool,
     pub(in crate::protocol) p2: Pool,
+}
+
+impl Pools {
+    pub(in crate::protocol) fn plus(&self, other: &Self) -> Self {
+        Self { p1: self.p1.zip(&other.p1, |a, b| a + b), p2: self.p2.zip(&other.p2, |a, b| a + b) }
+    }
+
+    pub(in crate::protocol) fn cap(&self, other: &Self) -> Self {
+        let cap = |a: &BigUint, b: &BigUint| match (u64::try_from(a), u64::try_from(b)) {
+            (Ok(available), Ok(demand)) => crate::progression::cap_mana(available, demand).into(),
+            _ => a.min(b).clone(),
+        };
+        Self { p1: self.p1.zip(&other.p1, cap), p2: self.p2.zip(&other.p2, cap) }
+    }
+
+    pub(in crate::protocol) fn subtract(&self, other: &Self) -> Self {
+        let difference = |a: &BigUint, b: &BigUint| if a >= b { a - b } else { BigUint::default() };
+        Self { p1: self.p1.zip(&other.p1, difference), p2: self.p2.zip(&other.p2, difference) }
+    }
+
+    pub(in crate::protocol) fn within(&self, other: &Self) -> bool {
+        self.p1.values().into_iter().chain(self.p2.values())
+            .zip(other.p1.values().into_iter().chain(other.p2.values())).all(|(a, b)| a <= b)
+    }
+
+    pub(in crate::protocol) fn scale(&self, n: &Nat) -> Self {
+        Self { p1: self.p1.zip(&self.p1, |a, _| a * &n.0),
+            p2: self.p2.zip(&self.p2, |a, _| a * &n.0) }
+    }
 }
 
 #[derive(Clone, Deserialize, Serialize)]

@@ -145,4 +145,23 @@ pub fn pay_exact(required: &[u64; 6], available: &[u64; 6], payment: &[u64; 6], 
     Some(pool)
 }
 
+pub open spec fn capped(available: nat, demand: nat) -> nat {
+    if available < demand { available } else { demand }
+}
+
+pub fn cap_mana(available: u64, demand: u64) -> (core: u64)
+    ensures core as nat == capped(available as nat, demand as nat),
+{
+    if available < demand { available } else { demand }
+}
+
+pub proof fn affordable_offset_preserves_mana_core(available: nat, demand: nat, offset: nat)
+    requires demand <= available,
+    ensures
+        capped(available + offset, demand) == capped(available, demand),
+        available + offset - capped(available + offset, demand)
+            == available - capped(available, demand) + offset,
+{
+}
+
 }
