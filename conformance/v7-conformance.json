@@ -1,0 +1,17 @@
+[
+{"label":"v7 coverage distinguishes executable abilities and unsupported","request":{"version":7,"operation":"coverage","revision":"oracle-2026-12-11-m6.1"}},
+{"label":"v7 registered bc71ebf6-2056-41f7-be35-b2e5c34afa99","request":{"version":7,"operation":"resolveCard","revision":"oracle-2026-12-11-m6.1","oracleId":"bc71ebf6-2056-41f7-be35-b2e5c34afa99"}},
+{"label":"v7 registered b2c6aa39-2d2a-459c-a555-fb48ba993373","request":{"version":7,"operation":"resolveCard","revision":"oracle-2026-12-11-m6.1","oracleId":"b2c6aa39-2d2a-459c-a555-fb48ba993373"}},
+{"label":"v7 registered 56719f6a-1a6c-4c0a-8d21-18f7d7350b68","request":{"version":7,"operation":"resolveCard","revision":"oracle-2026-12-11-m6.1","oracleId":"56719f6a-1a6c-4c0a-8d21-18f7d7350b68"}},
+{"label":"v7 registered a3fb7228-e76b-4e96-a40e-20b5fed75685","request":{"version":7,"operation":"resolveCard","revision":"oracle-2026-12-11-m6.1","oracleId":"a3fb7228-e76b-4e96-a40e-20b5fed75685"}},
+{"label":"v7 registered b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6","request":{"version":7,"operation":"resolveCard","revision":"oracle-2026-12-11-m6.1","oracleId":"b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6"}},
+{"label":"v7 registered cb814e16-acf7-41d5-a357-1323dcc369f3","request":{"version":7,"operation":"resolveCard","revision":"oracle-2026-12-11-m6.1","oracleId":"cb814e16-acf7-41d5-a357-1323dcc369f3"}},
+{"label":"v7 registered 79770e65-740a-44c7-bea2-a24e6a722c22","request":{"version":7,"operation":"resolveCard","revision":"oracle-2026-12-11-m6.1","oracleId":"79770e65-740a-44c7-bea2-a24e6a722c22"}},
+{"label":"v7 unknown","request":{"version":7,"operation":"resolveCard","revision":"oracle-2026-12-11-m6.1","oracleId":"not-registered"}},
+{"label":"v7 missing revision","request":{"version":7,"operation":"coverage"}},
+{"label":"v7 wrong revision before operation","request":{"version":7,"operation":null,"revision":"other"}},
+{"label":"v7 invalid operation","request":{"version":7,"operation":"not-supported","revision":"oracle-2026-12-11-m6.1"}},
+{"label":"v7 missing identity","request":{"version":7,"operation":"resolveCard","revision":"oracle-2026-12-11-m6.1"}},
+{"label":"v7 typed identity","request":{"version":7,"operation":"resolveCard","revision":"oracle-2026-12-11-m6.1","oracleId":7}},
+{"label":"handoff Forest","request":{"version":3,"operation":"act","fuel":1,"state":{"game":{"life":{"playerOneLife":20,"playerTwoLife":20},"nextObjectId":2,"objects":[{"id":1,"card":{"id":100,"definitionId":"b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6","owner":"p1","characteristics":{"name":"Basic land","manaCost":null,"colors":[],"colorIndicator":[],"supertypes":[],"cardTypes":["Land"],"subtypes":["A"],"rulesTextRef":null,"abilityRefs":[],"power":null,"toughness":null,"loyalty":null,"defense":null}},"zone":{"type":"battlefield"},"controller":"p1","counters":[]}]},"turn":{"number":2,"active":"p1","step":"precombatMain","landPlayed":false},"cursor":{"type":"priority","player":"p1","passed":false},"catalog":[{"definitionId":"b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6","profile":{"mana":"green","type":"basicLand"}}],"mana":{"p1":{"white":0,"blue":0,"black":0,"red":0,"green":0,"colorless":0},"p2":{"white":0,"blue":0,"black":0,"red":0,"green":0,"colorless":0}},"tapped":[],"stack":[],"failedDraw":null},"action":{"type":"activateMana","player":"p1","source":1}}}
+]
