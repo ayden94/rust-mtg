@@ -1,0 +1,145 @@
+100.2a 201.2 201.3b	judge_construction	constructed_combines_translations_aliases_and_sideboard	illegal	Reject a fifth copy across translations, interchangeable names and sideboard.
+100.2b	judge_construction	limited_allocates_the_entire_individual_pool_without_four_copy_cap	illegal	Allow six bears in Limited but reject over-allocation from the supplied pool.
+100.4a	judge_construction	constructed_checks_sideboard_and_main_independently	illegal	Flag a 16-card sideboard independently of a short main deck.
+101.4 603.3b 704.3 704.5f	judge_settle	simultaneous_deaths_keep_both_watchers_and_stack_nonactive_triggers_on_top	applied	Simultaneous zero-toughness deaths retain both watchers in APNAP order.
+103.2c 903.6	judge_setup	commander_excluded_from_shuffle_starts_in_command_with_forty_life	applied	Exclude designated commander from shuffle and start with forty life.
+103.3 103.4 103.5 103.8 103.8a	judge_setup	constructed_redraws_restore_whole_deck_and_preserve_bottom_order	applied	Check shuffled hand, second redraw bottom order, starting life, upkeep priority and skipped duel draw.
+103.5c 103.8c	judge_setup	multiplayer_free_mulligan_keeps_seven_and_starter_draws	applied	Free first redraw and starter draw in multiplayer, not Brawl.
+104.3a	judge_variants	concede_without_priority_overrides_both_loss_and_last_survivor_win_prohibitions	gameOver	Concede without priority despite loss prohibition.
+104.4b 733.4 733.5	judge_loop	only_replayed_mandatory_retrigger_and_both_declines_certify_a_draw	gameOver	Require both declines for a forced retrigger draw.
+111.10a	judge_keywords	treasure_without_an_immediate_sacrifice_mana_path_does_not_create_a_stub	unsupported:sacrificeManaAbility	Treasure creation stops rather than creating a stub token.
+113.6b 602.2a	judge_modes	graveyard_activation_replays_optional_payment_and_retains_source_identity	applied	Activate in graveyard and replay the payment choice.
+113.6n	judge_construction	alternate_limit_does_not_override_format_restrictions	illegal	Reject excess copies despite declared permissions when restricted.
+115.3	judge_modes	variable_group_may_share_with_another_group_but_not_itself	applied	Allow shared targets across groups but not duplicates inside one.
+115.4 702.11b	judge_effects	distribution_skips_hexproof_and_noncreatures_without_reallocating	applied	Skip noncreature artifacts and opposing hexproof recipients in damage distribution.
+117.3d	judge_integration	clauses::first_pass_hands_off_without_advancing_the_phase	applied	First pass hands priority to the next live seat without advancing.
+117.4 500.2	judge_admission	pass_history_is_an_ordered_suffix_of_live_seats	applied	After two ordered passes the third ends the main phase.
+118.8 118.9 119.4 601.2b 601.2f 601.2g 601.2h 605.3b	judge_casting	cast_locks_selected_costs_and_spends_mana_from_activated_land	applied	Resolve an alternate cost with discard, life and land mana after increase, reduction and floor.
+119.4b	judge_team	team_prohibitions_extend_to_partner_but_do_not_prevent_damage_or_zero_payment	applied	Allow zero payment despite team prohibitions.
+119.9 120.4b 615.6 702.15e	judge_changes	simultaneous_lifelink_gains_once_per_source_after_damage_prevention	applied	Apply damage prevention before counting separate lifelink gains.
+119.10 701.12c	judge_actions	prohibited_life_gain_blocks_both_legs_but_a_replacement_only_modifies_one	applied	A prohibition blocks both legs; a replacement doubles only the positive gain.
+122.2 400.3 400.7	judge_zones	leave_battlefield_resets_status_and_uses_owner_zone	applied	Return a controlled permanent to the owner with a fresh ID and cleared counters.
+301.5 701.3a 701.3b 702.16d	judge_attachments	equipment_can_move_but_self_or_protected_host_keeps_old_attachment	applied	An illegal self or protected attachment leaves the original host unchanged.
+301.6	judge_integration	clauses::fortification_requires_a_land_host	applied	Fortify a land but not a mere artifact.
+303.4a 704.5m	judge_attachments	an_aura_spell_attaches_on_resolution_and_dies_when_its_host_leaves	applied	Attach a targeted Aura, then move it to the graveyard when the host leaves.
+303.4f	judge_integration	clauses::nonspell_aura_entry_can_choose_a_shrouded_host_without_targeting	applied	Choose a shrouded creature on nonspell Aura entry.
+305.1	judge_integration	a_permanent_cast_with_land_mana_survives_through_postcombat_main	applied	Play a land from hand and spend its mana on a creature.
+305.2	judge_integration	clauses::second_land_play_preserves_the_first_and_leaves_the_second_in_hand	illegal	Reject a second ordinary land play while preserving the first.
+400.2 401.2 402.3	judge_view	view_hidden_zones_discloses_counts_and_only_viewers_hand	applied	Hide libraries and teammate hand while reporting counts.
+400.8 400.10	judge_zones	repeated_exile_or_command_renews_identity_and_rejects_stale_move	illegal	Renew identity within exile or command and reject the stale ID.
+500.7	judge_turns	extra_turns_for_different_players_resume_after_the_original_regular_turn	applied	Schedule two extra turns before resuming regular rotation.
+502.3	judge_admission	untap_check_performs_the_automatic_action_before_granting_priority	applied	Untap the permanent before upkeep priority.
+504.1	judge_turns	multiplayer_first_upkeep_draws_the_active_players_top_card	applied	Starter draws the actual top card in multiplayer.
+506.4c	judge_defenders	departed_planeswalkers_controller_may_block_but_is_not_a_damage_recipient	applied	Preserve defending seat but reject trample spill after planeswalker departure.
+508.1c 508.1d	judge_defenders	one_slot_requires_an_eligible_solo_attacker_not_a_volunteer	applied	Choose an eligible required solo attacker under a one-slot cap.
+508.8	judge_turns	no_attackers_skips_blockers_and_damage	applied	Skip blockers and damage when no attackers were declared.
+509.1b 509.1c	judge_defenders	competing_menace_blocks_maximize_feasible_not_individual_requirements	applied	Maximize feasible menace blocks subject to constraints.
+510.1 510.2 702.19b 704.5g 704.5h	judge_combat	deathtouch_trample_assigns_one_to_blocker_and_still_takes_return_damage	applied	One deathtouch point kills the blocker; return damage kills the trampler and excess hits the player.
+510.4 702.7a	judge_combat	first_striker_that_loses_first_strike_assigns_nothing_in_second_step	applied	Losing first strike after the first step gives no second hit.
+514.1	judge_turns	cleanup_discard_checks_distinct_cards_and_preserves_the_chosen_order	applied	Reject repeated discards and keep selected graveyard order.
+514.2	judge_turns	cleanup_removes_damage_together_with_the_boost_before_untap_and_upkeep	applied	Expire bonus and damage together across cleanup.
+514.3a	judge_turns	cleanup_death_opens_priority_then_repeats_cleanup_before_the_next_turn	applied	Gain priority on a cleanup death and repeat cleanup.
+601.2c 601.2d 734.1	judge_casting	casting_illegal_proposals_restore_identity_and_all_costs	illegal	Rollback duplicate targets and zero shares without consuming IDs.
+601.2i 903.8	judge_casting	commander_tax_and_x_are_added_before_payment	applied	Put a taxed commander on the stack and increment its cast count.
+601.3 601.4	judge_modes	exile_grant_requires_matching_alternative_and_additions_for_flash	applied	Gate flash from exile on alternative and additional costs.
+602.2b 608.2b	judge_casting	sacrifice_cost_preserves_ability_while_invalidating_earlier_spells_only_target	applied	Resolve a paid sacrifice ability after the spell loses its only target.
+603.4 608.2a	judge_triggers	ordinary_intervening_if_checks_both_the_event_and_resolution	applied	Check life both before queuing and before resolving.
+603.7 603.7a	judge_triggers	one_shot_ignores_prior_and_false_events_and_is_spent_before_resolution	applied	Ignore earlier and false events, then consume a one-shot listener.
+603.7b	judge_triggers	simultaneous_attack_choice_replays_from_undeclared_combat_and_binds_related	choiceRequired	Select one simultaneous attacker; this does not cover simultaneous deaths.
+603.7c	judge_triggers	remembered_card_moved_again_before_resolution_is_not_followed	applied	Stop following a remembered object after a new identity.
+603.7d	judge_triggers	spell_listener_survives_stack_departure_and_joins_ordinary_apnap	applied	Preserve spell source and controller on a delayed trigger.
+603.7e	judge_triggers	activation_keeps_controller_but_damage_uses_departed_sources_last_controller	applied	Keep the activation controller distinct from the last damage controller.
+603.10a 704.5d	judge_zones	dying_token_queues_lookback_trigger_before_ceasing_to_exist	applied	Preserve the dying token trigger after removing the token.
+604.3 604.3a	judge_definitions	inspect_all_zones_uses_owner_or_current_controller_and_unknown_operand_zero	applied	Evaluate supplied unconditional formulas across zones using controller or owner.
+608.2d	judge_integration	failed_or_unresolved_commands_do_not_leak_events_or_erase_the_committed_prefix	choiceRequired	Request the optional choice and replay only the uncommitted command.
+613.1	judge_layers	face_down_overrides_copy_before_modifiers_counters_and_switch	applied	Resolve face-down characteristics before modifiers and stat switching.
+613.7 613.8	judge_layers	mutual_type_dependencies_use_timestamp_not_input_order	applied	Break a mutual type dependency by timestamp rather than input order.
+614.5 614.6 616.1	judge_changes	overlapping_damage_rewrites_require_the_recipient_to_order_them	applied	Apply two competing damage rewrites once each; order changes the total.
+614.12 616.1b	judge_entry	control_changes_copy_chooser_and_original_pool_before_entry	choiceRequired	Reevaluate the copy chooser after control changes.
+614.12a	judge_entry	declined_entry_choice_is_not_offered_again	applied	Resolve optional entry choice before the permanent enters, not arbitrary color selection.
+615.2	judge_shields	source_instance_uses_lki_and_prevents_only_the_first_matching_hit	applied	Context only: selecting the source differs from naming a recipient.
+615.3	judge_shields	cleanup_expires_the_unused_balance_before_the_next_turn	applied	Expire unused shield at cleanup.
+615.4	judge_shields	resolving_an_instant_only_shields_later_hits_and_preserves_unused_points	applied	Only prevent damage after the spell resolves.
+615.7	judge_shields	simultaneous_hits_allow_a_split_and_lifelink_uses_only_unprevented_damage	applied	Choose prevention across simultaneous hits and gain life only for the remainder.
+615.8	judge_shields	source_instance_uses_lki_and_prevents_only_the_first_matching_hit	applied	Prevent one hit from a departed source, not the next.
+616.1c 707.5	judge_entry	copied_face_supplies_new_replacements_and_trigger_without_copying_counters	applied	Copy before ordinary modifiers, observing the copied trigger.
+700.2a 700.2i	judge_modes	mode_bounds_repeats_weight_and_target_eligibility_reject_without_committing	illegal	Reject illegal targeting and an overweight mode set before commitment.
+700.2d 700.2h	judge_modes	repeated_modes_rebind_targets_and_charge_each_occurrence_in_printed_order	applied	Rebind targets and charge each repeated occurrence.
+701.12a 701.12b	judge_actions	opposing_controllers_exchange_using_layers_friendly_and_absent_partners_do_not	applied	Exchange control for opposing partners, not absent or friendly ones.
+701.14a	judge_effects	fight_wither_uses_both_original_powers_before_state_actions	applied	Use the original powers for both sides of a wither fight.
+701.14c	judge_integration	clauses::self_fight_marks_twice_the_power	applied	A 3/7 fighting itself survives with six damage.
+701.16a	judge_keywords	investigate_and_food_create_activatable_tokens_that_pay_costs_and_resolve	applied	Create a Clue and use its activated ability.
+701.23a 701.24a	judge_keywords	typed_search_uses_front_faces_and_projects_shuffle_after_moving_the_card	applied	Select a matching front face and shuffle the rest in supplied order.
+701.23b	judge_keywords	search_failure_still_shuffles_but_unrestricted_search_cannot_decline	applied	Distinguish optional failure to find from unrestricted search.
+701.24e	judge_keywords	empty_and_singleton_libraries_still_record_shuffles	applied	Record shuffle events even on zero or one card.
+701.27g	judge_attachments	two_pending_activations_of_the_same_source_transform_only_once	applied	Resolve two self-transform activations with one epoch change.
+701.30a 701.30c 701.30d	judge_actions	clash_defers_both_moves_until_apnap_choices_and_compares_original_cards	applied	Reveal both, delay both moves and distinguish a win from a tie.
+701.30b	judge_actions	clash_reveals_only_the_selected_opponents_card_and_the_actors	applied	Select the second of two opponents and reveal only those two top cards.
+701.31b	judge_formats	walk_returns_the_old_plane_to_its_owner_before_drawing_from_the_new_controller	applied	Return the old plane before revealing one from the new controller.
+701.34a	judge_mechanics	proliferate_selects_entire_counter_sets_and_replays_before_replacements	applied	Choose recipients and proliferate supported counter kinds.
+701.36a	judge_mechanics	populate_copies_layer_one_but_not_counters_taps_or_temporary_stats	applied	Populate the copiable token face, excluding counters and boosts.
+701.39a 701.46a	judge_mechanics	bolster_uses_evaluated_ties_and_adapt_checks_existing_plus_counters	applied	Choose among minimum toughness ties and adapt only without plus counters.
+701.41a	judge_mechanics	support_resolves_only_remaining_legal_creature_targets	applied	Keep only legal support targets at resolution.
+701.44a	judge_mechanics	explore_uses_controller_library_and_handles_land_nonland_and_empty	applied	Distinguish land, nonland and empty library during explore.
+701.47a	judge_mechanics	amass_grows_one_army_and_gained_types_are_not_copiable	applied	Grow the existing Army without copying granted types.
+701.50a	judge_mechanics	connive_replays_post_draw_hand_and_tracks_discarded_nonland	applied	Account for the actual nonland discard after drawing.
+701.68a	judge_mechanics	blight_and_adapt_leave_opposing_pairs_to_state_based_actions	applied	Apply blight before cancelling opposite counters.
+701.69a	judge_actions	healing_removes_only_damage_and_keeps_permanent_identity	applied	Remove marked damage while preserving identity.
+701.70a	judge_actions	recruit_uses_card_actually_discarded_even_when_draw_was_prohibited	applied	Use the actual discard when recruiting despite draw prohibition.
+702.4a	judge_turns	double_strike_records_participants_before_assignment	applied	Register the double striker before assignment.
+702.6a 702.6c	judge_attachments	equip_rechecks_control_on_resolution_but_not_while_attached	applied	Restrict equip timing and target quality, rechecking control at resolution.
+702.12b 704.5q	judge_settle	protected_loss_and_indestructible_deathtouch_expire_at_first_check	applied	An indestructible survivor clears deathtouch and cancels opposing counters.
+702.16b	judge_attachments	protection_stops_targeting_and_prevents_nontargeted_damage	illegal	Reject a red source targeting a creature protected from red.
+702.16c	judge_integration	clauses::protection_moves_only_the_matching_aura_to_the_graveyard	applied	Bury only the Aura whose color matches protection.
+702.16e	judge_attachments	protection_stops_targeting_and_prevents_nontargeted_damage	applied	Prevent nontargeted red damage.
+702.16f	judge_integration	clauses::protection_rejects_only_a_matching_blocker	illegal	Reject a matching blocker but accept a different color.
+702.18a	judge_integration	clauses::shroud_prevents_even_the_controllers_targeted_spell	illegal	Shroud prevents targeting even by the controller.
+702.37c	judge_faces	cast_morph_masks_spell_and_permanent_from_other_viewers	applied	Conceal the spell and permanent cast via morph.
+702.37e 708.8	judge_faces	turn_up_with_stack_preserves_identity_status_and_priority_without_entering	applied	Turn up at priority without reentry or new identity.
+702.124a	judge_construction	commander_partners_count_in_hundred_and_combine_identities	applied	Admit a pair of compatible commanders in the starting list.
+702.124f	judge_construction	commander_rejects_incompatible_partner_variants	illegal	Reject partners with different partner variants.
+704.5b 704.5c	judge_settle	simultaneous_poison_and_empty_draw_losses_are_a_draw	gameOver	Simultaneous poison and failed draw losses cause a draw.
+704.5n	judge_attachments	equipment_falls_off_when_its_host_is_no_longer_a_creature	applied	Detach equipment from a land that is not a creature.
+704.5p	judge_integration	clauses::state_check_detaches_an_object_that_is_not_an_attachment	applied	Detach an ordinary artifact on the state check.
+704.6a 810.8c	judge_team	team_loss_and_poison_in_one_resolution_draw_without_intermediate_elimination	gameOver	Resolve simultaneous shared-life and poison losses as a draw.
+704.6b	judge_team	team_infect_and_lifelink_cross_the_shared_poison_threshold_at_fifteen	gameOver	Eliminate at fifteen combined poison counters.
+704.6e 904.10	judge_formats	nonongoing_scheme_waits_for_all_scheme_triggers_before_bottoming	applied	Defer bottoming a scheme while triggers remain.
+704.6f 901.9c	judge_formats	walk_symbol_waits_for_resolution_then_encounter_waits_for_its_own_trigger	applied	Wait for walk resolution and phenomenon trigger clearance.
+705.1	judge_random	flip_forced_side_runs_only_that_branch_without_awarding_a_win	applied	Context only: checking a recorded result cannot establish physical fairness.
+705.2	judge_random	flip_forced_side_runs_only_that_branch_without_awarding_a_win	applied	An uncalled flip branches on the forced side without a win.
+705.3	judge_random	call_forced_win_overrides_mismatched_side	applied	Override a mismatched call with a forced win.
+706.1a	judge_random	roll_bad_second_round_restores_only_failing_action	illegal	Reject an invalid die result without reverting earlier commands.
+706.2b	judge_random	roll_again_reuses_modifier_and_checks_doubles_after_reroll	applied	Reuse modifiers across rounds after a supplied reroll.
+706.6	judge_random	roll_tied_minimum_offers_only_lowest_and_excludes_ignored_roll	applied	Choose among tied minima and exclude the ignored roll.
+706.7	judge_random	planar_die_does_not_produce_numerical_results	unsupported:planarDie	Numeric roll instruction refuses the planar die; variant rolls are separate.
+707.2	judge_effects	copy_snapshots_transformed_face_not_counters_or_later_transform	applied	Copy the transformed face without counters or later transformations.
+707.9d	judge_definitions	fixed_copy_exception_removes_whole_joint_ability_and_preserves_additive_subtypes	applied	Exclude a joint stat formula while retaining additive subtypes.
+708.5	judge_view	view_face_down_permanent_uses_layer_controller_not_owner_for_inspection	applied	Only the evaluated controller can inspect a concealed permanent.
+733.1b	judge_growth	growth_shortening_replays_targeted_stack_and_intervention_at_shifted_reserve	applied	Reconstruct an interior checkpoint with shifted mana.
+733.2a	judge_loop	accepted_exact_cycle_matches_full_native_replay_at_u64_limit	applied	Compare an accepted exact cycle to native replay.
+733.2b 733.2c	judge_loop	shortened_cycle_stops_before_responder_pass_and_executes_real_intervention	applied	Stop before the chosen pass and execute a real alternative.
+734.2	judge_casting	illegal_cast_can_keep_only_a_mana_ability_that_was_activated	illegal	Retain only the tapped source and its mana on rejection.
+800.4a	judge_variants	concede_removes_owned_objects_reverts_layered_control_and_exiles_other_cards	applied	Remove owned objects, revert control and exile leftovers.
+800.4j	judge_admission	active_concession_during_declaration_does_not_strand_the_turn	applied	Reassign priority after active player concedes in combat.
+801.2 801.10	judge_range	range_wraps_and_keeps_active_order_without_double_counting	applied	Query affected seats with wraparound and no duplicates.
+801.2d	judge_range	distant_battle_requires_protector_and_local_protection_suffices	applied	Resolve battle range only with the protector fact.
+801.3	judge_range	attack_against_an_out_of_range_defender_does_not_tap_the_attacker	illegal	Reject a distant attack while leaving the attacker untapped.
+801.4	judge_range	casting_against_a_distant_player_restores_the_precast_checkpoint	illegal	Reject a distant target without spending an object ID.
+801.5a	judge_range	target_uses_current_controller_and_intersects_the_choosers_range	applied	Intersect target range with delegated chooser range.
+801.5b 801.5c	judge_range	chooser_falls_back_to_nearest_left_but_mode_references_need_not_be_local	applied	Query fallback chooser and allow a distant mode reference.
+801.6	judge_range	activation_uses_the_controller_but_graveyard_card_range_uses_the_owner	applied	Deny activation by range; use ownership for a graveyard card.
+801.7	judge_range	trigger_and_prevention_distinguish_an_event_from_its_local_recipient	applied	Reject observation with a distant participant.
+801.13b	judge_shields	recipient_only_shield_ignores_the_damage_sources_distance	applied	Prevent for a local recipient despite a distant damage source.
+801.14 801.15	judge_range	limited_win_excludes_teammates_but_draw_includes_them	applied	Compute local win and draw recipient sets, not a whole match.
+801.16 801.17	judge_range	mandatory_loop_unions_overlapping_ranges_while_restart_includes_everyone	applied	Compute mandatory-loop and restart sets, not a loop proof.
+802.4	judge_combat	multiplayer_defenders_declare_separately_in_seat_order	applied	Enforce separate declarations in seat order.
+810.8a	judge_team	team_failed_draw_and_win_prohibitions_apply_to_the_entire_team	applied	Protect a partner from a failed-draw loss.
+810.9	judge_team	team_damage_to_both_heads_is_individual_but_uses_one_life_total	applied	Record individual damage against one shared life pool.
+901.5	judge_formats	opening_rotates_skipped_phenomenon_without_encounter_and_rolls_back_on_fuel	applied	Bottom a phenomenon and expose the next plane on opening.
+901.9 901.9b	judge_formats	forced_chaos_does_not_increase_price_and_payment_choice_replays_atomically	applied	Forced chaos emits a chaos event without raising the next voluntary price.
+901.9a 901.9d	judge_formats	forced_chaos_does_not_increase_price_and_payment_choice_replays_atomically	applied	Record a nonnumeric planar roll and keep the plane on a blank, not general die triggers.
+903.3	judge_setup	commander_checks_identity_land_production_and_designation	illegal	Reject a nonlegendary creature as commander.
+903.5a	judge_construction	commander_partners_count_in_hundred_and_combine_identities	applied	Count both partners in a hundred cards.
+903.5b 903.5c 903.5d 903.5f	judge_construction	commander_checks_singleton_identity_production_and_absent_sideboard	illegal	Separate singleton, identity, land production and sideboard violations.
+904.7	judge_formats	scheme_entry_precedes_priority_and_ongoing_survives_until_abandon	applied	Record the archenemy as scheme controller.
+904.9 904.11	judge_formats	scheme_entry_precedes_priority_and_ongoing_survives_until_abandon	applied	Expose an ongoing scheme once and return it on abandonment.

@@ -1,8 +1,9 @@
 # Rust adjudicator delivery plan
 
-**Next: M18.** Reassess the current Rust engine before using historical
-counts to choose a rule to implement. See the [inventory example](rules/README.md#inspect-an-entry)
-for a clause whose v2 and v8 behavior differs.
+**Next: M19.** Start with casting permissions and reversal. Use the
+[M18 execution baseline](rules/README.md#m18-execution-baseline) to find
+existing cases before adding new ones. An unconfirmed clause is a question
+to investigate, not a known implementation gap.
 
 ## Roadmap: M18–M28
 
@@ -12,12 +13,11 @@ shows which cases already have implementations and regression tests.
 
 ### Coverage baseline
 
-- [ ] **M18 — Reassess CR coverage (highest).** Pin the `main` commit under
-  review and define what counts as full, partial or unsupported behavior
-  for each clause. Use the [per-clause probes](rules/AUDIT.md): `audit`
-  describes v1–v7, not current coverage. Check the separate `v8` evidence
-  against actual execution. Publish counts with a stated denominator and
-  report definitions and out-of-model procedures separately.
+- [x] **M18 — Reassess CR coverage (highest).** At `ce3ad64`, 223 of 2,652
+  actionable clauses have a partial v8 witness, two have an explicit stop
+  for the tested case and 2,427 remain unconfirmed. No clause received full
+  credit. See the [grading criteria](rules/AUDIT.md#m18-execution-evidence)
+  and [chapter counts](rules/README.md#m18-execution-baseline).
 
 ### Rule implementation
 
@@ -78,6 +78,9 @@ shows which cases already have implementations and regression tests.
 - Keep `rules/coverage.json` and the per-clause review evidence synchronized.
   Work left outside the model must be visible with a specific reason.
   Do not mark a family implemented because one example or lemma succeeds.
+- When adding or changing a v8 case, review its [test mapping](rules/m18.tsv)
+  and run `cargo run --locked --example cr_baseline -- --summary`. Keep the
+  historical v1–v7 findings separate.
 
 ## Integrated delivery slices
 

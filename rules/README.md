@@ -33,8 +33,63 @@ for the difference between a regression and a kernel guarantee.
 | Where is there a v8 implementation to inspect? | `audit.v8_anchors` and entry `v8` | 196 [evidence links](v8.json), each with a scope and limit. |
 
 These populations overlap. Do not add the counts or divide the v8 anchors
-by the clause total to estimate coverage. [M18](../TODO.md#coverage-baseline)
-tracks the separate assessment of the current engine.
+by the clause total to estimate coverage.
+
+## M18 execution baseline
+
+At `main` commit `ce3ad64b05dc7cf8b4619930b93fc9af97f3d275`, **223 of
+2,652 actionable clauses (8.41%)** have at least one reviewed v8 behavior
+demonstrated by a passing CLI case. This measures documented test evidence,
+not how much of the game the engine implements. No clause has an exhaustive
+case and exception review, so none receives full credit.
+
+The denominator excludes 483 definitions or references and 48 external
+procedures from the 3,183 numbered clauses. The [grading criteria](AUDIT.md#m18-execution-evidence)
+distinguish a specific unsupported request from a clause with no reviewed test.
+
+| Chapter | Actionable | Partial | Unsupported case | Unconfirmed | Reference | External |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 · Concepts | 457 | 28 | 1 | 428 | 40 | 9 |
+| 2 · Card parts | 85 | 2 | 0 | 83 | 18 | 17 |
+| 3 · Card types | 148 | 6 | 0 | 142 | 16 | 0 |
+| 4 · Zones | 70 | 7 | 0 | 63 | 6 | 2 |
+| 5 · Turn structure | 144 | 16 | 0 | 128 | 6 | 0 |
+| 6 · Spells, abilities and effects | 303 | 41 | 0 | 262 | 16 | 0 |
+| 7 · Additional rules | 1,175 | 84 | 1 | 1,090 | 355 | 13 |
+| 8 · Multiplayer | 156 | 21 | 0 | 135 | 9 | 6 |
+| 9 · Variants | 114 | 18 | 0 | 96 | 17 | 1 |
+| **Total** | **2,652** | **223** | **2** | **2,427** | **483** | **48** |
+
+The [case ledger](m18.tsv) links 139 distinct tests to all 196 v8 anchors
+and 31 additional clauses. Two anchors are context only: `615.2` is a
+cross-reference and `705.1` concerns physical fairness. That leaves 194
+anchored behaviors plus 29 additional partial cases. The other two cases
+stop explicitly: creating a Treasure (`111.10a`) and using a planar die
+in the numeric roll instruction (`706.7`). The latter does not rule out
+the separate [Planechase procedure](../docs/multiplayer.md#planechase-and-archenemy).
+
+Of the 223 partial cases, 130 had an `unsupported` finding in the old
+audit, including `400.3`. Conversely, 703 old `partial` findings have no
+reviewed v8 witness here. Neither difference measures gains or regressions:
+the old audit reviewed source, while this report requires an executed case.
+
+### Reproduce the counts
+
+Run from the Rust root. Both commands execute the `judge_*` integration
+suites. The second includes one row per clause in source order.
+
+```sh
+cargo run --locked --example cr_baseline -- --summary
+cargo run --locked --example cr_baseline
+```
+
+`reviewed_commit` identifies the source reviewed for this snapshot. The
+command tests the **working tree**, not a checkout of that commit. To compare
+later work, keep the test harness and ledger available and inspect changes
+to `src/`, the rules and the mapped assertions before publishing new counts.
+For a single clause, compare `historical` and `baseline_probe_or_finding`
+with `grade` and `witness.scope`. A historical probe is not a claim that
+the current test exercises every part of that probe.
 
 ## Rust M6.5 audit
 

@@ -32,5 +32,15 @@ pub fn response(bytes: &[u8]) -> Value {
             }
         }
     }
+    // Emit only test identity and outcome, never the private game snapshot.
+    if std::env::var_os("MTG_CR_OBSERVE").is_some() {
+        let thread = std::thread::current();
+        let case = thread.name().expect("named integration test");
+        let suite = env!("CARGO_CRATE_NAME");
+        let status = report["status"].as_str().expect("CLI status");
+        let reason = report["reason"].as_str().unwrap_or_default();
+        let rule = report["rule"].as_str().unwrap_or_default();
+        println!("CR_OBS\t{suite}\t{case}\t{status}\t{reason}\t{rule}");
+    }
     report
 }
