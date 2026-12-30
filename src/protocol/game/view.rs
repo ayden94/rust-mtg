@@ -100,20 +100,51 @@ fn project(game: &Game, viewer: Seat) -> Result<Value> {
             "zone":raw.zone, "owner":raw.owner, "controller":current.controller,
             "faceDown":status.face_down, "characteristics":characteristics(raw, current)
         });
+        if raw.split.is_some() && !status.face_down {
+            let mut projected = face(objects21::printed(raw)?.as_ref());
+            objects21::describe(raw, &mut projected, face);
+            object["characteristics"] = projected;
+        }
         if matches!(access, Visibility::Inspect) {
-            object["front"] = face(&raw.front);
+            object["front"] = if raw.split.is_some() {
+                object["characteristics"].clone()
+            } else {
+                face(&raw.front)
+            };
             object["back"] = raw.back.as_ref().map(face).unwrap_or(Value::Null);
+            if let Some(merge) = &status.merged {
+                object["under"] = json!(merge
+                    .under
+                    .iter()
+                    .map(|c| face(&c.front))
+                    .collect::<Vec<_>>());
+            }
         }
         if raw.zone == Zone::Battlefield {
             object["permanent"] = json!({
                 "tapped":status.tapped, "damage":status.damage, "plus":status.plus,
                 "minus":status.minus, "loyalty":status.loyalty, "defense":status.defense
             });
+            if current.front.types.contains(&Kind::Battle) {
+                object["characteristics"]["defense"] = json!(status.defense);
+                object["permanent"]["protector"] = json!(status.protector);
+            }
         }
         if raw.zone != Zone::Hand {
             public.insert(raw.id, objects.len());
         }
         objects.push(object);
+    }
+
+    for raw in game.objects.iter().filter(|o| o.zone == Zone::Battlefield) {
+        if let Some(host) = raw.status.attached_to {
+            objects[public[&raw.id]]["permanent"]["attachedTo"] = match host {
+                attachments::Host::Player { player } => json!({"player":player}),
+                attachments::Host::Object(id) => public
+                    .get(&id)
+                    .map_or(Value::Null, |index| json!({"index":index})),
+            };
+        }
     }
 
     // A missing or private source must not become a cross-zone tracking key.

@@ -154,6 +154,7 @@ pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
             tx,
             &Frame {
                 pending_target: None,
+                battle_trigger: false,
                 transform_epoch: None,
                 target_groups: Vec::new(),
                 target_group_ids: Vec::new(),
@@ -169,6 +170,7 @@ pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
                 last_known: None,
                 last_controller: None,
                 related: None,
+                related_components: Vec::new(),
             },
         ),
         Action::Pass {} | Action::Check {} | Action::Concede {} => {

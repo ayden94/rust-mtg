@@ -52,6 +52,16 @@ pub(super) fn in_range(game: &Game, source: Seat, subject: Seat) -> bool {
     crate::judge_range::within(n, a, b, usize::from(radius))
 }
 
+pub(super) fn reaches_object(game: &Game, actor: Seat, object: &Object) -> bool {
+    in_range(game, actor, object.controller.unwrap_or(object.owner))
+        || (object.zone == Zone::Battlefield
+            && object.front.types.contains(&Kind::Battle)
+            && object
+                .status
+                .protector
+                .is_some_and(|p| game.live(p) && in_range(game, actor, p)))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RangeRequest {
@@ -187,17 +197,17 @@ impl Table<'_> {
         let battle = object.zone == Zone::Battlefield && object.front.types.contains(&Kind::Battle);
         if let Entity::Battle { protector, .. } = *subject {
             live(game, protector)?;
-            if !battle {
+            if !battle || object.status.protector.is_some_and(|p| p != protector) {
                 return Err(Stop::InvalidRequest {
                     reason: "notBattle",
                 });
             }
             return Ok(local || in_range(game, actor, protector));
         }
-        if battle && !local {
+        if battle && !local && object.status.protector.is_none() {
             return Err(unsupported("801.2d", "battleProtector"));
         }
-        Ok(local)
+        Ok(reaches_object(game, actor, object))
     }
 
     fn answer(&self, question: Instruction) -> Result<Value> {

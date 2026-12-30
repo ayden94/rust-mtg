@@ -20,6 +20,7 @@ mod layers;
 mod mechanics;
 mod model;
 mod modes;
+mod objects21;
 mod priority;
 mod program;
 mod random;
@@ -154,15 +155,17 @@ fn execute_action(before: Game, command: Command, fuel: &mut u64) -> Receipt<Gam
         choices,
         keep_mana,
     } = command;
-    let casting = matches!(action, Action::Cast { .. } | Action::Activate { .. });
+    let paying = matches!(action, Action::Cast { .. } | Action::Activate { .. })
+        || matches!(&action, Action::Face { instruction }
+            if matches!(**instruction, faces::Instruction::TurnUpPaid { .. }));
     let mut tx = Tx::stage(&before, choices, *fuel);
     let proposal = priority::apply(&mut tx, actor, action);
-    let reversible_cast = casting && matches!(proposal, Err(Stop::Illegal { .. }));
+    let reversible_payment = paying && matches!(proposal, Err(Stop::Illegal { .. }));
     let decision = proposal.and_then(|()| tx.conclude());
     *fuel = tx.fuel;
     match decision {
         Ok(()) => judge::finish(before, Ok((tx.game, tx.events))),
-        Err(error @ Stop::Illegal { .. }) if reversible_cast => {
+        Err(error @ Stop::Illegal { .. }) if reversible_payment => {
             // Only replay independent tap sources and completed mill batches.
             // No speculative stack frame, cost trigger or identity survives.
             let keep: Vec<_> = tx
@@ -333,6 +336,19 @@ fn characteristics(input: &Value) -> std::result::Result<Value, Value> {
         .validate()
         .and_then(|()| definitions::inspect(&query.state, query.object))
     {
+        Ok(face)
+            if query
+                .state
+                .object(query.object)
+                .is_ok_and(|o| o.split.is_some()) =>
+        {
+            let mut result = json!({"status":"applied","object":query.object,"face":face,
+                "rules":["709.3b","709.4","709.4a","709.4b","709.4c"]});
+            if let Ok(card) = query.state.object(query.object) {
+                objects21::describe(card, &mut result["face"], |f| json!(f));
+            }
+            result
+        }
         Ok(face) => {
             json!({"status":"applied","object":query.object,"face":face,"rules":["604.3","613.1"]})
         }

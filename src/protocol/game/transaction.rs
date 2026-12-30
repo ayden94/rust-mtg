@@ -133,7 +133,7 @@ pub struct Tx {
     pub mana_log: Vec<Id>,
     pub mill_log: Vec<Vec<Id>>,
     pub irreversible: bool,
-    pub aura_target: Option<Id>,
+    pub aura_target: Option<super::attachments::Host>,
     pub simultaneous_gains: Option<Vec<super::action::Occurrence>>,
     pub deferred_departure: Option<Id>,
 }

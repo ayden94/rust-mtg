@@ -54,6 +54,7 @@ pub enum Predefined {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Filter {
     Any,
+    Name(String),
     Type(Kind),
     Subtype(String),
     ManaValueAtMost(u64),
@@ -63,6 +64,7 @@ impl Filter {
     fn accepts(&self, face: &Face) -> bool {
         match self {
             Self::Any => true,
+            Self::Name(name) => !name.is_empty() && face.name == *name,
             Self::Type(kind) => face.types.contains(kind),
             Self::Subtype(subtype) => face
                 .subtypes
@@ -212,7 +214,13 @@ fn find(
         if card.token {
             return Err(unsupported("111.8", "tokenInLibrary"));
         }
-        if filter.accepts(&card.front) {
+        if filter.accepts(objects21::printed(card)?.as_ref())
+            || (matches!(filter, Filter::Name(_))
+                && card
+                    .split
+                    .as_deref()
+                    .is_some_and(|face| filter.accepts(face)))
+        {
             options.push(Some(card.id));
         }
     }

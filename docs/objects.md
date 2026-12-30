@@ -8,7 +8,8 @@ the judge. Use [`view`](setup.md#player-views) for a player.
 | --- | --- |
 | [Cast a face-down card](#morph-actions) | The hand card, spell and permanent have distinct object IDs. |
 | Turn the permanent face up | The timestamp changes. Its ID, counters and tapped status stay the same. |
-| [Attach or transform](#attachments-protection-and-transformation) | An attachment names its current host ID. A self-transform also checks the permanent's transformation count. |
+| [Attach or transform](#attachments-protection-and-transformation) | An attachment names a current object or player. A self-transform also checks the permanent's transformation count. |
+| [Attack a battle](#battle-protectors) | Attack its object ID. Its protector, not necessarily its controller, can block. |
 
 [Back to v8 operations](README.md#operations)
 
@@ -85,7 +86,35 @@ marks fields whose final copiable values are supplied by the snapshot.
 Other names are `toughness` and `subtypes`. This metadata is consumed
 before subsequent copies. Excluding either stat removes a joint ability
 entirely; an additive subtype is supplied on the face **without** fixing
-`subtypes` (CR 707.2, 707.9d). The ordinary `copy` resolver copies all fields.
+`subtypes` (CR 707.2, 707.9d). The ordinary `copy` resolver copies all fields
+unless its `exceptions` object says otherwise:
+
+```json
+{"type":"copy","subject":{"object":7},"from":{"object":3},
+ "exceptions":{"retainName":true,"power":7,"addTypes":["enchantment"],
+               "addSubtypes":["Rogue"],"grant":["flying"]}}
+```
+
+This effect snapshots a battlefield original at resolution, not its counters,
+temporary adjustments or layer-6 grants. The recipient keeps its copiable name,
+becomes 7 power, and gains the named types and flying as **copiable** values.
+Later copies inherit those exceptions (CR 613.2a–c, 707.9a–d).
+
+* Set `name`, `colors`, `power` or `toughness`, or retain the recipient's
+  corresponding value with `retainName`, `retainColors`, `retainPower` or
+  `retainToughness`. Setting and retaining the same field is illegal.
+* `legendary` is a boolean. `types` and `subtypes` replace lists; `addTypes`
+  and `addSubtypes` extend them. New subtypes must fit the resulting types.
+  Replacing subtypes drops subtype definitions; adding them preserves those
+  definitions, including changeling.
+* `withoutAbilities:true` strips the copied face's abilities, including
+  definitions, morph, protection, mana abilities and triggers. Then `grant`
+  adds keywords, `addAbilities` adds activated abilities and `addTriggers`
+  adds triggers. Later layers still apply. This is not a layer-6 ability loss.
+
+This is a battlefield copy effect, not an entry replacement. It does not
+implement conditional exceptions, superseded entry bonuses or linked entry
+triggers (CR 707.9e–g).
 
 Subtype and color definitions precede ordinary changes in layers 4 and 5.
 Within each group, the evaluator recomputes dependencies by comparing
@@ -121,6 +150,72 @@ is an element of the selected layer-stat slice, bounds every element, and
 is absent exactly for an empty slice. The Rust-to-slice selection is exercised
 through the [M20 CLI tests](../tests/judge_formulas20.rs), not formally proved.
 
+### Split cards and merged permanents
+
+For an instant/sorcery split card, `front` is the left half and `split` is
+the right half. Both are ordinary face descriptors, not separate objects or
+a `back`. For example, put this object in an `adjudicate` snapshot:
+
+```json
+{"id":1,"card":17,"owner":0,"zone":"hand",
+ "front":{"name":"First","types":["sorcery"],"colors":[1],"manaValue":2,
+          "spell":{"cost":{"generic":2}}},
+ "split":{"name":"Second","types":["instant"],"colors":[3],"manaValue":1,
+          "spell":{"cost":{"generic":1}}}}
+```
+
+Send `{"actor":0,"action":{"type":"cast","card":1,"proposal":{"half":"right","payment":[1,0,0,0,0,0]}}}`
+to cast the instant. Use `"left"` for the sorcery. The half is required
+before timing, targets and payment are checked. Only the selected face
+appears in the stack characteristics; the trusted state retains both.
+Outside the stack `characteristics.face` includes `names` and `halves`
+in left-to-right order, combined types, colors, abilities and summed
+`manaValue`. `name` remains the left name for compatibility. Use the
+individual `halves` for spell costs, not a combined casting proposal.
+`setup` accepts the same face pair; a search filter such as `{"name":"Second"}`
+matches either name. Draw and discard move just one card (CR 709.1–4c).
+Colors and mana values are supplied by the host, not parsed from symbols.
+No fuse, shared-type-line Rooms, or casting copies of cards.
+
+For mutate, add e.g. `"mutate":{"generic":1}` to a creature face alongside
+its regular `spell` profile. Cast with `"proposal":{"mutate":true,
+"targets":[{"object":1}],"payment":[1,0,0,0,0,0]}`. The non-Human creature
+must have the same **owner**, not necessarily the same controller. If it
+is no longer a legal target at resolution, the spell enters normally.
+Otherwise the resolving command's `choices` selects `0` (top) or `1`
+(bottom) for the spell controller. The host retains its ID, control,
+status and counters. The spell ID retires. The resulting permanent
+observes `mutates`, not `enters` (CR 702.140a–e, 731.2–2d).
+
+`card`, `front` and `token` describe the top component. The rest are
+`status.merged.under` in order, each with `card`, `front` and optional
+`token`, **no** independent object ID. `status.merged.timestamp` orders
+the layer-1a effect. Copies get the top characteristics plus component
+abilities, not the physical pieces, counters or later buffs (CR 613.2a,
+707.2). As elsewhere, use `evaluated` rather than raw `front` for play.
+
+One departure produces one `leaves` occurrence and, for graveyard movement,
+one `dies` occurrence. `separated.successors` in event details lists the new
+IDs in component order. Choose graveyard/library order top first as owner,
+or exile timestamp order earliest first as exiler, indexing the remaining
+pieces each time. The last piece is automatic. A trigger's `move` with
+`"subject":"related"` follows the still-current public successors together;
+it does not track through a second move. The effect
+`{"type":"blink","subject":{"object":1}}` exiles a permanent and returns
+its cards together under their owners' control. Tokens do not return.
+Only share `view`, never private choices or the trusted event log (CR
+400.7e,j; 603.6c; 731.3–3c).
+
+Scope: face-up, single-faced, noncommander components and ordinary
+creature spell profiles. No face-down pile, flip or double-faced component,
+spell-copy merge, transfer of arbitrary spell modifiers, card-only zone
+replacement, or simultaneous entry replacements. Conflicting singleton
+abilities and non-`move` instructions requiring multiple related objects
+stop as unsupported. [CLI tests](../tests/judge_objects21.rs) cover the
+transactions. [Verus](../src/judge_objects21.rs) checks half selection,
+host identity and eligibility, successive IDs and trigger-reference
+matching; Rust supplies layer facts, ordering, allocation and event dispatch.
+
 ## Morph actions
 
 In a trusted `adjudicate` snapshot, put a `morph` cost on a card's `front`.
@@ -143,7 +238,7 @@ other spells, triggers or ID allocations:
 ### Pay for casting and turning face up
 
 Payments use the player's existing pool in WUBRGC order. Activate mana sources
-before these commands. Casting uses creature timing and costs three generic,
+before `castMorph` and `turnUp`. Casting uses creature timing and costs three generic,
 plus applicable command-zone tax. It creates a spell (10), then a new permanent
 (11) on resolution. Neither the hidden spell program nor its entry abilities
 run. The trusted snapshot retains the printed card. Give players only their
@@ -158,8 +253,32 @@ entry (CR 116.2b, 613.7f, 702.37e, 708.8, 708.10). The Verus kernel checks
 the controller, priority, orientation, cost and payment predicates and timestamp
 transition; it does not verify the projection, JSON adapter or zone engine.
 
-Scope: ordinary morph, hand or eligible commander casting, and fixed mana-only
-turn-up costs. Nonmana turn-up costs return `unsupported`. No X choice,
+`turnUp` remains mana-only: nonmana costs return `unsupported`. Use
+`turnUpPaid` for the full fixed `Cost`. For example, with
+`"morph":{"life":2,"discard":1,"special":[{"type":"sacrifice","kind":"creature"}]}`,
+discard card 4 and sacrifice creature 3:
+
+```json
+{"actor":0,"action":{"type":"face","instruction":{"kind":"turnUpPaid",
+ "object":1,"payment":[0,0,0,0,0,0],"discard":[4],"specialObjects":[3],
+ "paymentOrder":[1,2,3,0]}}}
+```
+
+The judge shows the projected cost before paying it, while the permanent is
+still face down. `manaSources`, `discard`, `specialObjects` and `paymentOrder`
+follow the [shared payment rules](decisions.md#paying-selected-costs-and-reversing-an-illegal-play).
+The default here is zero mana (index 1), life (2), discard (3), then
+sacrifice (0). Mill batches go last. The permanent being turned up cannot
+itself be sacrificed. An illegal payment reverses ordinary costs, retaining
+completed mills and eligible `keepMana` activations; replay missing `choices`
+from the checkpoint. No spell or ability goes on the stack for the action.
+
+The [Verus kernels](../src/judge_turnup21.rs) check preservation of the
+turning object's ID in the planned sacrifices and per-stat copy selection
+and exclusion. Constructing the plan and applying layered snapshots are
+covered by [CLI tests](../tests/judge_turnup21.rs), not those proofs.
+
+Scope: ordinary morph, hand or eligible commander casting. No X choice,
 megamorph, disguise, manifest/cloak procedures, additional casting permissions,
 turn-up-specific triggers or reveal history for departures to hidden zones.
 `tests/judge_faces.rs` exercises both operations through the stdin CLI.
@@ -167,9 +286,9 @@ turn-up-specific triggers or reveal history for departures to hidden zones.
 ## Attachments, protection and transformation
 
 The examples below are face fragments, not complete requests.
-An attachment stores its host's **current object ID** in `status.attachedTo`.
-It is not a physical card reference. The host and item must still be on
-the battlefield. An attempt to attach to an illegal permanent leaves any
+`status.attachedTo` is a **current object ID** (a number, not a physical
+card reference) or `{"player":1}`. The attachment itself must be on the
+battlefield. An attempt to attach to an illegal host leaves any
 existing legal link intact; moving to another host assigns a fresh timestamp.
 
 ### Equipment and Aura hosts
@@ -202,21 +321,82 @@ An Aura face:
 }
 ```
 
-The supported restrictions are `permanent`, `creature`, `ownCreature`,
-`opposingCreature`, `artifact` and `land`. A spell targets its host;
-non-spell entry offers an explicit choice among modeled legal hosts.
-State checks move an illegal Aura to the graveyard and detach illegal
-equipment or fortifications. The model has no player, card-in-graveyard
-or spell hosts. Unsupported entry cases return a stop, not a fabricated
-host. `opposingCreature` means another controller in this subset.
+Permanent restrictions are `permanent`, `creature`, `ownCreature`,
+`opposingCreature` (another controller), `artifact` and `land`. For other
+hosts, use one target and the corresponding spell profile:
+
+| `enchant` | `spell.targetKind` | Example `proposal.targets` |
+| --- | --- | --- |
+| `player` or `opponent` | `player` or `opponent` respectively | `[{"player":1}]` |
+| `graveyardCard` or `graveyardCreature` | `graveyardCard` | `[{"object":8}]` |
+| `spell` | `spell` | `[{"object":9}]` |
+
+The judge rechecks the restriction at resolution. Non-spell entry chooses
+among legal hosts without targeting (CR 303.4a,f, 702.5d). Use the subject
+`"enchanted"` for the current host of the ability source. A zone change
+retires the old link, even when the same physical card returns; a departing
+player also loses their links. State checks bury illegal Auras and detach
+illegal Equipment and Fortifications. `view` uses public object indices
+instead of private IDs. Multiple enchant clauses, missing source history,
+and no legal host or changed legality during entry are not inferred. The
+latter entry cases stop as `unsupported` rather than simulating the
+different card, token and stack fallbacks in CR 303.4g,i.
 
 ### Protection
 
 Set `protection` on a face to a list of source qualities, for example
 `[{"color":3},{"type":"artifact"}]`. `subtype`, `colorless` and `everything`
-are also available. Represented protection is consulted for targets,
-blocking, prevention and attachments. No arbitrary protection clauses,
-player protection or unpreventable-damage policy are inferred.
+are also available. `players[i].protection` takes the same list. Matching
+protection applies to targets, blocking, prevention and attachments.
+
+For an Aura granting protection to the enchanted creature, add e.g.
+`"grantsProtection":{"quality":{"color":3},"except":"thisAura"}` to
+its face. `thisAura` and `allAuras` preserve only the specified existing
+links (CR 702.16n). `alreadyAttached` captures matching items, including
+the granting Aura if it matches, at attachment time (CR 702.16p).
+Preserve `status.exemptAttachments` on that Aura across requests; an
+import without this history is unsupported. A detached item cannot use
+its former exemption to reattach. Exceptions never waive another grant,
+targeting restrictions or damage prevention. This is a fixed-quality
+creature grant, not a general continuous-effect program: do not use it
+for changing grant text, ability-layer dependencies, protection **from**
+a named player or unpreventable damage.
+
+### Battle protectors
+
+For an existing Siege controlled by seat 0 and protected by seat 1:
+
+```json
+{"id":2,"card":2,"owner":0,"controller":0,"zone":"battlefield",
+ "front":{"types":["battle"],"subtypes":["Siege"],"defense":4},
+ "status":{"defense":3,"protector":1}}
+```
+
+`front.defense` is printed; `status.defense` counts current counters.
+Entry chooses an opponent for a Siege and the controller for an untyped
+battle. A missing protector waits until the attack ends. A live protector
+who becomes ineligible is replaced immediately, removing the battle from
+combat. Without an eligible choice the battle goes to the graveyard. Protector
+identity is not copied. Attack `{"object":2}` even as its controller,
+but never as its protector. `combat.defenders` records the defending
+seat per attacker; its abilities can use `"defendingPlayer"`. The seat
+can still block after the battle leaves combat, but unblocked damage is
+not redirected to the seat. If the protector leaves, repair waits for
+the attack to end (CR 310.9–11, 506.4c, 704.5x–y).
+
+At zero defense only a Siege with a pending trigger survives. For
+imported stack frames distinguish such a trigger with `battleTrigger:true`;
+an activation is not a trigger. Removing a Siege's last defense counter
+by damage stops the action as `unsupported` (CR 310.12b): the intrinsic
+exile and optional free transformed cast are not implemented. The model
+does not infer dual battle/planeswalker combat history or arbitrary
+protector-changing instructions.
+
+[`tests/judge_link21.rs`](../tests/judge_link21.rs) exercises these paths.
+[`judge_link21`](../src/judge_link21.rs) checks the nonpermanent link,
+per-grant exception, protector eligibility and zero-defense predicates.
+Gathering host restrictions, snapshots, trigger provenance, choices and
+combat history remains Rust adapter work.
 
 ### Transformation history
 

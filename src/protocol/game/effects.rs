@@ -2,7 +2,7 @@ use super::*;
 use crate::judge_effects::{fight_damage, permanent_target};
 
 mod cards;
-mod permanents;
+pub(super) mod permanents;
 mod retarget;
 pub(super) use permanents::set_tapped;
 
@@ -17,7 +17,7 @@ pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKin
                 Any | Player => game.live(seat),
                 Opponent => game.opponents(frame.controller, seat),
                 _ => false,
-            });
+            } && attachments::nonpermanent_target(game, frame, target)?);
         }
         Target::Object(id) => id,
     };
@@ -34,14 +34,18 @@ pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKin
         return Ok(false);
     }
     match kind {
-        Spell => Ok(object.zone == Zone::Stack && !(frame.spell && frame.source == id)),
-        GraveyardCard => Ok(object.zone == Zone::Graveyard && !object.token),
+        Spell => Ok(object.zone == Zone::Stack
+            && !(frame.spell && frame.source == id)
+            && attachments::nonpermanent_target(game, frame, target)?),
+        GraveyardCard => Ok(object.zone == Zone::Graveyard
+            && !object.token
+            && attachments::nonpermanent_target(game, frame, target)?),
         Player | Opponent => Ok(false),
         Any | Creature | CreaturePowerAtMost(_) | Permanent => {
             let Some(o) = permanent(game, id)? else {
                 return Ok(false);
             };
-            if !range::in_range(game, frame.controller, o.controller.unwrap_or(o.owner))
+            if !range::reaches_object(game, frame.controller, &o)
                 || !attachments::targetable(game, frame, &o)?
             {
                 return Ok(false);
@@ -69,6 +73,33 @@ fn permanent(game: &Game, id: Id) -> Result<Option<Object>> {
 
 pub(super) fn subject(game: &Game, frame: &Frame, s: &Subject) -> Result<Option<Target>> {
     let id = match *s {
+        Subject::Enchanted => {
+            let Some(source) = game.objects.iter().find(|o| o.id == frame.source) else {
+                return Err(unsupported("303.4m", "missingAttachmentHistory"));
+            };
+            match source.status.attached_to {
+                Some(attachments::Host::Object(id)) => id,
+                Some(attachments::Host::Player { player }) => {
+                    return Ok(game.live(player).then_some(Target::Player(player)));
+                }
+                None => return Ok(None),
+            }
+        }
+        Subject::DefendingPlayer => {
+            let seat = game
+                .combat
+                .defenders
+                .get(&frame.source)
+                .copied()
+                .or_else(|| {
+                    game.combat.attacks.iter().find_map(|a| match a.defender {
+                        Target::Player(s) if a.attacker == frame.source => Some(s),
+                        _ => None,
+                    })
+                })
+                .ok_or_else(|| unsupported("508.5", "missingDefenderHistory"))?;
+            return Ok(game.live(seat).then_some(Target::Player(seat)));
+        }
         Subject::Controller => {
             return Ok(game
                 .live(frame.controller)
@@ -76,6 +107,9 @@ pub(super) fn subject(game: &Game, frame: &Frame, s: &Subject) -> Result<Option<
         }
         Subject::Player(p) => return Ok(game.live(p).then_some(Target::Player(p))),
         Subject::Source => frame.source,
+        Subject::Related if !frame.related_components.is_empty() => {
+            return Err(unsupported("731.3c", "multipleRelatedObjects"));
+        }
         Subject::Related => match frame.related {
             Some(id) => id,
             None => return Ok(None),
@@ -243,16 +277,50 @@ impl Resolution<'_> {
                         permanents::fight(tx, a, b)?;
                     }
                 }
-                Copy { subject, from } => {
+                Copy {
+                    subject,
+                    from,
+                    exceptions,
+                } => {
                     if let (Some(id), Some(original)) = (
                         self.object(&tx.game, subject)?,
                         self.object(&tx.game, from)?,
                     ) {
-                        if id != original && tx.game.object(original)?.zone == Zone::Battlefield {
-                            let face = layers::copiable(&tx.game, original)?;
+                        if (id != original || exceptions.is_some())
+                            && tx.game.object(original)?.zone == Zone::Battlefield
+                            && tx.game.object(id)?.zone == Zone::Battlefield
+                        {
+                            let mut face = layers::copiable(&tx.game, original)?;
+                            if let Some(exceptions) = exceptions {
+                                exceptions.apply(tx, id, &mut face)?;
+                            }
                             permanents::modify(tx, id, Modification::Copy(Box::new(face)))?;
                         }
                     }
+                }
+                Blink { subject } => {
+                    if let Some(id) = self.object(&tx.game, subject)? {
+                        if tx.game.object(id)?.zone == Zone::Battlefield {
+                            let ids = zones::relocate_many(
+                                tx,
+                                Movement {
+                                    id,
+                                    zone: Zone::Exile,
+                                    player: actor,
+                                    bottom: false,
+                                },
+                            )?;
+                            zones::follow(tx, &ids, Zone::Battlefield, None)?;
+                        }
+                    }
+                }
+                Move {
+                    subject: Subject::Related,
+                    zone,
+                } if !self.frame.related_components.is_empty() => {
+                    let mut ids: Vec<_> = self.frame.related.into_iter().collect();
+                    ids.extend_from_slice(&self.frame.related_components);
+                    zones::follow(tx, &ids, *zone, Some(actor))?;
                 }
                 Move { subject, .. }
                 | Destroy { subject }
@@ -293,9 +361,9 @@ impl Resolution<'_> {
                 Action { instruction } => actions::apply(tx, self.frame, instruction)?,
                 Attach { item, host } => {
                     if let (Some(attachment), Some(recipient)) =
-                        (self.object(&tx.game, item)?, self.object(&tx.game, host)?)
+                        (self.object(&tx.game, item)?, self.get(&tx.game, host)?)
                     {
-                        attachments::attach(tx, attachment, recipient)?;
+                        attachments::attach(tx, attachment, (&recipient).into())?;
                     }
                 }
                 Equip { .. } => {
@@ -306,7 +374,7 @@ impl Resolution<'_> {
                         return Err(unsupported("702.6a", "notEquipActivation"));
                     }
                     if let Some(id) = self.object(&tx.game, &Subject::Target(0))? {
-                        attachments::attach(tx, self.frame.source, id)?;
+                        attachments::attach(tx, self.frame.source, attachments::Host::Object(id))?;
                     }
                 }
                 Detach { item } => {

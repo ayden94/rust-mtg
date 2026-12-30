@@ -1,14 +1,7 @@
 use super::*;
 
 fn timestamp(game: &Game) -> Result<u64> {
-    game.objects
-        .iter()
-        .map(|o| o.status.timestamp)
-        .chain(game.layers.iter().map(|e| e.timestamp))
-        .max()
-        .unwrap_or(0)
-        .checked_add(1)
-        .ok_or_else(capacity)
+    zones::timestamp(game, 0)
 }
 
 pub(in crate::protocol::game) fn set_tapped(
@@ -23,7 +16,7 @@ pub(in crate::protocol::game) fn set_tapped(
     Ok(())
 }
 
-fn update_combat(tx: &mut Tx, before: &Object) -> Result<()> {
+pub(in crate::protocol::game) fn update_combat(tx: &mut Tx, before: &Object) -> Result<()> {
     let id = before.id;
     let Some(after) = permanent(&tx.game, id)? else {
         return Ok(());
@@ -53,7 +46,13 @@ fn update_combat(tx: &mut Tx, before: &Object) -> Result<()> {
             .iter()
             .any(|a| a.defender == Target::Object(id))
     {
-        return Err(unsupported("506.4", "attackingNothing"));
+        if before.front.types.contains(&Kind::Battle)
+            && !before.front.types.contains(&Kind::Planeswalker)
+        {
+            defenders::remove_battle(combat, before)?;
+        } else {
+            return Err(unsupported("506.4", "attackingNothing"));
+        }
     }
     Ok(())
 }

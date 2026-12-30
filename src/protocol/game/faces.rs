@@ -3,14 +3,53 @@ use super::*;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Instruction {
-    CastMorph { card: Id, payment: Mana },
-    TurnUp { object: Id, payment: Mana },
+    CastMorph {
+        card: Id,
+        payment: Mana,
+    },
+    TurnUp {
+        object: Id,
+        payment: Mana,
+    },
+    TurnUpPaid {
+        object: Id,
+        payment: Mana,
+        #[serde(default, rename = "manaSources")]
+        mana_sources: Vec<Id>,
+        #[serde(default)]
+        discard: Vec<Id>,
+        #[serde(default, rename = "specialObjects")]
+        special_objects: Vec<Id>,
+        #[serde(rename = "paymentOrder")]
+        payment_order: Option<Vec<usize>>,
+    },
 }
 
 pub(super) fn perform(tx: &mut Tx, actor: Seat, instruction: Instruction) -> Result<()> {
     match instruction {
         Instruction::CastMorph { card, payment } => cast(tx, actor, card, payment),
-        Instruction::TurnUp { object, payment } => turn_up(tx, actor, object, payment),
+        Instruction::TurnUp { object, payment } => turn_up(tx, actor, object, payment, None),
+        Instruction::TurnUpPaid {
+            object,
+            payment,
+            mana_sources,
+            discard,
+            special_objects,
+            payment_order,
+        } => turn_up(
+            tx,
+            actor,
+            object,
+            payment,
+            Some(Proposal {
+                payment,
+                mana_sources,
+                discard,
+                special_objects,
+                payment_order,
+                ..Proposal::default()
+            }),
+        ),
     }
 }
 
@@ -88,20 +127,28 @@ pub(super) fn resolve(tx: &mut Tx, id: Id, actor: Seat) -> Result<()> {
     Ok(())
 }
 
-fn turn_up(tx: &mut Tx, actor: Seat, id: Id, payment: Mana) -> Result<()> {
+fn latest_timestamp(game: &Game) -> u64 {
+    game.objects
+        .iter()
+        .map(|o| o.status.timestamp)
+        .chain(game.layers.iter().map(|e| e.timestamp))
+        .max()
+        .unwrap_or(0)
+}
+
+fn turn_up(
+    tx: &mut Tx,
+    actor: Seat,
+    id: Id,
+    payment: Mana,
+    proposal: Option<Proposal>,
+) -> Result<()> {
     tx.spend()?;
     let before = layers::evaluate(&tx.game)?
         .into_iter()
         .find(|o| o.id == id && o.status.face_down && o.controller == Some(actor))
         .ok_or_else(|| illegal("702.37e", "notControlledFaceDown"))?;
-    let latest = tx
-        .game
-        .objects
-        .iter()
-        .map(|o| o.status.timestamp)
-        .chain(tx.game.layers.iter().map(|e| e.timestamp))
-        .max()
-        .unwrap_or(0);
+    let latest = latest_timestamp(&tx.game);
     let mut preview = tx.game.clone();
     let status = &mut preview.object_mut(id)?.status;
     status.face_down = false;
@@ -116,7 +163,12 @@ fn turn_up(tx: &mut Tx, actor: Seat, id: Id, payment: Mana) -> Result<()> {
         .morph
         .as_ref()
         .ok_or_else(|| illegal("702.37e", "noMorph"))?;
-    if cost.life != 0 || cost.tap || cost.sacrifice || cost.discard != 0 || !cost.special.is_empty()
+    if proposal.is_none()
+        && (cost.life != 0
+            || cost.tap
+            || cost.sacrifice
+            || cost.discard != 0
+            || !cost.special.is_empty())
     {
         return Err(unsupported("702.37e", "nonManaMorph"));
     }
@@ -128,12 +180,34 @@ fn turn_up(tx: &mut Tx, actor: Seat, id: Id, payment: Mana) -> Result<()> {
     {
         return Err(illegal("110.4", "notPermanent"));
     }
-    let remaining = crate::progression::pay_exact(
+    let paid = if let Some(p) = proposal {
+        tx.emit(
+            &["702.37e"],
+            "morphCostShown",
+            json!({"actor":actor,"object":id,"cost":cost}),
+        );
+        let payer = casting::Payer {
+            actor,
+            source: id,
+            face: Some(&before.front),
+            must_remain: true,
+        };
+        casting::pay(tx, payer, cost, &p)?;
+        true
+    } else if let Some(remaining) = crate::progression::pay_exact(
         &cost.required,
         &tx.game.player(actor)?.mana,
         &payment,
         cost.generic,
-    );
+    ) {
+        tx.game.player_mut(actor)?.mana = remaining;
+        true
+    } else {
+        false
+    };
+    // Zone costs allocate timestamps. The price is locked, but control and
+    // types for combat must reflect the board after those payments.
+    let latest = latest.max(latest_timestamp(&tx.game));
     let priority = tx.game.priority;
     let status = &mut tx.game.object_mut(id)?.status;
     if !crate::judge_faces::turn_up(
@@ -142,7 +216,7 @@ fn turn_up(tx: &mut Tx, actor: Seat, id: Id, payment: Mana) -> Result<()> {
             controller: before.controller,
             priority,
             has_morph: after.front.morph.is_some(),
-            paid: remaining.is_some(),
+            paid,
         },
         &mut status.face_down,
         &mut status.timestamp,
@@ -151,8 +225,12 @@ fn turn_up(tx: &mut Tx, actor: Seat, id: Id, payment: Mana) -> Result<()> {
         return Err(illegal("702.37e", "cannotTurnUp"));
     }
     status.transformed = false;
+    let after = layers::evaluate(&tx.game)?
+        .into_iter()
+        .find(|o| o.id == id)
+        .ok_or_else(|| illegal("702.37e", "missingPermanent"))?;
     let control_changed = before.controller != after.controller;
-    status.sick |= control_changed;
+    tx.game.object_mut(id)?.status.sick |= control_changed;
     if control_changed || !after.front.types.contains(&Kind::Creature) {
         let combat = &mut tx.game.combat;
         combat.attacks.retain(|a| a.attacker != id);
@@ -162,7 +240,6 @@ fn turn_up(tx: &mut Tx, actor: Seat, id: Id, payment: Mana) -> Result<()> {
         combat.first_strikers.retain(|&i| i != id);
         combat.blocked.retain(|&i| i != id);
     }
-    tx.game.player_mut(actor)?.mana = remaining.ok_or_else(|| illegal("118.3", "manaPayment"))?;
     tx.emit(
         &["116.2b", "702.37e", "708.8", "613.7f"],
         "turnedUp",

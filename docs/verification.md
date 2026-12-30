@@ -54,6 +54,9 @@ a specific clause to its code and tests, [inspect its v8 record](../rules/README
 | entry | Earliest applicable class among represented replacements. | Admission, eligibility, ordering within a class and simultaneous cases. |
 | shields | Allocation and balance consumption. | Assignment of competing events and remaining replacement vocabulary. |
 | defenders | Required attacker and blocker group predicates. | Candidate generation and bounded declaration search. |
+| objects21 | Half selection, host identity, ordered new IDs and successor matching. | Characteristic derivation and related-card event delivery. |
+| link21 | Host, protection exception, protector and zero-defense predicates. | Attachment history, layering and actual battle trigger scheduling. |
+| turnup21 | A special payment preserves its source; per-stat copy selection. | Ability filtering, payment order and replay use the shared Rust paths. |
 | attachments, faces | Link legality, reattachment timestamp and guarded transform epoch. | Restrictions, protection qualities and exact last-known projections. |
 | actions | Life exchange arithmetic, control pair conditions and clash comparison. | Replacement interactions and mana-value projection. |
 

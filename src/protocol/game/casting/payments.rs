@@ -67,12 +67,12 @@ pub(super) fn plan(tx: &mut Tx, cost: &Cost, p: &Proposal) -> Result<Vec<Compone
 
 pub(super) fn apply(
     tx: &mut Tx,
-    f: &Frame,
+    payer: &Payer<'_>,
     cost: &Cost,
     p: &Proposal,
     part: Component,
 ) -> Result<()> {
-    let actor = f.controller;
+    let actor = payer.actor;
     match part {
         Component::Mana => {
             let player = tx.game.player_mut(actor)?;
@@ -96,8 +96,8 @@ pub(super) fn apply(
             changes::apply(
                 tx,
                 Adjustment {
-                    source: Some(f.source),
-                    face: f.last_known.as_deref().cloned(),
+                    source: Some(payer.source),
+                    face: payer.face.cloned(),
                     controller: actor,
                     target: Target::Player(actor),
                     kind: Change::LoseLife,
@@ -106,9 +106,9 @@ pub(super) fn apply(
                 },
             )?;
         }
-        Component::Tap => tap(tx, &controlled(&tx.game, actor, f.source)?)?,
+        Component::Tap => tap(tx, &controlled(&tx.game, actor, payer.source)?)?,
         Component::Sacrifice => {
-            let permanent = controlled(&tx.game, actor, f.source)?;
+            let permanent = controlled(&tx.game, actor, payer.source)?;
             move_card(tx, permanent.id, Zone::Graveyard, permanent.owner)?;
         }
         Component::Discard => {

@@ -288,6 +288,7 @@ fn bind(tx: &mut Tx, effect: &mut Effect, slots: &[Option<usize>]) -> Result<boo
         Change { subject: s, .. }
         | PermitCast { subject: s, .. }
         | Move { subject: s, .. }
+        | Blink { subject: s }
         | Destroy { subject: s }
         | Sacrifice { subject: s }
         | Tap { subject: s }
@@ -313,6 +314,7 @@ fn bind(tx: &mut Tx, effect: &mut Effect, slots: &[Option<usize>]) -> Result<boo
         | Copy {
             subject: first,
             from: second,
+            ..
         } => Ok(subject(first)? & subject(second)?),
         Optional { effects } => {
             for mut nested in std::mem::take(effects) {

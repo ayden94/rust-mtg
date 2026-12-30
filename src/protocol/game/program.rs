@@ -62,6 +62,10 @@ pub struct Ability {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Proposal {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub mutate: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub half: Option<super::objects21::Half>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub selection: Option<super::modes::Choices>,
     pub mode: Option<usize>,
@@ -83,6 +87,8 @@ pub struct Proposal {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub enum Subject {
     Controller,
+    Enchanted,
+    DefendingPlayer,
     Source,
     Related,
     Target(usize),
@@ -199,6 +205,9 @@ pub enum Effect {
         subject: Subject,
         zone: Zone,
     },
+    Blink {
+        subject: Subject,
+    },
     Destroy {
         subject: Subject,
     },
@@ -230,6 +239,8 @@ pub enum Effect {
     Copy {
         subject: Subject,
         from: Subject,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        exceptions: Option<Box<super::layers::CopyExceptions>>,
     },
     Modify {
         subject: Subject,
@@ -355,6 +366,7 @@ pub struct Replacement {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Signal {
+    Mutates,
     DrawStep,
     BeginningCombat,
     EndCombat,

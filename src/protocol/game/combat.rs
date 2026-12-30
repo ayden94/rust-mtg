@@ -28,9 +28,7 @@ fn defender(field: &[Object], target: &Target) -> Result<Option<Seat>> {
     match *target {
         Target::Player(seat) => Ok(Some(seat)),
         Target::Object(id) => match field.iter().find(|o| o.id == id) {
-            Some(o) if o.front.types.contains(&Kind::Battle) => {
-                Err(unsupported("508.1b", "battleProtector"))
-            }
+            Some(o) if o.front.types.contains(&Kind::Battle) => Ok(o.status.protector),
             Some(o) if o.front.types.contains(&Kind::Planeswalker) => Ok(o.controller),
             _ => Ok(None),
         },
@@ -62,6 +60,13 @@ pub(super) fn attack(tx: &mut Tx, actor: Seat, attacks: Vec<Attack>) -> Result<(
             return Err(illegal("801.3", "defenderOutOfRange"));
         }
         if matches!(a.defender, Target::Object(_)) {
+            if let Some(battle) = field.iter().find(|o| {
+                a.defender == Target::Object(o.id) && o.front.types.contains(&Kind::Battle)
+            }) {
+                if !defenders::eligible(&tx.game, battle, seat) {
+                    return Err(illegal("310.9b", "illegalProtector"));
+                }
+            }
             defenders.insert(a.attacker, seat);
         }
     }

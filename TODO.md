@@ -1,6 +1,6 @@
 # Rust adjudicator delivery plan
 
-**Next: M21.** Start with special objects and their identity. Use the
+**Next: M22.** Check each keyword action against the pinned rules. Use the
 [M18 execution baseline](rules/README.md#m18-execution-baseline) to find
 existing cases before adding new ones. An unconfirmed clause is a question
 to investigate, not a known implementation gap.
@@ -33,9 +33,11 @@ shows which cases already have implementations and regression tests.
   simultaneous token entry, competing redirects and shared prevention with
   riders and durations. General simultaneous entry and arbitrary linked
   abilities are not implied.
-- [ ] **M21 — Special objects (high).** Handle copy exceptions, attachments
-  to non-permanents, protection exceptions, battle protectors, split cards,
-  merged objects and nonmana costs to turn a permanent face up.
+- [x] **M21 — Special objects (high).** [Object transitions](docs/objects.md)
+  cover copy exceptions, player and graveyard hosts, scoped protection,
+  battle protectors, ordinary split spells, mutating merges and fixed nonmana
+  turn-up costs. Fused spells, face-down piles, the Siege's last-counter
+  cast and arbitrary copy or protection text are outside those contracts.
 - [ ] **M22 — Keyword actions (high).** Implement every CR 701 action as a
   reusable operation, including its exceptions and state-based checks.
 - [ ] **M23 — Keyword abilities (high).** Implement every CR 702 ability
