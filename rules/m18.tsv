@@ -28,7 +28,7 @@
 400.2 401.2 402.3	judge_view	view_hidden_zones_discloses_counts_and_only_viewers_hand	applied	Hide libraries and teammate hand while reporting counts.
 400.8 400.10	judge_zones	repeated_exile_or_command_renews_identity_and_rejects_stale_move	illegal	Renew identity within exile or command and reject the stale ID.
 500.7	judge_turns	extra_turns_for_different_players_resume_after_the_original_regular_turn	applied	Schedule two extra turns before resuming regular rotation.
-502.3	judge_admission	untap_check_performs_the_automatic_action_before_granting_priority	applied	Untap the permanent before upkeep priority.
+502.3	judge_admission	untap_check_performs_the_automatic_action_before_granting_priority	applied	An imported untap check leaves the permanent untapped in upkeep.
 504.1	judge_turns	multiplayer_first_upkeep_draws_the_active_players_top_card	applied	Starter draws the actual top card in multiplayer.
 506.4c	judge_defenders	departed_planeswalkers_controller_may_block_but_is_not_a_damage_recipient	applied	Preserve defending seat but reject trample spill after planeswalker departure.
 508.1c 508.1d	judge_defenders	one_slot_requires_an_eligible_solo_attacker_not_a_volunteer	applied	Choose an eligible required solo attacker under a one-slot cap.
@@ -51,12 +51,12 @@
 603.7e	judge_triggers	activation_keeps_controller_but_damage_uses_departed_sources_last_controller	applied	Keep the activation controller distinct from the last damage controller.
 603.10a 704.5d	judge_zones	dying_token_queues_lookback_trigger_before_ceasing_to_exist	applied	Preserve the dying token trigger after removing the token.
 604.3 604.3a	judge_definitions	inspect_all_zones_uses_owner_or_current_controller_and_unknown_operand_zero	applied	Evaluate supplied unconditional formulas across zones using controller or owner.
-608.2d	judge_integration	failed_or_unresolved_commands_do_not_leak_events_or_erase_the_committed_prefix	choiceRequired	Request the optional choice and replay only the uncommitted command.
+608.2d	judge_integration	failed_or_unresolved_commands_do_not_leak_events_or_erase_the_committed_prefix	choiceRequired	Keep the committed prefix while prompting, then accept the full request with the optional choice supplied.
 613.1	judge_layers	face_down_overrides_copy_before_modifiers_counters_and_switch	applied	Resolve face-down characteristics before modifiers and stat switching.
 613.7 613.8	judge_layers	mutual_type_dependencies_use_timestamp_not_input_order	applied	Break a mutual type dependency by timestamp rather than input order.
 614.5 614.6 616.1	judge_changes	overlapping_damage_rewrites_require_the_recipient_to_order_them	applied	Apply two competing damage rewrites once each; order changes the total.
 614.12 616.1b	judge_entry	control_changes_copy_chooser_and_original_pool_before_entry	choiceRequired	Reevaluate the copy chooser after control changes.
-614.12a	judge_entry	declined_entry_choice_is_not_offered_again	applied	Resolve optional entry choice before the permanent enters, not arbitrary color selection.
+614.12a	judge_entry	declined_entry_choice_is_not_offered_again	applied	Declining the optional tap leaves the entrant untapped.
 615.2	judge_shields	source_instance_uses_lki_and_prevents_only_the_first_matching_hit	applied	Context only: selecting the source differs from naming a recipient.
 615.3	judge_shields	cleanup_expires_the_unused_balance_before_the_next_turn	applied	Expire unused shield at cleanup.
 615.4	judge_shields	resolving_an_instant_only_shields_later_hits_and_preserves_unused_points	applied	Only prevent damage after the spell resolves.
@@ -75,7 +75,7 @@
 701.27g	judge_attachments	two_pending_activations_of_the_same_source_transform_only_once	applied	Resolve two self-transform activations with one epoch change.
 701.30a 701.30c 701.30d	judge_actions	clash_defers_both_moves_until_apnap_choices_and_compares_original_cards	applied	Reveal both, delay both moves and distinguish a win from a tie.
 701.30b	judge_actions	clash_reveals_only_the_selected_opponents_card_and_the_actors	applied	Select the second of two opponents and reveal only those two top cards.
-701.31b	judge_formats	walk_returns_the_old_plane_to_its_owner_before_drawing_from_the_new_controller	applied	Return the old plane before revealing one from the new controller.
+701.31b	judge_formats	walk_returns_the_old_plane_to_its_owner_before_drawing_from_the_new_controller	applied	The old plane ends at the bottom of its owner's deck and the new controller's plane is exposed.
 701.34a	judge_mechanics	proliferate_selects_entire_counter_sets_and_replays_before_replacements	applied	Choose recipients and proliferate supported counter kinds.
 701.36a	judge_mechanics	populate_copies_layer_one_but_not_counters_taps_or_temporary_stats	applied	Populate the copiable token face, excluding counters and boosts.
 701.39a 701.46a	judge_mechanics	bolster_uses_evaluated_ties_and_adapt_checks_existing_plus_counters	applied	Choose among minimum toughness ties and adapt only without plus counters.
