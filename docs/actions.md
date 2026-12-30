@@ -384,7 +384,9 @@ For Planechase, use [`variant`](multiplayer.md#planechase-and-archenemy), not
 stored results (706.8), paid or competing modifiers, wins assigned to another
 player, or fresh draws for reused abilities. Nonempty branches on targeted
 frames return `unsupported` rather than rechecking targets mid-resolution
-(608.2b). Use untargeted frames for these instructions.
+(608.2b). Use untargeted frames for these instructions. A selected branch
+shares the current resolution's `blightedCreature`, `amassedArmy` and
+`clashWinner` references in both directions. A later command does not.
 
 Results mark the staged transaction irreversible for mana-retention handling.
 Normal action rollback still applies on errors, missing decisions and
@@ -759,7 +761,11 @@ A special cost `{"type":"revealHand","kind":"artifact"}` uses a
 `proposal.specialObjects` ID naming an artifact in the payer's hand;
 omit `kind` for any card. The paid cost and supported hidden-zone
 activations keep the card visible while their stack frame exists.
-Frames produced by a `revealed` trigger also retain that permission.
+Frames produced by a `revealed` trigger also retain that permission,
+including while the controller orders those triggers and chooses targets.
+Forcing a manifested or cloaked instant or sorcery face up reveals it
+without turning it face up. The controller reveals it for that instruction;
+its owner reveals it on departure. Both events can trigger listeners.
 Choosing a hand card for `behold` raises the same signal (701.4a);
 choosing a permanent does not. If a reveal trigger targets an opposing
 cloaked creature, its ward trigger is a separate frame and does not

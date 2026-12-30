@@ -495,6 +495,10 @@ fn player_effect(tx: &mut Tx, p: Seat, effect: &Effect) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn continue_branch(tx: &mut Tx, frame: &Frame, effects: &[Effect]) -> Result<()> {
+    Resolution { frame }.run(tx, effects)
+}
+
 pub(super) fn resolve(tx: &mut Tx, frame: &Frame) -> Result<()> {
     if let Some(condition) = &frame.condition {
         if !triggers::matches(&tx.game, condition, frame.controller)? {

@@ -373,17 +373,20 @@ fn relocate_inner(
         return Err(Stop::InvalidState { reason: "nextId" });
     }
     let time = timestamp(&tx.game, new_id)?;
+    if from == Zone::Battlefield && tx.game.objects[index].status.concealed.is_some() {
+        let card = &tx.game.objects[index];
+        let owner = card.owner;
+        tx.emit(
+            &["708.9"],
+            "revealed",
+            json!({"object":id,"front":card.front}),
+        );
+        choices22::observe_reveal(tx, owner, id)?;
+    }
     let mut object = tx.game.objects.remove(index);
     let merge = object.status.merged.take();
     let companion = object.status.melded.take();
     let earthbent = std::mem::take(&mut object.status.earthbent);
-    if from == Zone::Battlefield && object.status.concealed.is_some() {
-        tx.emit(
-            &["708.9"],
-            "revealed",
-            json!({"object":id,"front":object.front}),
-        );
-    }
     object.id = dest.id;
     object.card = dest.card;
     object.zone = zone;

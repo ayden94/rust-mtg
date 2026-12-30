@@ -16,6 +16,7 @@ pub(super) fn contains_division(program: &[Effect]) -> bool {
 fn nested_division(effect: &Effect) -> bool {
     match effect {
         Effect::Optional { effects } => contains_division(effects),
+        Effect::Choices22 { instruction } => instruction.contains_division(),
         Effect::Perform { instruction } => match instruction.as_ref() {
             mechanics::Instruction::PayBlight { effects, .. } => contains_division(effects),
             _ => false,

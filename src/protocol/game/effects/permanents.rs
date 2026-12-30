@@ -211,7 +211,8 @@ pub(in crate::protocol::game) fn uncover(tx: &mut Tx, id: Id) -> Result<()> {
             "revealed",
             json!({"object":id,"front":raw.front}),
         );
-        return Ok(());
+        let player = before.controller.unwrap_or(before.owner);
+        return choices22::observe_reveal(tx, player, id);
     }
     let time = timestamp(&tx.game)?;
     let status = &mut tx.game.object_mut(id)?.status;

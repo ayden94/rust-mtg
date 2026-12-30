@@ -98,7 +98,7 @@ fn run(tx: &mut Tx, frame: &Frame, branch: &[Effect]) -> Result<()> {
     if branch.is_empty() || tx.game.outcome.is_some() {
         return Ok(());
     }
-    // A fresh resolve cannot reconstruct the parent's 608.2b target snapshot.
+    // Targeted random programs still require explicit slot binding.
     if !frame.targets.is_empty() {
         return Err(unsupported("608.2b", "targetedRandomBranch"));
     }
@@ -108,32 +108,8 @@ fn run(tx: &mut Tx, frame: &Frame, branch: &[Effect]) -> Result<()> {
             return Err(capacity());
         }
         depth.set(previous + 1);
-        // Repeated rounds must not clone the parent (including all future rolls).
-        let nested = Frame {
-            pending_target: None,
-            battle_trigger: frame.battle_trigger,
-            resources: frame.resources.clone(),
-            announced_x: frame.announced_x,
-            ward_key: None,
-            revealed: Vec::new(),
-            transform_epoch: frame.transform_epoch,
-            target_groups: Vec::new(),
-            target_group_ids: Vec::new(),
-            condition: None,
-            resolved_targets: None,
-            source: frame.source,
-            controller: frame.controller,
-            spell: frame.spell,
-            targets: Vec::new(),
-            effects: branch.to_vec(),
-            target_kind: frame.target_kind,
-            distribution: frame.distribution.clone(),
-            last_known: frame.last_known.clone(),
-            last_controller: frame.last_controller,
-            related: frame.related,
-            related_components: frame.related_components.clone(),
-        };
-        let result = effects::resolve(tx, &nested);
+        // A selected branch is part of the current resolution, not a new one.
+        let result = effects::continue_branch(tx, frame, branch);
         depth.set(previous);
         result
     })

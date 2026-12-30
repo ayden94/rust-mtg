@@ -140,9 +140,14 @@ fn permanent_rule(game: &Game, object: &Object) -> Result<Option<&'static str>> 
 
 fn push_waiting(tx: &mut Tx) -> Result<()> {
     let mut groups = BTreeMap::<Seat, Vec<Frame>>::new();
+    let mark = tx.disclosures.len();
     for frame in std::mem::take(&mut tx.game.waiting) {
         tx.spend()?;
         if tx.game.live(frame.controller) {
+            // Moving pending frames into local APNAP buckets must not end a
+            // public disclosure before their ordering and targeting choices.
+            tx.disclosures
+                .extend(frame.revealed.iter().map(|&id| (id, None)));
             groups.entry(frame.controller).or_default().push(frame);
         }
     }
@@ -182,6 +187,7 @@ fn push_waiting(tx: &mut Tx) -> Result<()> {
             tx.game.stack.insert(0, frame);
         }
     }
+    tx.disclosures.truncate(mark);
     Ok(())
 }
 

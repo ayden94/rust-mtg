@@ -31,6 +31,22 @@ pub enum Instruction {
     },
 }
 
+impl Instruction {
+    pub(super) fn contains_division(&self) -> bool {
+        use super::admission::contains_division;
+        match self {
+            Self::Vote { options, tie, .. } => {
+                contains_division(tie) || options.iter().any(|o| contains_division(&o.effects))
+            }
+            Self::Villainous { players } => players
+                .iter()
+                .any(|p| p.branches.iter().any(|branch| contains_division(branch))),
+            Self::Reveal { during, .. } => contains_division(during),
+            Self::TimeTravel { .. } | Self::EmpowerJace { .. } => false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 enum Ballot {
