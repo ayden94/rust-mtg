@@ -8,6 +8,21 @@ mod exchange;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Instruction {
+    PlayCard {
+        player: Subject,
+        card: Subject,
+        zone: Zone,
+        mode: priority::PlayMode,
+        proposal: Option<Box<Proposal>>,
+        #[serde(default)]
+        optional: bool,
+        #[serde(default, rename = "withoutManaCost")]
+        without_mana_cost: bool,
+    },
+    ExchangeNumbers {
+        first: exchange::Number,
+        second: exchange::Number,
+    },
     ExchangeLife {
         first: Subject,
         second: Subject,
@@ -51,17 +66,79 @@ pub enum Instruction {
     },
 }
 
+impl Instruction {
+    pub(super) fn bind(&mut self, slot: impl Fn(&mut Subject) -> Result<bool>) -> Result<bool> {
+        match self {
+            Self::PlayCard { player, card, .. } => Ok(slot(player)? & slot(card)?),
+            Self::ExchangeNumbers { first, second } => {
+                Ok(slot(first.subject_mut())? & slot(second.subject_mut())?)
+            }
+            Self::ExchangeZones {
+                subject,
+                first,
+                second,
+            } => {
+                let mut keep = slot(subject)?;
+                for s in first.card.iter_mut().chain(&mut second.card) {
+                    keep &= slot(s)?;
+                }
+                Ok(keep)
+            }
+            _ => Err(unsupported("601.2c", "unboundModeInstruction")),
+        }
+    }
+}
+
 pub(super) fn apply(tx: &mut Tx, frame: &Frame, instruction: &Instruction) -> Result<()> {
     use Instruction::*;
     let resolve = |s| effects::subject(&tx.game, frame, s);
     match instruction {
+        PlayCard {
+            player,
+            card,
+            zone,
+            mode,
+            proposal,
+            optional,
+            without_mana_cost,
+        } => {
+            let (Some(Target::Player(actor)), Some(Target::Object(id))) =
+                (resolve(player)?, resolve(card)?)
+            else {
+                return Ok(());
+            };
+            let object = tx.game.object(id)?;
+            if object.zone != *zone {
+                return Ok(());
+            }
+            if object.token
+                || !matches!(
+                    zone,
+                    Zone::Hand | Zone::Exile | Zone::Graveyard | Zone::Library
+                )
+            {
+                return Err(unsupported("701.18b", "instructionOrigin"));
+            }
+            priority::play(
+                tx,
+                actor,
+                id,
+                proposal.as_deref().cloned(),
+                Some(priority::Instruction {
+                    mode: *mode,
+                    optional: *optional,
+                    free: *without_mana_cost,
+                }),
+            )?;
+        }
+        ExchangeNumbers { first, second } => exchange::numbers(tx, frame, first, second)?,
         ExchangeZones {
             subject,
             first,
             second,
         } => {
             if let Some(Target::Player(player)) = resolve(subject)? {
-                exchange::zones(tx, player, first, second)?;
+                exchange::zones(tx, frame, player, first, second)?;
             }
         }
         ExchangeText { first, second } => {

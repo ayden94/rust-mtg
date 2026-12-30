@@ -18,4 +18,21 @@ pub fn goad_score(count: usize, player: bool, goader: bool) -> (n: u128)
     count as u128 + other as u128
 }
 
+pub fn regeneration_options(shields: u64, repeatable: bool, forbidden: bool) -> (options: (bool, bool))
+    ensures
+        options.0 <==> repeatable && !forbidden,
+        options.1 <==> shields > 0 && !forbidden,
+        !options.0 && !options.1 <==> forbidden || (!repeatable && shields == 0),
+{
+    (!forbidden && repeatable, !forbidden && shields != 0)
+}
+
+pub fn remaining_shields(shields: u64, use_shield: bool) -> (remaining: Option<u64>)
+    ensures
+        remaining.is_none() <==> use_shield && shields == 0,
+        remaining matches Some(n) ==> n as int + (if use_shield { 1int } else { 0int }) == shields as int,
+{
+    if use_shield { shields.checked_sub(1) } else { Some(shields) }
+}
+
 }

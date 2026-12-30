@@ -36,6 +36,7 @@ pub(super) fn clear_abilities(face: &mut Face) {
     face.mana_lane = None;
     face.morph = None;
     face.disguise = None;
+    face.as_transforms = None;
     face.grants_protection = None;
     face.mutate = None;
     face.additional_mutate.clear();

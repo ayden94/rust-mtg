@@ -10,6 +10,7 @@ pub(super) fn apply(
         communal,
         decks,
         exposed,
+        additional_exposed,
         roll_turn,
         rolls,
         walk_trigger,
@@ -17,12 +18,71 @@ pub(super) fn apply(
     else {
         return Err(invalid("planarDispatch"));
     };
-    let controller = tx.game.active;
+    let controller = if tx.game.live(tx.game.active) {
+        tx.game.active
+    } else {
+        tx.game.next(tx.game.active)?
+    };
     let deck = if *communal {
         0
     } else {
         usize::from(controller)
     };
+    match action {
+        Instruction::SetInMotion { .. } => return Err(illegal("701.32a", "notArchenemyGame")),
+        Instruction::Abandon { .. } => return Err(illegal("701.33a", "notArchenemyGame")),
+        _ => {}
+    }
+    let departure = !*communal
+        && decks.iter().enumerate().any(|(i, cards)| {
+            tx.game.players[i].lost
+                && (!cards.is_empty()
+                    || exposed
+                        .iter()
+                        .chain(additional_exposed.iter())
+                        .any(|e| e.deck == i))
+        });
+    if departure != matches!(action, Instruction::OwnerLeft {}) {
+        return Err(illegal("901.10", "ownerDepartureBoundary"));
+    }
+    if departure {
+        if actor != controller {
+            return Err(illegal("701.31a", "notPlanarController"));
+        }
+        let mut away = Vec::new();
+        let mut survivors = Vec::new();
+        for e in exposed
+            .take()
+            .into_iter()
+            .chain(additional_exposed.drain(..))
+        {
+            if tx.game.players[e.deck].lost {
+                away.push(e);
+            } else {
+                survivors.push(e);
+            }
+        }
+        for (i, cards) in decks.iter_mut().enumerate() {
+            if tx.game.players[i].lost {
+                cards.clear();
+            }
+        }
+        if walk_trigger.is_some_and(|seat| !tx.game.live(seat))
+            || away.iter().any(|e| e.card.card_type == CardType::Plane)
+        {
+            *walk_trigger = None;
+        }
+        let mut survivors = survivors.into_iter();
+        *exposed = survivors.next();
+        additional_exposed.extend(survivors);
+        if !away.is_empty() {
+            let new = reveal(tx, &mut decks[deck], deck, controller, &away, "901.10")?;
+            if let Some(old) = exposed.replace(new) {
+                additional_exposed.push(old);
+            }
+        }
+        return Ok(true);
+    }
     if matches!(action, Instruction::StartingPlane {}) {
         if exposed.is_some()
             || actor != controller
@@ -75,7 +135,11 @@ pub(super) fn apply(
                         (*roll_turn, *rolls),
                     )
                     .ok_or_else(|| illegal("901.9", "rollWindow"))?;
-                    if old.card.card_type == CardType::Phenomenon {
+                    if exposed
+                        .iter()
+                        .chain(additional_exposed.iter())
+                        .any(|e| e.card.card_type == CardType::Phenomenon)
+                    {
                         return Err(unsupported("704.6f", "phenomenonPriorityWindow"));
                     }
                     let payment = match payment {
@@ -132,7 +196,7 @@ pub(super) fn apply(
                 Die::Chaos => tx.emit(
                     &["901.9b", "311.7"],
                     "chaosEnsues",
-                    json!({"faceUp":old.card.id,"planarController":controller}),
+                    json!({"faceUp":old.card.id,"allFaceUp":exposed.iter().chain(additional_exposed.iter()).map(|e| e.card.id).collect::<Vec<_>>(),"planarController":controller}),
                 ),
                 Die::Planeswalker => {
                     if walk_trigger.is_some() {
@@ -170,15 +234,22 @@ pub(super) fn apply(
         }
         Instruction::CheckPhenomenon {
             source_trigger_live,
+            card,
         } => {
-            if actor != controller || old.card.card_type != CardType::Phenomenon {
+            let source = card.unwrap_or(old.card.id);
+            if actor != controller
+                || !exposed
+                    .iter()
+                    .chain(additional_exposed.iter())
+                    .any(|e| e.card.id == source && e.card.card_type == CardType::Phenomenon)
+            {
                 return Err(illegal("704.6f", "phenomenonCheck"));
             }
             if source_trigger_live {
                 tx.emit(
                     &["312.7", "704.6f"],
                     "phenomenonRemains",
-                    json!({"card":old.card.id}),
+                    json!({"card":source}),
                 );
                 return Ok(false);
             }
@@ -188,15 +259,40 @@ pub(super) fn apply(
         _ => return Err(unsupported("901", "notPlanarProcedure")),
     }
     let old = exposed.take().ok_or_else(|| invalid("missingExposed"))?;
-    let from = old.card.id;
-    decks[old.deck].push_back(old.card);
-    let card = decks[deck]
+    let away: Vec<_> = std::iter::once(old)
+        .chain(additional_exposed.drain(..))
+        .collect();
+    for e in &away {
+        decks[e.deck].push_back(e.card.clone());
+    }
+    *exposed = Some(reveal(
+        tx,
+        &mut decks[deck],
+        deck,
+        controller,
+        &away,
+        "701.31b",
+    )?);
+    Ok(true)
+}
+
+fn reveal(
+    tx: &mut Tx,
+    cards: &mut VecDeque<Card>,
+    deck: usize,
+    controller: Seat,
+    away: &[Exposed],
+    cause: &'static str,
+) -> Result<Exposed> {
+    let card = cards
         .pop_front()
         .ok_or_else(|| invalid("emptyPlanarDeck"))?;
+    let ids: Vec<_> = away.iter().map(|e| e.card.id).collect();
     tx.emit(
-        &["701.31b", "901.11b"],
+        &[cause, "701.31c", "701.31d", "901.11b"],
         "planeswalked",
-        json!({"from":from,"to":card.id,"controller":controller}),
+        json!({"from":if ids.len()==1 { json!(ids[0]) } else { json!(ids) },
+            "away":away,"to":card.id,"toType":card.card_type,"controller":controller}),
     );
     if card.card_type == CardType::Phenomenon {
         tx.emit(
@@ -205,6 +301,5 @@ pub(super) fn apply(
             json!({"card":card.id,"controller":controller}),
         );
     }
-    *exposed = Some(Exposed { deck, card });
-    Ok(true)
+    Ok(Exposed { deck, card })
 }

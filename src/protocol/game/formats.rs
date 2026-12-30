@@ -42,6 +42,8 @@ enum Format {
         communal: bool,
         decks: Vec<VecDeque<Card>>,
         exposed: Option<Exposed>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        additional_exposed: Vec<Exposed>,
         #[serde(default)]
         roll_turn: u64,
         #[serde(default)]
@@ -53,6 +55,10 @@ enum Format {
         deck: VecDeque<Card>,
         #[serde(default)]
         exposed: Vec<Card>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        detached: Vec<Card>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        face_up_in_deck: Vec<Id>,
         #[serde(default)]
         last_entry: u64,
     },
@@ -85,15 +91,32 @@ pub enum Die {
 pub enum Instruction {
     ResumeExternal {},
     StartingPlane {},
-    Roll { result: Die, payment: Option<Mana> },
-    EffectRoll { result: Die },
+    Roll {
+        result: Die,
+        payment: Option<Mana>,
+    },
+    EffectRoll {
+        result: Die,
+    },
     ResolveWalk {},
     CounterWalk {},
     EffectWalk {},
-    CheckPhenomenon { source_trigger_live: bool },
+    OwnerLeft {},
+    CheckPhenomenon {
+        source_trigger_live: bool,
+        card: Option<Id>,
+    },
     BeginPrecombatMain {},
-    Abandon { card: Id },
-    CheckSchemes { pending: bool, stacked: bool },
+    SetInMotion {
+        cards: Vec<Option<Id>>,
+    },
+    Abandon {
+        card: Id,
+    },
+    CheckSchemes {
+        pending: bool,
+        stacked: bool,
+    },
 }
 
 #[derive(Deserialize)]
@@ -123,7 +146,16 @@ impl Snapshot {
     fn validate(&self) -> Result<()> {
         let g = &self.game;
         g.validate()?;
-        if g.outcome.is_some() || g.players.iter().any(|p| p.lost) {
+        if g.outcome.is_some()
+            || (g.players.iter().any(|p| p.lost)
+                && !matches!(
+                    self.format,
+                    Format::Planechase {
+                        communal: false,
+                        ..
+                    }
+                ))
+        {
             return Err(unsupported("800.4a", "departuresOrTerminal"));
         }
         let mut ids = HashSet::new();
@@ -139,6 +171,7 @@ impl Snapshot {
                 communal,
                 decks,
                 exposed,
+                additional_exposed,
                 roll_turn,
                 rolls,
                 walk_trigger,
@@ -148,10 +181,14 @@ impl Snapshot {
                 }
                 let seats = g.players.len();
                 if decks.len() != if *communal { 1 } else { seats }
-                    || exposed.as_ref().is_some_and(|e| e.deck >= decks.len())
+                    || exposed
+                        .iter()
+                        .chain(additional_exposed)
+                        .any(|e| e.deck >= decks.len())
+                    || (exposed.is_none() && !additional_exposed.is_empty())
                     || *roll_turn > g.turn
                     || (*roll_turn == 0 && *rolls != 0)
-                    || walk_trigger.is_some_and(|s| !g.live(s))
+                    || walk_trigger.is_some_and(|s| usize::from(s) >= seats)
                     || (exposed.is_none() && (*roll_turn != 0 || walk_trigger.is_some()))
                 {
                     return Err(invalid("planarSnapshot"));
@@ -159,10 +196,13 @@ impl Snapshot {
                 for (index, deck) in decks.iter().enumerate() {
                     let mut names = HashSet::new();
                     let mut phenomena = 0;
-                    for c in deck
-                        .iter()
-                        .chain(exposed.iter().filter(|e| e.deck == index).map(|e| &e.card))
-                    {
+                    for c in deck.iter().chain(
+                        exposed
+                            .iter()
+                            .chain(additional_exposed)
+                            .filter(|e| e.deck == index)
+                            .map(|e| &e.card),
+                    ) {
                         check(c)?;
                         if !names.insert(&c.name)
                             || !matches!(c.card_type, CardType::Plane | CardType::Phenomenon)
@@ -172,6 +212,9 @@ impl Snapshot {
                         phenomena += usize::from(c.card_type == CardType::Phenomenon);
                     }
                     let n = if *communal { seats } else { 1 };
+                    if !*communal && g.players[index].lost && names.is_empty() {
+                        continue;
+                    }
                     if names.len() < (10 * n).min(40) || phenomena > 2 * n {
                         return Err(invalid("planarComposition"));
                     }
@@ -181,9 +224,14 @@ impl Snapshot {
                 archenemy,
                 deck,
                 exposed,
+                detached,
+                face_up_in_deck,
                 last_entry,
             } => {
-                if !g.live(*archenemy) || *last_entry > g.turn || deck.len() + exposed.len() < 20 {
+                if !g.live(*archenemy)
+                    || *last_entry > g.turn
+                    || deck.len() + exposed.len() + detached.len() < 20
+                {
                     return Err(invalid("schemeSnapshot"));
                 }
                 if g.variant == Variant::Commander {
@@ -202,7 +250,15 @@ impl Snapshot {
                     }
                 }
                 let mut names = HashMap::new();
-                for c in deck.iter().chain(exposed) {
+                let in_deck: HashSet<_> = deck.iter().map(|c| c.id).collect();
+                let mut marked = HashSet::new();
+                if face_up_in_deck
+                    .iter()
+                    .any(|id| !in_deck.contains(id) || !marked.insert(*id))
+                {
+                    return Err(invalid("faceUpSchemeDeck"));
+                }
+                for c in deck.iter().chain(exposed).chain(detached) {
                     check(c)?;
                     let copies = names.entry(&c.name).or_insert(0);
                     *copies += 1;

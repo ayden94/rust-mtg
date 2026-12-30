@@ -22,6 +22,15 @@ pub fn scheme_returns(ongoing: bool, pending: bool, stacked: bool) -> (bottom: b
     !ongoing && !pending && !stacked
 }
 
+pub fn motion_steps(on_top: bool, face_up: bool) -> (steps: (bool, bool))
+    ensures
+        steps.0 <==> on_top,
+        steps.1 <==> !face_up,
+        !steps.0 && !steps.1 <==> !on_top && face_up,
+{
+    (on_top, !face_up)
+}
+
 pub fn pay_lane(pool: u64, due: u64, tender: u64) -> (rest: Option<(u64, u64)>)
     ensures
         rest.is_some() <==> tender <= pool && tender <= due,

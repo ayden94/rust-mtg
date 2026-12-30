@@ -134,7 +134,7 @@ pub(super) fn apply(
                 if !discarded.insert(id) || card.zone != Zone::Hand || card.owner != actor {
                     return Err(illegal("601.2h", "discardCard"));
                 }
-                move_card(tx, id, Zone::Graveyard, actor)?;
+                zones::discard(tx, actor, id, None)?;
             }
         }
         Component::Selected(index, id) => selected(tx, payer, cost.special[index].clone(), id)?,
@@ -153,6 +153,10 @@ pub(super) fn apply(
 fn selected(tx: &mut Tx, payer: &Payer<'_>, payment: SpecialCost, id: Id) -> Result<()> {
     let actor = payer.actor;
     let rule = match payment {
+        SpecialCost::Discard { kind } => {
+            zones::discard(tx, actor, id, Some(kind))?;
+            "701.9a"
+        }
         SpecialCost::RevealHand { kind } => {
             let card = tx.game.object(id)?;
             if card.owner != actor
@@ -164,7 +168,7 @@ fn selected(tx: &mut Tx, payer: &Payer<'_>, payment: SpecialCost, id: Id) -> Res
             }
             choices22::disclose(tx, actor, id, None)?;
             // A special turn-up action has no stack frame of its own.
-            if !payer.must_remain {
+            if payer.turn_up.is_none() {
                 let frame = tx.game.stack.first_mut().ok_or(Stop::InvalidState {
                     reason: "revealCostFrame",
                 })?;

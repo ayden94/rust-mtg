@@ -49,6 +49,15 @@ fn layer(change: &Modification) -> Layer {
 
 pub(super) fn selects(selector: &Selector, object: &Object) -> bool {
     match selector {
+        Selector::Transformed(expected) => {
+            crate::judge_faces22::transformed(
+                object.zone == Zone::Battlefield,
+                object.back.is_some(),
+                object.status.transformed,
+                object.status.face_down,
+                object.status.merged.is_some() || object.status.melded.is_some(),
+            ) == *expected
+        }
         Selector::AssimilatedWith { source, link } => {
             object.status.assimilated.contains(&(*source, *link))
         }
@@ -202,6 +211,7 @@ impl Field {
                         face.mana_lane = text.mana_lane;
                         face.morph.clone_from(&text.morph);
                         face.disguise.clone_from(&text.disguise);
+                        face.as_transforms.clone_from(&text.as_transforms);
                         face.grants_protection.clone_from(&text.grants_protection);
                         face.mutate.clone_from(&text.mutate);
                         face.additional_mutate.clone_from(&text.additional_mutate);
@@ -350,6 +360,8 @@ fn project(game: &Game, through: Layer, inspect: Option<Object>) -> Result<Vec<O
         .collect();
     for o in &mut objects {
         if let Some(mate) = &o.status.melded {
+            // Project the designation without moving it between physical cards.
+            o.commander |= mate.commander;
             let mana_value = if through == Layer::Copy {
                 0
             } else {

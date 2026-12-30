@@ -169,6 +169,17 @@ impl Game {
                     return Err(invalid("duplicateExertion"));
                 }
             }
+            if object.status.spell_copy
+                && (object.zone != Zone::Stack
+                    || object.commander
+                    || object.token
+                    || object.back.is_none()
+                    || object.status.face_down
+                    || object.status.transformed
+                    || object.status.copy.is_some())
+            {
+                return Err(invalid("frontSpellCopy"));
+            }
             if object.status.airbent && (object.token || object.zone != Zone::Exile)
                 || (!object.status.earthbent.is_empty() || !object.status.assimilated.is_empty())
                     && object.zone != Zone::Battlefield
@@ -190,11 +201,13 @@ impl Game {
             if let Some(mate) = &object.status.melded {
                 if object.zone != Zone::Battlefield
                     || object.token
-                    || object.commander
+                    || object.commander && mate.commander
+                    || object.status.merged.is_some()
+                    || object.status.face_down
                     || mate.zone != Zone::Exile
                     || mate.owner != object.owner
                     || mate.token
-                    || mate.commander
+                    || mate.status.merged.is_some()
                     || mate.back.is_some()
                     || mate.status.melded.is_some()
                     || mate.controller.is_some()
@@ -431,6 +444,7 @@ impl Game {
         shields::validate(self)?;
         defenders::validate(self)?;
         entry::validate(self)?;
+        identity22::validate_replacements(self)?;
         variant22::validate(self)?;
         Ok(())
     }

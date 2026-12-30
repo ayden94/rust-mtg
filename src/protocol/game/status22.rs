@@ -50,19 +50,27 @@ enum Reference {
     MonstrousX,
 }
 
+pub(super) fn monstrous_x(tx: &Tx, frame: &Frame) -> Option<u64> {
+    if let Some(source) = tx.game.objects.iter().find(|o| o.id == frame.source) {
+        source.status.monstrous_count
+    } else {
+        tx.departed_monstrous
+            .get(&frame.source)
+            .copied()
+            .or(frame.last_monstrous_x)
+    }
+}
+
 impl Count {
-    fn resolve(&self, game: &Game, frame: &Frame) -> Result<u64> {
+    fn resolve(&self, tx: &Tx, frame: &Frame) -> Result<u64> {
         match self {
             Self::Fixed(n) => Ok(*n),
             Self::Reference(Reference::AnnouncedX) => frame
                 .announced_x
                 .ok_or_else(|| unsupported("107.3", "missingAnnouncedX")),
-            Self::Reference(Reference::MonstrousX) => game
-                .objects
-                .iter()
-                .find(|o| o.id == frame.source)
-                .and_then(|o| o.status.monstrous_count)
-                .ok_or_else(|| unsupported("701.37c", "missingMonstrousX")),
+            Self::Reference(Reference::MonstrousX) => {
+                monstrous_x(tx, frame).ok_or_else(|| unsupported("701.37c", "missingMonstrousX"))
+            }
         }
     }
 }
@@ -119,26 +127,60 @@ pub(super) fn can_activate(o: &Object) -> Result<()> {
     }
 }
 
-pub(super) fn regenerate(tx: &mut Tx, o: &Object) -> Result<bool> {
-    let permanent = o.front.keywords.contains(&Keyword::StaticRegeneration);
-    let shield = o.status.regeneration != 0;
-    if (!permanent && !shield) || o.front.keywords.contains(&Keyword::CantRegenerate) {
-        return Ok(false);
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum Destruction {
+    Graveyard,
+    Static,
+    Shield,
+    Exile,
+}
+
+pub(super) fn destruction(tx: &mut Tx, o: &Object) -> Result<Destruction> {
+    let (repeatable, shield) = crate::judge_status22::regeneration_options(
+        o.status.regeneration,
+        o.front.keywords.contains(&Keyword::StaticRegeneration),
+        o.front.keywords.contains(&Keyword::CantRegenerate),
+    );
+    let options: Vec<_> = [
+        (repeatable, Destruction::Static),
+        (shield, Destruction::Shield),
+        (
+            o.front
+                .keywords
+                .contains(&Keyword::ExileInsteadOfDestruction),
+            Destruction::Exile,
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(eligible, outcome)| eligible.then_some(outcome))
+    .collect();
+    if options.is_empty() {
+        return Ok(Destruction::Graveyard);
     }
-    let use_shield = shield
-        && (!permanent
-            || tx.choose(
-                o.controller.unwrap_or(o.owner),
-                "616.1",
-                vec![json!("static"), json!("shield")],
-            )? == 1);
+    let pick = tx.choose(
+        o.controller.unwrap_or(o.owner),
+        "616.1",
+        options.iter().map(|outcome| json!(outcome)).collect(),
+    )?;
+    Ok(options[pick])
+}
+
+pub(super) struct Regeneration {
+    id: Id,
+    became_tapped: bool,
+}
+
+pub(super) fn regenerate(tx: &mut Tx, o: &Object, use_shield: bool) -> Result<Regeneration> {
     let s = &mut tx.game.object_mut(o.id)?.status;
-    if use_shield {
-        s.regeneration -= 1;
-    }
+    s.regeneration = crate::judge_status22::remaining_shields(s.regeneration, use_shield).ok_or(
+        Stop::InvalidState {
+            reason: "missingRegenerationShield",
+        },
+    )?;
     s.damage = 0;
     s.deathtouch = false;
-    s.tapped = true;
+    let became_tapped = effects::permanents::change_orientation(tx, o, true)?;
     let combat = &mut tx.game.combat;
     combat.attacks.retain(|a| a.attacker != o.id);
     combat
@@ -147,12 +189,46 @@ pub(super) fn regenerate(tx: &mut Tx, o: &Object) -> Result<bool> {
     combat.first_strikers.retain(|id| *id != o.id);
     combat.blocked.retain(|id| *id != o.id);
     combat.defenders.remove(&o.id);
+    combat.attacking_nothing.remove(&o.id);
     tx.emit(
         &[if use_shield { "701.19a" } else { "701.19b" }],
         "regenerated",
         json!({"object":o.id}),
     );
-    Ok(true)
+    Ok(Regeneration {
+        id: o.id,
+        became_tapped,
+    })
+}
+
+// Neither signal looks back (603.10). Finish simultaneous departures
+// before sampling the observers and the affected permanent's controller.
+pub(super) fn observe_regenerations(tx: &mut Tx, batch: &[Regeneration]) -> Result<()> {
+    if batch.is_empty() {
+        return Ok(());
+    }
+    let after = layers::evaluate(&tx.game)?;
+    let mut occurrences = Vec::new();
+    for change in batch {
+        let id = change.id;
+        let Some(o) = after.iter().find(|o| o.id == id) else {
+            continue;
+        };
+        let actor = o.controller.ok_or(Stop::InvalidState {
+            reason: "regenerationController",
+        })?;
+        let occurrence = |event| Occurrence {
+            event,
+            actor,
+            object: Some(id),
+            related: Some(id),
+        };
+        if change.became_tapped {
+            occurrences.push(occurrence(Signal::BecomesTapped));
+        }
+        occurrences.push(occurrence(Signal::Regenerated));
+    }
+    settle::observe_batch(tx, &after, &occurrences)
 }
 
 fn spirit(tx: &mut Tx, controller: Seat, n: u64) -> Result<()> {
@@ -178,7 +254,7 @@ pub(super) fn apply(tx: &mut Tx, frame: &Frame, i: &Instruction) -> Result<()> {
     let actor = frame.controller;
     let Some(target) = effects::subject(&tx.game, frame, &i.subject)? else {
         if let (Endure(count), Subject::Source) = (&i.action, &i.subject) {
-            let n = count.resolve(&tx.game, frame)?;
+            let n = count.resolve(tx, frame)?;
             if n != 0 {
                 let controller = tx
                     .departed
@@ -342,7 +418,7 @@ pub(super) fn apply(tx: &mut Tx, frame: &Frame, i: &Instruction) -> Result<()> {
             if o.status.monstrous_count.is_some() {
                 return Ok(());
             }
-            let n = count.resolve(&tx.game, frame)?;
+            let n = count.resolve(tx, frame)?;
             mechanics::change(tx, frame, target, Change::Plus, n)?;
             tx.game.object_mut(id)?.status.monstrous_count = Some(n);
             "701.37a"
@@ -362,13 +438,14 @@ pub(super) fn apply(tx: &mut Tx, frame: &Frame, i: &Instruction) -> Result<()> {
             "701.60a"
         }
         ClearSuspicion => {
-            if let Some(key) = tx.game.object_mut(id)?.status.suspected_layer.take() {
-                tx.game.layers.retain(|e| e.id != key);
-            }
+            let Some(key) = tx.game.object_mut(id)?.status.suspected_layer.take() else {
+                return Ok(());
+            };
+            tx.game.layers.retain(|e| e.id != key);
             "701.60a"
         }
         Endure(count) => {
-            let n = count.resolve(&tx.game, frame)?;
+            let n = count.resolve(tx, frame)?;
             if n == 0 {
                 return Ok(());
             }
@@ -393,5 +470,33 @@ pub(super) fn apply(tx: &mut Tx, frame: &Frame, i: &Instruction) -> Result<()> {
         "statusAction",
         json!({"object":id,"action":i.action}),
     );
+    let event = match i.action {
+        Monstrosity(_) => Signal::BecameMonstrous,
+        Suspect => Signal::BecameSuspected,
+        ClearSuspicion => Signal::SuspicionCleared,
+        _ => return Ok(()),
+    };
+    observe(tx, event, id)
+}
+
+fn observe(tx: &mut Tx, event: Signal, id: Id) -> Result<()> {
+    let field = layers::evaluate(&tx.game)?;
+    let controller = field
+        .iter()
+        .find(|p| p.id == id)
+        .and_then(|p| p.controller)
+        .ok_or(Stop::InvalidState {
+            reason: "designationController",
+        })?;
+    settle::observe(
+        tx,
+        &field,
+        Occurrence {
+            event,
+            actor: controller,
+            object: Some(id),
+            related: Some(id),
+        },
+    )?;
     Ok(())
 }

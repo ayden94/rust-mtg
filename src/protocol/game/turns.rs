@@ -412,15 +412,7 @@ pub(super) fn cleanup(tx: &mut Tx, actor: Seat, discard: Vec<Id>) -> Result<()> 
     }
     // The selection also specifies the owner's top-first graveyard order.
     for &id in discard.iter().rev() {
-        zones::relocate(
-            tx,
-            Movement {
-                id,
-                zone: Zone::Graveyard,
-                player: actor,
-                bottom: false,
-            },
-        )?;
+        zones::discard(tx, actor, id, None)?;
     }
     tx.emit(
         &["514.1", "701.9a", "404.3"],

@@ -16,6 +16,8 @@ pub enum Instruction {
     TurnUpPaid {
         object: Id,
         payment: Mana,
+        #[serde(default)]
+        route: Route,
         #[serde(default, rename = "manaSources")]
         mana_sources: Vec<Id>,
         #[serde(default)]
@@ -47,6 +49,7 @@ pub(super) fn perform(tx: &mut Tx, actor: Seat, instruction: Instruction) -> Res
         Instruction::TurnUpPaid {
             object,
             payment,
+            route,
             mana_sources,
             discard,
             special_objects,
@@ -56,7 +59,7 @@ pub(super) fn perform(tx: &mut Tx, actor: Seat, instruction: Instruction) -> Res
             actor,
             object,
             payment,
-            Route::Morph,
+            route,
             Some(Proposal {
                 payment,
                 mana_sources,
@@ -152,6 +155,34 @@ fn latest_timestamp(game: &Game) -> u64 {
         .unwrap_or(0)
 }
 
+// Even if a copy supplies a payable ability, the physical card can bar the turn.
+pub(super) fn reveal_instead(tx: &mut Tx, id: Id) -> Result<bool> {
+    let raw = tx.game.object(id)?;
+    let Some(origin) = raw.status.concealed else {
+        return Ok(false);
+    };
+    if !raw
+        .front
+        .types
+        .iter()
+        .any(|k| matches!(k, Kind::Instant | Kind::Sorcery))
+    {
+        return Ok(false);
+    }
+    let rule = match origin {
+        hidden22::Origin::Manifest => "701.40g",
+        hidden22::Origin::Cloak => "701.58g",
+    };
+    let player = layers::evaluate(&tx.game)?
+        .iter()
+        .find(|o| o.id == id)
+        .and_then(|o| o.controller)
+        .unwrap_or(raw.owner);
+    tx.emit(&[rule], "revealed", json!({"object":id,"front":raw.front}));
+    choices22::observe_reveal(tx, player, id)?;
+    Ok(true)
+}
+
 fn turn_up(
     tx: &mut Tx,
     actor: Seat,
@@ -214,7 +245,13 @@ fn turn_up(
             || cost.discard != 0
             || !cost.special.is_empty())
     {
-        return Err(unsupported(rule, "nonManaMorph"));
+        return Err(unsupported(
+            rule,
+            match route {
+                Route::Disguise => "nonManaDisguise",
+                _ => "nonManaMorph",
+            },
+        ));
     }
     if after
         .front
@@ -224,17 +261,22 @@ fn turn_up(
     {
         return Err(illegal("110.4", "notPermanent"));
     }
+    let mut shown = json!({"actor":actor,"object":id,"cost":cost});
+    let event = match route {
+        Route::Printed => {
+            shown["types"] = json!(tx.game.object(id)?.front.types);
+            "printedCostShown"
+        }
+        Route::Morph => "morphCostShown",
+        Route::Disguise => "disguiseCostShown",
+    };
+    tx.emit(&[rule], event, shown);
     let paid = if let Some(p) = proposal {
-        tx.emit(
-            &["702.37e"],
-            "morphCostShown",
-            json!({"actor":actor,"object":id,"cost":cost}),
-        );
         let payer = casting::Payer {
             actor,
             source: id,
             face: Some(&before.front),
-            must_remain: true,
+            turn_up: Some(route),
         };
         let mut total = cost.clone();
         resource22::include_mana(&mut total)?;
@@ -251,6 +293,9 @@ fn turn_up(
     } else {
         false
     };
+    if paid && reveal_instead(tx, id)? {
+        return Ok(());
+    }
     // Zone costs allocate timestamps. The price is locked, but control and
     // types for combat must reflect the board after those payments.
     let latest = latest.max(latest_timestamp(&tx.game));
@@ -277,8 +322,16 @@ fn turn_up(
         .find(|o| o.id == id)
         .ok_or_else(|| illegal("702.37e", "missingPermanent"))?;
     effects::permanents::update_combat(tx, &before)?;
+    let mut rules = vec!["116.2b", rule, "708.8", "613.7f"];
+    match (before.status.concealed, route) {
+        (Some(hidden22::Origin::Manifest), Route::Morph) => rules.push("701.40c"),
+        (Some(hidden22::Origin::Manifest), Route::Disguise) => rules.push("701.40d"),
+        (Some(hidden22::Origin::Cloak), Route::Morph) => rules.push("701.58c"),
+        (Some(hidden22::Origin::Cloak), Route::Disguise) => rules.push("701.58d"),
+        _ => {}
+    }
     tx.emit(
-        &["116.2b", rule, "708.8", "613.7f"],
+        &rules,
         "turnedUp",
         json!({"actor":actor,"object":id,"cost":cost,"payment":payment}),
     );

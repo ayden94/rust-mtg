@@ -38,7 +38,7 @@ pub struct Choices {
 
 mod permissions;
 pub use permissions::Permission;
-pub(super) use permissions::{casting_window, grant};
+pub(super) use permissions::{casting_window, grant, land_access};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
@@ -282,7 +282,9 @@ fn bind(tx: &mut Tx, effect: &mut Effect, slots: &[Option<usize>]) -> Result<boo
     use Effect::*;
     match effect {
         Status22 { instruction } => subject(&mut instruction.subject),
+        Action { instruction } => instruction.bind(subject),
         Identity22 { instruction } => instruction.bind(subject),
+        CounterAbility { .. } => Ok(true),
         Retarget { instruction } => match &mut instruction.subject {
             StackSubject::Spell(s) => subject(s),
             StackSubject::Ability { .. } => Ok(true),

@@ -1,5 +1,6 @@
 use super::*;
 use crate::judge::{self, LandWindow, Pass};
+use serde::Serialize;
 
 fn pass(tx: &mut Tx, actor: Seat) -> Result<()> {
     let mask = |seats: &[Seat]| seats.iter().fold(0u8, |bits, &s| bits | (1u8 << s));
@@ -40,32 +41,72 @@ fn pass(tx: &mut Tx, actor: Seat) -> Result<()> {
     }
 }
 
-fn land(tx: &mut Tx, actor: Seat, id: Id) -> Result<()> {
-    let card = tx.game.object(id)?;
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PlayMode {
+    Play,
+    Cast,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Instruction {
+    pub mode: PlayMode,
+    pub optional: bool,
+    pub free: bool,
+}
+
+fn land(
+    tx: &mut Tx,
+    actor: Seat,
+    card: &Object,
+    back: bool,
+    instruction: Option<Instruction>,
+) -> Result<()> {
+    let resolving = instruction.is_some();
     let player = tx.game.player(actor)?;
-    if card.owner != actor
-        || card.zone != Zone::Hand
-        || !card.front.types.contains(&Kind::Land)
-        || !judge::play_land(LandWindow {
+    let played = player.lands_played;
+    let available = crate::judge_exchange22::land_window(
+        LandWindow {
             active: actor == tx.game.active,
             main: matches!(tx.game.step, Step::PrecombatMain | Step::PostcombatMain),
             empty: tx.game.stack.is_empty(),
-            played: player.lands_played,
+            played,
             additional: player.extra_lands,
-        })
+        },
+        resolving,
+    );
+    if !card.front.types.contains(&Kind::Land)
+        || card.token
+        || matches!(card.zone, Zone::Stack | Zone::Battlefield)
+        || !available
+        || !modes::land_access(tx, actor, card, resolving)?
     {
+        if resolving {
+            return Ok(());
+        }
         return Err(illegal("305.1", "landWindow"));
     }
-    let count = player.lands_played.checked_add(1).ok_or_else(capacity)?;
-    let new_id = zones::relocate(
-        tx,
-        Movement {
-            id,
-            zone: Zone::Battlefield,
-            player: actor,
-            bottom: false,
-        },
-    )?;
+    if instruction.is_some_and(|i| i.optional)
+        && tx.choose(
+            actor,
+            "608.2d",
+            vec![json!("decline"), json!({"land":card.id})],
+        )? == 0
+    {
+        return Ok(());
+    }
+    if resolving {
+        tx.emit(&["701.18b"], "play", json!({"card":card.id,"land":true}));
+    }
+    if back {
+        tx.emit(
+            &["712.9"],
+            "landFace",
+            json!({"object":card.id,"back":true}),
+        );
+    }
+    let count = played.checked_add(1).ok_or_else(capacity)?;
+    let new_id = zones::play_land(tx, card.id, actor, back)?;
     tx.game.player_mut(actor)?.lands_played = count;
     tx.emit(
         &["305.1", "305.2", "701.18a"],
@@ -73,6 +114,47 @@ fn land(tx: &mut Tx, actor: Seat, id: Id) -> Result<()> {
         json!({"object":new_id}),
     );
     Ok(())
+}
+
+pub(super) fn play(
+    tx: &mut Tx,
+    actor: Seat,
+    id: Id,
+    proposal: Option<Proposal>,
+    instruction: Option<Instruction>,
+) -> Result<()> {
+    let mut card = tx.game.object(id)?.clone();
+    let back = proposal.as_ref().is_some_and(|p| p.back_face);
+    if back {
+        card.front = card
+            .back
+            .as_ref()
+            .filter(|_| card.modal)
+            .ok_or_else(|| illegal("712.8b", "notModalBack"))?
+            .clone();
+    }
+    let is_land = card.front.types.contains(&Kind::Land);
+    if is_land {
+        if instruction.is_some_and(|i| matches!(i.mode, PlayMode::Cast)) {
+            return Ok(());
+        }
+        if let Some(p) = proposal {
+            if !back || !p.only_back_face() {
+                return Err(illegal("701.18a", "landCastProposal"));
+            }
+        }
+        if instruction.is_none() {
+            tx.emit(&["701.18b"], "play", json!({"card":id,"land":true}));
+        }
+        return land(tx, actor, &card, back, instruction);
+    }
+    let proposal = proposal.unwrap_or_default();
+    if let Some(order) = instruction {
+        casting::cast_in_window(tx, actor, id, proposal, casting::Window::Instruction(order))
+    } else {
+        tx.emit(&["701.18b"], "play", json!({"card":id,"land":false}));
+        casting::cast(tx, actor, id, proposal)
+    }
 }
 
 pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
@@ -108,32 +190,10 @@ pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
     tx.game.passed.clear();
     match action {
         Action::Face { instruction } => faces::perform(tx, actor, *instruction),
-        Action::PlayLand { object } => land(tx, actor, object),
-        Action::Play { card, proposal } => {
-            let object = tx.game.object(card)?;
-            let face = if proposal.as_ref().is_some_and(|p| p.back_face) {
-                object
-                    .back
-                    .as_ref()
-                    .filter(|_| object.modal)
-                    .ok_or_else(|| illegal("712.8b", "notModalBack"))?
-            } else {
-                &object.front
-            };
-            let is_land = face.types.contains(&Kind::Land);
-            tx.emit(&["701.18b"], "play", json!({"card":card,"land":is_land}));
-            if is_land {
-                if proposal.as_ref().is_some_and(|p| p.back_face) {
-                    return Err(unsupported("712.8b", "backLand"));
-                }
-                if proposal.is_some() {
-                    return Err(illegal("701.18a", "landCastProposal"));
-                }
-                land(tx, actor, card)
-            } else {
-                casting::cast(tx, actor, card, *proposal.unwrap_or_default())
-            }
+        Action::PlayLand { object } => {
+            land(tx, actor, &tx.game.object(object)?.clone(), false, None)
         }
+        Action::Play { card, proposal } => play(tx, actor, card, proposal.map(|p| *p), None),
         Action::Mana { source } => casting::mana(tx, actor, source),
         Action::Cast { card, proposal } => casting::cast(tx, actor, card, *proposal),
         Action::Activate {
@@ -203,6 +263,7 @@ pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
                 distribution: Vec::new(),
                 last_known: None,
                 last_controller: None,
+                last_monstrous_x: None,
                 related: None,
                 related_components: Vec::new(),
             },

@@ -32,6 +32,9 @@ pub struct Cost {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum SpecialCost {
+    Discard {
+        kind: Kind,
+    },
     Resource22 {
         instruction: Box<super::resource22::Payment>,
     },
@@ -106,6 +109,28 @@ pub struct Proposal {
     pub payment_order: Option<Vec<usize>>,
 }
 
+impl Proposal {
+    pub(super) fn only_back_face(&self) -> bool {
+        self.back_face
+            && !self.mutate
+            && self.half.is_none()
+            && !self.airbend
+            && self.selection.is_none()
+            && self.mode.is_none()
+            && self.alternative.is_none()
+            && self.additional.is_empty()
+            && self.x == 0
+            && self.targets.is_empty()
+            && self.distribution.is_empty()
+            && self.mana_sources.is_empty()
+            && self.payment == [0; 6]
+            && self.discard.is_empty()
+            && self.special_objects.is_empty()
+            && self.waterbend.is_empty()
+            && self.payment_order.is_none()
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub enum Subject {
@@ -126,6 +151,7 @@ pub enum Subject {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Change {
+    Mill,
     Time,
     GainLife,
     LoseLife,
@@ -143,6 +169,19 @@ pub enum Change {
 pub enum StackSubject {
     Spell(Subject),
     Ability { index: usize, source: Id },
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum DiscardSelection {
+    Player(Seat),
+    Random(Vec<usize>),
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiscardToLibrary {
+    pub reveal: bool,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
@@ -165,6 +204,9 @@ pub struct RetargetInstruction {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Effect {
+    Lib22 {
+        instruction: Box<super::lib22::Instruction>,
+    },
     Resource22 {
         instruction: Box<super::resource22::Instruction>,
     },
@@ -271,6 +313,10 @@ pub enum Effect {
     Transform {
         subject: Subject,
     },
+    CounterAbility {
+        index: usize,
+        source: Id,
+    },
     Counter {
         subject: Subject,
     },
@@ -301,6 +347,8 @@ pub enum Effect {
     Discard {
         subject: Subject,
         count: u16,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        selection: Option<DiscardSelection>,
     },
     Scry {
         subject: Subject,
@@ -337,6 +385,7 @@ pub enum Effect {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Selector {
+    Transformed(bool),
     AssimilatedWith { source: Id, link: u16 },
     All,
     Object(Id),
@@ -418,6 +467,14 @@ pub struct Replacement {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Signal {
+    BecomesUnattached,
+    BecomesTapped,
+    BecomesUntapped,
+    Fights,
+    BecameMonstrous,
+    BecameSuspected,
+    SuspicionCleared,
+    Regenerated,
     Investigated,
     SacrificedClue,
     Searched,

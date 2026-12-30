@@ -197,7 +197,13 @@ fn discover(
             discovered = Some(if pick == 0 {
                 move_to(tx, player, exile, Zone::Hand)?
             } else {
-                casting::cast_in_window(tx, player, exile, proposal.clone(), Some(limit))?;
+                casting::cast_in_window(
+                    tx,
+                    player,
+                    exile,
+                    proposal.clone(),
+                    casting::Window::Discover(limit),
+                )?;
                 tx.game.stack[0].source
             });
             break;
@@ -348,6 +354,7 @@ pub(super) fn ward_targets(tx: &mut Tx, frame: &mut Frame, old: &[Target]) -> Re
         trigger.target_group_ids.clear();
         trigger.last_known = Some(Box::new(o.front));
         trigger.last_controller = Some(controller);
+        trigger.last_monstrous_x = o.status.monstrous_count;
         trigger.effects = vec![Effect::Hidden22 {
             instruction: Box::new(Instruction::Ward { stack_key: key }),
         }];

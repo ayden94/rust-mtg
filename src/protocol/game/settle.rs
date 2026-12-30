@@ -12,7 +12,11 @@ pub(super) fn observe(tx: &mut Tx, field: &[Object], occurrence: Occurrence) -> 
     observe_batch(tx, field, std::slice::from_ref(&occurrence))
 }
 
-fn observe_batch(tx: &mut Tx, field: &[Object], occurrences: &[Occurrence]) -> Result<()> {
+pub(super) fn observe_batch(
+    tx: &mut Tx,
+    field: &[Object],
+    occurrences: &[Occurrence],
+) -> Result<()> {
     for occurrence in occurrences {
         ordinary(tx, field, occurrence)?;
     }
@@ -68,6 +72,7 @@ fn ordinary(tx: &mut Tx, field: &[Object], occurrence: &Occurrence) -> Result<()
                 distribution: Vec::new(),
                 last_known: Some(Box::new(source.front.clone())),
                 last_controller: Some(controller),
+                last_monstrous_x: source.status.monstrous_count,
                 related: occurrence.related,
                 related_components: Vec::new(),
             });
@@ -234,8 +239,11 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
 
     let moved: BTreeSet<_> = tx.events[event_start..]
         .iter()
-        .filter(|e| e.event == "moved")
-        .filter_map(|e| e.details["newId"].as_u64())
+        .filter_map(|e| match e.event {
+            "moved" => e.details["newId"].as_u64(),
+            "splitMeld" => e.details["second"].as_u64(),
+            _ => None,
+        })
         .chain(std::mem::take(&mut tx.game.pending_commanders))
         .collect();
     let mut commanders = Vec::new();
@@ -299,8 +307,10 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
         .game
         .objects
         .iter()
-        .filter(|o| o.token && o.zone != Zone::Battlefield)
-        .map(|o| o.id)
+        .filter(|o| {
+            o.token && o.zone != Zone::Battlefield || o.status.spell_copy && o.zone != Zone::Stack
+        })
+        .map(|o| (o.id, o.status.spell_copy))
         .collect();
     let mut changed = repaired
         || !burial.is_empty()
@@ -308,18 +318,31 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
         || !ceased.is_empty()
         || !commanders.is_empty();
     for (id, rule) in detach {
-        attachments::detach(tx, id, rule)?;
+        attachments::detach(tx, field, id, rule)?;
         changed = true;
     }
     // Multiple affected controllers choose between replacements in APNAP order.
+    let mut replacements = Vec::new();
+    let mut exiles = BTreeSet::new();
     for &seat in &order {
         for o in field.iter().filter(|o| o.controller == Some(seat)) {
-            if matches!(burial.get(&o.id), Some(&"704.5g" | &"704.5h"))
-                && status22::regenerate(tx, o)?
-            {
-                burial.remove(&o.id);
+            if matches!(burial.get(&o.id), Some(&"704.5g" | &"704.5h")) {
+                match status22::destruction(tx, o)? {
+                    status22::Destruction::Graveyard => (),
+                    status22::Destruction::Exile => {
+                        exiles.insert(o.id);
+                    }
+                    outcome => {
+                        burial.remove(&o.id);
+                        replacements.push((o, matches!(outcome, status22::Destruction::Shield)));
+                    }
+                }
             }
         }
+    }
+    let mut regenerations = Vec::new();
+    for (o, shield) in replacements {
+        regenerations.push(status22::regenerate(tx, o, shield)?);
     }
     for o in field {
         tx.spend()?;
@@ -339,11 +362,15 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
             tx.game.object_mut(o.id)?.status.deathtouch = false;
         }
     }
-    for id in ceased {
+    for (id, copy) in ceased {
         tx.spend()?;
         tx.game.objects.retain(|o| o.id != id);
         tx.game.stack.retain(|f| !f.spell || f.source != id);
-        tx.emit(&["704.5d"], "tokenCeased", json!({"object":id}));
+        if copy {
+            tx.emit(&["704.5e"], "spellCopyCeased", json!({"object":id}));
+        } else {
+            tx.emit(&["704.5d"], "tokenCeased", json!({"object":id}));
+        }
     }
     for (id, owner) in commanders {
         zones::relocate(
@@ -365,7 +392,11 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
             .collect();
         while !objects.is_empty() {
             tx.spend()?;
-            let index = tx.choose(seat, "404.3", objects.iter().map(|o| json!(o.id)).collect())?;
+            let index = if let Some(index) = objects.iter().position(|o| exiles.contains(&o.id)) {
+                index
+            } else {
+                tx.choose(seat, "404.3", objects.iter().map(|o| json!(o.id)).collect())?
+            };
             let o = objects.remove(index);
             let rule = burial[&o.id];
             tx.emit(&[rule, "704.3"], "stateBasedMove", json!({"object":o.id}));
@@ -374,7 +405,11 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
                 tx,
                 Movement {
                     id: o.id,
-                    zone: Zone::Graveyard,
+                    zone: if exiles.contains(&o.id) {
+                        Zone::Exile
+                    } else {
+                        Zone::Graveyard
+                    },
                     player: seat,
                     bottom: false,
                 },
@@ -403,14 +438,20 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
                     related: Some(new_id),
                 });
             }
-            tx.departed.insert(o.id, (o.front.clone(), actor));
-            for frame in tx.game.stack.iter_mut().chain(&mut tx.game.waiting) {
-                if !frame.spell && frame.source == o.id {
-                    frame.last_known = Some(Box::new(o.front.clone()));
-                    frame.last_controller = Some(actor);
-                }
-            }
+            zones::remember_departure(tx, o, actor);
         }
+    }
+    // An earlier burial can remove the observer or a control layer. Use
+    // the same look-back field as the leaves and dies occurrences.
+    for mut event in std::mem::take(&mut tx.deferred_detach) {
+        event.actor = field
+            .iter()
+            .find(|o| Some(o.id) == event.object)
+            .and_then(|o| o.controller)
+            .ok_or(Stop::InvalidState {
+                reason: "detachController",
+            })?;
+        departures.push(event);
     }
     if !departures.is_empty() {
         let first_waiting = tx.game.waiting.len();
@@ -425,6 +466,7 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
     if !losers.is_empty() {
         variants::leave(tx, &losers)?;
     }
+    status22::observe_regenerations(tx, &regenerations)?;
     Ok(changed)
 }
 

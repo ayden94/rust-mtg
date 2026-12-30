@@ -1,7 +1,7 @@
 # Rust adjudicator delivery plan
 
-**In progress: M22.** Follow the [action ledger](rules/actions701.tsv)
-for exceptions that are not covered by the first witness. Use the
+**Through M22.** The [action ledger](rules/actions701.tsv) separates
+working procedures from residual restrictions for each action. Use the
 [M18 execution baseline](rules/README.md#m18-execution-baseline) to find
 existing cases before adding new ones. An unconfirmed clause is a question
 to investigate, not a known implementation gap.
@@ -39,12 +39,16 @@ shows which cases already have implementations and regression tests.
   battle protectors, ordinary split spells, mutating merges and fixed nonmana
   turn-up costs. Fused spells, face-down piles, the Siege's last-counter
   cast and arbitrary copy or protection text are outside those contracts.
-- [ ] **M22 — Keyword actions (high).** Implement every CR 701 action as a
-  reusable operation, including its exceptions and state-based checks.
+- [x] **M22 — Keyword actions (high).** Each of the 71 CR 701 actions has
+  a reusable execution path and a positive CLI witness. The two slices
+  below cover typed exceptions and state checks. The ledger identifies
+  remaining restrictions, not a claim of exhaustive subclause coverage.
   - [x] **M22a — Heading witnesses.** Match 71 actions to applied CLI
     cases and index all 233 lettered clauses. Run the [action gate](docs/actions.md).
-  - [ ] **M22b — Exceptions and interactions.** Extend and verify the
-    remaining zone, payment, entry, simultaneous and face-change procedures.
+  - [x] **M22b — Exceptions and interactions.** Added library batches,
+    exchanges, payments, token and discard replacements, regeneration,
+    phase-specific events, face changes and variant actions. See
+    [the input examples](docs/actions.md) for supported combinations.
 - [ ] **M23 — Keyword abilities (high).** Implement every CR 702 ability
   and test its interactions with other abilities and state-based actions.
   Recognizing a keyword name does not establish its behavior.

@@ -195,22 +195,14 @@ fn hand(game: &Game, player: Seat) -> Vec<Id> {
         .collect()
 }
 
-fn discard(tx: &mut Tx, player: Seat, id: Id) -> Result<()> {
-    let fresh = zones::relocate(
-        tx,
-        Movement {
-            id,
-            zone: Zone::Graveyard,
-            player,
-            bottom: false,
-        },
-    )?;
+fn discard(tx: &mut Tx, player: Seat, id: Id) -> Result<bool> {
+    let (fresh, defined) = zones::discard(tx, player, id, None)?;
     tx.emit(
         &["701.9a", "701.9b"],
         "discard",
         json!({"player":player,"oldId":id,"newId":fresh,"count":1}),
     );
-    Ok(())
+    Ok(defined)
 }
 
 pub(super) fn recruit(tx: &mut Tx, frame: &Frame, player: Seat) -> Result<()> {
@@ -219,9 +211,10 @@ pub(super) fn recruit(tx: &mut Tx, frame: &Frame, player: Seat) -> Result<()> {
     let mut token = None;
     if !hand.is_empty() {
         let id = hand[tx.choose(player, "701.9b", hand.iter().map(|id| json!(id)).collect())?];
-        let nonland = !tx.game.object(id)?.front.types.contains(&Kind::Land);
-        discard(tx, player, id)?;
-        if nonland {
+        let nonland = !definitions::inspect(&tx.game, id)?
+            .types
+            .contains(&Kind::Land);
+        if discard(tx, player, id)? && nonland {
             token = Some(zones::create(
                 tx,
                 player,
@@ -291,24 +284,7 @@ fn take_lesson(tx: &mut Tx, player: Seat, eligible: &[usize]) -> Result<()> {
         json!({"player":player,"object":id,"front":view::face(&card.front)}),
     );
     choices22::observe_reveal(tx, player, id)?;
-    tx.game.objects.insert(
-        0,
-        Object {
-            id,
-            card: card.card,
-            owner: player,
-            front: card.front,
-            zone: Zone::Hand,
-            controller: None,
-            token: false,
-            commander: false,
-            modal: false,
-            back: None,
-            split: None,
-            meld: None,
-            status: Permanent::default(),
-        },
-    );
+    tx.game.objects.insert(0, card.into_hand(id));
     tx.emit(
         &["701.48a", "400.11b", "108.3"],
         "lessonToHand",

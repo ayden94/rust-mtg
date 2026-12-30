@@ -190,6 +190,10 @@ not keys into an Oracle database.
 * `format.kind:"planechase"`: `communal:false`, `decks:[...]` (one array per
   seat), or `communal:true` and exactly one array. `exposed` is null at
   opening, otherwise `{deck,card}`; `deck` is its original deck index.
+  For more face-up cards, supply `additionalExposed:[{deck,card},...]`.
+  The primary card and this list describe one simultaneous departure, not
+  a sequence of walks. For cards going to the same bottom, supply the
+  owner's selected relative order (nearest the top first).
   Types are `plane` or `phenomenon`. Name uniqueness, minimum size and
   phenomenon limits apply separately or communally (901.3, 901.15a–c).
   `rollTurn` and `rolls` default to zero. `walkTrigger` is null or its
@@ -197,6 +201,9 @@ not keys into an Oracle database.
 * `format.kind:"archenemy"`: `archenemy` seat, `deck:[...]`, `exposed:[...]`
   (defaults empty), `lastEntry` (defaults zero). Cards are `scheme` or
   `ongoingScheme`; at least twenty, at most two per English name (904.3).
+  `detached` optionally lists face-down cards already removed from the deck
+  by a supplied effect; `faceUpInDeck` optionally lists IDs turned face up
+  without moving off the deck. Do not also list these IDs in `exposed`.
   If the supplied Game represents teams, the designated seat must be alone
   against the other team. An ordinary Game is a projection of the
   archenemy's turn, not a simulation of the opponents' shared turns.
@@ -211,11 +218,13 @@ Each command has an `actor`, `action` and optional `choices` (indices).
 | `roll` | At actual priority, active seat and empty stack in either main phase. Pays generic mana equal to earlier special-action rolls this turn. `payment` gives exact WUBRGC lane amounts. Omit for zero cost, or for cost one to choose between funded lanes. |
 | `effectRoll` | An already-authorized effect rolls the die; supply `result`, no payment. Does not increment the special-action count or give priority during resolution. Both roll kinds emit a symbolic roll; `chaos` emits a chaos event; `planeswalker` records a **sourceless** triggered ability controlled by the roller, not immediate travel (901.8–9d). |
 | `resolveWalk` / `counterWalk` | The external stack has reached resolution / countering of that recorded trigger. Actor identifies its controller. Only the planar controller can actually planeswalk; countering does not change planes. |
-| `effectWalk` | An already-authorized instruction to the planar controller. Bottom the exposed card in its originating deck, then reveal from the controller's deck or the communal deck (701.31a–d). Report a new phenomenon encounter with its physical source and controller (312.5). |
-| `checkPhenomenon` | At the would-get-priority check, actor is planar controller. `sourceTriggerLive` specifies whether a trigger **of this exposed phenomenon** is waiting or has not yet left the stack. Hold if true, otherwise planeswalk (704.6f). |
+| `effectWalk` | An already-authorized instruction to the planar controller. Bottom **all** exposed planes and phenomena in their originating decks, then turn up exactly one top card from the controller's deck or the communal deck (701.31a–d). `planeswalked.details.away` identifies all former cards and types; `to` and `toType` identify the destination. Only a newly turned-up phenomenon emits `encounter` (312.5). |
+| `ownerLeft` | Separate-deck callback, with `game` immediately after ordinary departure and `format` immediately before its command-zone consequences. Remove all departed seats' decks and exposed cards; never bottom them. If any exposed card left, the surviving planar controller reveals a new top card without bottoming surviving exposed cards (901.10). A departing plane cancels a pending walk ability. Invoke before advancing other format procedures. |
+| `checkPhenomenon` | At the would-get-priority check, actor is planar controller. Optional `card` selects the exposed phenomenon (defaults to the primary card). `sourceTriggerLive` specifies whether a trigger **of this phenomenon** is waiting or has not yet left the stack. Hold this source if true, otherwise planeswalk (704.6f). Check any other source separately before granting priority. |
 | `beginPrecombatMain` | Event input: the archenemy's first main phase has **just begun**, not an arbitrary main-phase priority action. Once per turn, expose the top scheme before priority; the turn-based action itself does not use the stack (505.3, 904.9). |
+| `setInMotion` | An already-authorized effect, with the archenemy as `actor`. `cards:[null,null]` sets two successive top schemes in motion. Each entry may instead be a supplied physical scheme ID. Each iteration reads the **current** top, removes the card only if it is that top, and turns it face up only if necessary. Even an already exposed scheme emits its own motion event. A null entry with an empty deck does nothing; an unknown explicit ID rejects the command. Charge one fuel per entry in addition to the command. No priority, cleanup, or new main-phase entry between entries (701.32a–c). |
 | `checkSchemes` | At the would-get-priority check, `pending` and `stacked` describe triggered abilities of **any scheme**, not just the currently exposed one. Either blocks bottoming. Otherwise a nonongoing scheme returns to the bottom; ongoing schemes remain (704.6e, 904.10–11). |
-| `abandon` | An authorized effect abandons the indicated face-up ongoing `card`, returning it to the bottom (701.33). |
+| `abandon` | An authorized effect turns the indicated face-up ongoing `card` face down and returns it to its owner's bottom (701.33). It cannot abandon a regular scheme or a face-down ongoing scheme. |
 | `resumeExternal` | Explicit acknowledgment of a command-zone handoff (below); not a pass, spell resolution, or automatic execution of card text. |
 
 ### Resume after a format event
@@ -240,7 +249,7 @@ selected index; `suspended` needs additional fuel or representable counts.
 ### Unsupported combinations
 
 No card-text inference, full cross-stack sequencing, continuous
-effects, departure succession, multiple face-up planes, multiple simultaneous
+effects, general departure processing, multiple simultaneous
 walk triggers, simultaneous bottom ordering of multiple schemes, variant
 combinations, Grand Melee, Two-Headed Giant, Supervillain Rumble or Archenemy
 Commander. No simulation of shuffling, opening hands, teams' turns, random
@@ -251,4 +260,10 @@ an unrepresented interaction.
 
 `src/judge_formats.rs` verifies the planar special-action window and price,
 mana/cost conservation for a payment lane, and the scheme return predicate.
-Deck mutation, imported facts and JSON are outside those proofs.
+It also verifies the independent top-removal and turn-up decisions used
+for every scheme set in motion (701.32b). Deck mutation, batch iteration,
+imported facts and JSON are outside those proofs. `tests/judge_planar22.rs`
+checks these transitions through the stdin boundary. The departure callback
+assumes ordinary loss and priority are already settled, and uses the next
+live seat if the active seat left. It does not resolve remaining phenomenon
+abilities or simulate an entire multiplayer turn.

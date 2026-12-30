@@ -177,6 +177,9 @@ pub(super) fn contains(o: &Object, card: Id) -> bool {
 }
 
 fn supported(o: &Object) -> Result<()> {
+    if o.meld.is_some() {
+        return Err(unsupported("731.2", "meldComponent"));
+    }
     if o.status.face_down {
         return Err(unsupported("731.2e", "faceDownComponent"));
     }
