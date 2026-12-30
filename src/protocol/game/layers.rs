@@ -7,6 +7,10 @@ mod defining;
 mod subtypes;
 pub use copy::CopyExceptions;
 
+pub(super) fn creature_subtype(name: &str) -> Option<&'static str> {
+    subtypes::creatures().find(|s| s.eq_ignore_ascii_case(name))
+}
+
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Layer {
     Copy,
@@ -23,9 +27,10 @@ enum Layer {
 
 fn layer(change: &Modification) -> Layer {
     match change {
+        Modification::BorgArtifactCreature => Layer::Types,
         Modification::Copy(_) => Layer::Copy,
         Modification::Control(_) => Layer::Control,
-        Modification::ReplaceSubtype { .. } => Layer::Text,
+        Modification::ReplaceSubtype { .. } | Modification::ReplaceText(_) => Layer::Text,
         Modification::AddType(_) | Modification::RemoveType(_) | Modification::AddSubtype(_) => {
             Layer::Types
         }
@@ -44,6 +49,9 @@ fn layer(change: &Modification) -> Layer {
 
 pub(super) fn selects(selector: &Selector, object: &Object) -> bool {
     match selector {
+        Selector::AssimilatedWith { source, link } => {
+            object.status.assimilated.contains(&(*source, *link))
+        }
         Selector::All => true,
         Selector::Object(id) => *id == object.id,
         Selector::Controller(seat) => Some(*seat) == object.controller,
@@ -163,6 +171,18 @@ impl Field {
                 let object = &mut self.objects[j];
                 let face = &mut object.front;
                 match change {
+                    Modification::BorgArtifactCreature => {
+                        insert(&mut face.types, Kind::Artifact);
+                        insert(&mut face.types, Kind::Creature);
+                        let mut kept = Vec::new();
+                        for subtype in face.subtypes.drain(..) {
+                            if !subtypes::can_have(&[Kind::Creature], &subtype)? {
+                                kept.push(subtype);
+                            }
+                        }
+                        kept.push("Borg".to_owned());
+                        face.subtypes = kept;
+                    }
                     Modification::Copy(copy) => {
                         face.clone_from(copy);
                         definitions::copied(face)?;
@@ -172,6 +192,22 @@ impl Field {
                         self.silenced[j] = i < self.registered_effects;
                     }
                     Modification::Control(s) => object.controller = Some(*s),
+                    Modification::ReplaceText(text) => {
+                        face.keywords.clone_from(&text.keywords);
+                        face.protection.clone_from(&text.protection);
+                        face.enchant.clone_from(&text.enchant);
+                        face.abilities.clone_from(&text.abilities);
+                        face.triggers.clone_from(&text.triggers);
+                        face.spell.clone_from(&text.spell);
+                        face.mana_lane = text.mana_lane;
+                        face.morph.clone_from(&text.morph);
+                        face.disguise.clone_from(&text.disguise);
+                        face.grants_protection.clone_from(&text.grants_protection);
+                        face.mutate.clone_from(&text.mutate);
+                        face.additional_mutate.clone_from(&text.additional_mutate);
+                        face.definitions.clone_from(&text.definitions);
+                        self.silenced[j] = true;
+                    }
                     Modification::ReplaceSubtype { from, to } => {
                         marks.extend(replace_words(face, from, to)?);
                         for e in &mut self.effects {
@@ -304,7 +340,7 @@ impl Field {
     }
 }
 
-fn project(game: &Game, copy_only: bool, inspect: Option<Object>) -> Result<Vec<Object>> {
+fn project(game: &Game, through: Layer, inspect: Option<Object>) -> Result<Vec<Object>> {
     let mut effects = game.layers.clone();
     let mut objects: Vec<_> = game
         .objects
@@ -313,6 +349,25 @@ fn project(game: &Game, copy_only: bool, inspect: Option<Object>) -> Result<Vec<
         .cloned()
         .collect();
     for o in &mut objects {
+        if let Some(mate) = &o.status.melded {
+            let mana_value = if through == Layer::Copy {
+                0
+            } else {
+                o.front
+                    .mana_value
+                    .checked_add(mate.front.mana_value)
+                    .ok_or_else(capacity)?
+            };
+            o.front = o
+                .meld
+                .as_ref()
+                .and_then(|m| m.combined.as_deref())
+                .ok_or(Stop::InvalidState {
+                    reason: "missingCombinedFace",
+                })?
+                .clone();
+            o.front.mana_value = mana_value;
+        }
         if o.status.transformed {
             o.front = o.back.clone().ok_or(Stop::InvalidState {
                 reason: "missingBackFace",
@@ -392,6 +447,11 @@ fn project(game: &Game, copy_only: bool, inspect: Option<Object>) -> Result<Vec<
             for (i, o) in field.objects.iter_mut().enumerate() {
                 if o.zone == Zone::Battlefield && o.status.face_down {
                     o.front = Face {
+                        keywords: if o.status.concealed == Some(hidden22::Origin::Cloak) {
+                            vec![Keyword::WardTwo]
+                        } else {
+                            Vec::new()
+                        },
                         types: vec![Kind::Creature],
                         power: 2,
                         toughness: 2,
@@ -400,14 +460,17 @@ fn project(game: &Game, copy_only: bool, inspect: Option<Object>) -> Result<Vec<
                     field.silenced[i] = true;
                 }
             }
-            if copy_only {
-                break;
-            }
+        }
+        if part == through && matches!(part, Layer::Copy | Layer::Text) {
+            break;
         }
         if part == Layer::Types {
             for o in &mut field.objects {
                 if o.zone == Zone::Battlefield {
                     subtypes::intrinsic_mana(&mut o.front)?;
+                    if variant22::ring(game, o).is_some() {
+                        o.front.legendary = true;
+                    }
                 }
             }
         }
@@ -427,7 +490,7 @@ fn project(game: &Game, copy_only: bool, inspect: Option<Object>) -> Result<Vec<
 }
 
 pub(super) fn evaluate(game: &Game) -> Result<Vec<Object>> {
-    let mut field = project(game, false, None)?;
+    let mut field = project(game, Layer::Switch, None)?;
     for o in &field {
         if o.front.types.contains(&Kind::Battle) {
             for subtype in &o.front.subtypes {
@@ -442,7 +505,7 @@ pub(super) fn evaluate(game: &Game) -> Result<Vec<Object>> {
 }
 
 pub(super) fn inspect_card(game: &Game, card: Object) -> Result<Face> {
-    project(game, false, Some(card))?
+    project(game, Layer::Switch, Some(card))?
         .pop()
         .map(|o| o.front)
         .ok_or(Stop::InvalidState {
@@ -451,9 +514,13 @@ pub(super) fn inspect_card(game: &Game, card: Object) -> Result<Face> {
 }
 
 pub(super) fn copiable(game: &Game, id: Id) -> Result<Face> {
-    project(game, true, None)?
+    project(game, Layer::Copy, None)?
         .into_iter()
         .find(|o| o.id == id)
         .map(|o| o.front)
         .ok_or_else(|| illegal("707.2", "noBattlefieldOriginal"))
+}
+
+pub(super) fn text_snapshot(game: &Game) -> Result<Vec<Object>> {
+    project(game, Layer::Text, None)
 }

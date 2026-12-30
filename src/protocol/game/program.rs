@@ -13,6 +13,7 @@ pub enum TargetKind {
     Opponent,
     Spell,
     GraveyardCard,
+    ControlledLand,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -28,18 +29,34 @@ pub struct Cost {
     pub special: Vec<SpecialCost>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum SpecialCost {
-    Tap { kind: Option<Kind> },
-    Sacrifice { kind: Option<Kind> },
-    ExileGraveyard { kind: Option<Kind> },
-    Mill { count: u16 },
+    Resource22 {
+        instruction: Box<super::resource22::Payment>,
+    },
+    RevealHand {
+        kind: Option<Kind>,
+    },
+    Tap {
+        kind: Option<Kind>,
+    },
+    Sacrifice {
+        kind: Option<Kind>,
+    },
+    ExileGraveyard {
+        kind: Option<Kind>,
+    },
+    Mill {
+        count: u16,
+    },
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Ability {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub loyalty_debit: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub selection: Option<super::modes::Selection>,
     pub cost: Option<Cost>,
@@ -66,6 +83,10 @@ pub struct Proposal {
     pub mutate: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub half: Option<super::objects21::Half>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub airbend: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub back_face: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub selection: Option<super::modes::Choices>,
     pub mode: Option<usize>,
@@ -79,6 +100,8 @@ pub struct Proposal {
     pub discard: Vec<Id>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub special_objects: Vec<Id>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub waterbend: Vec<Vec<Id>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payment_order: Option<Vec<usize>>,
 }
@@ -86,6 +109,10 @@ pub struct Proposal {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub enum Subject {
+    BlightedCreature,
+    AmassedArmy,
+    ClashWinner,
+    RingBearer(Seat),
     Controller,
     Enchanted,
     DefendingPlayer,
@@ -99,6 +126,7 @@ pub enum Subject {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Change {
+    Time,
     GainLife,
     LoseLife,
     Damage,
@@ -137,6 +165,24 @@ pub struct RetargetInstruction {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Effect {
+    Resource22 {
+        instruction: Box<super::resource22::Instruction>,
+    },
+    Status22 {
+        instruction: Box<super::status22::Instruction>,
+    },
+    Variant22 {
+        instruction: Box<super::variant22::Instruction>,
+    },
+    Identity22 {
+        instruction: Box<super::identity22::Instruction>,
+    },
+    Hidden22 {
+        instruction: Box<super::hidden22::Instruction>,
+    },
+    Choices22 {
+        instruction: Box<super::choices22::Instruction>,
+    },
     Retarget {
         instruction: Box<RetargetInstruction>,
     },
@@ -213,6 +259,8 @@ pub enum Effect {
     },
     Sacrifice {
         subject: Subject,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        player: Option<Seat>,
     },
     Tap {
         subject: Subject,
@@ -289,6 +337,7 @@ pub enum Effect {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Selector {
+    AssimilatedWith { source: Id, link: u16 },
     All,
     Object(Id),
     Controller(Seat),
@@ -304,9 +353,11 @@ pub enum Selector {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Modification {
+    BorgArtifactCreature,
     Copy(Box<Face>),
     Control(Seat),
     ReplaceSubtype { from: String, to: String },
+    ReplaceText(Box<Face>),
     AddType(Kind),
     RemoveType(Kind),
     AddSubtype(String),
@@ -337,6 +388,7 @@ pub struct LayerEffect {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Rewrite {
+    DoubleDamageFrom(Id),
     Prevent,
     Reduce(u64),
     Add(u64),
@@ -366,7 +418,38 @@ pub struct Replacement {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Signal {
+    Investigated,
+    SacrificedClue,
+    Searched,
+    Shuffled,
+    Scried,
+    Surveilled,
+    Blights,
+    Proliferated,
+    Populated,
+    Bolstered,
+    Supported,
+    Adapted,
+    Explores,
+    Connives,
+    Amassed,
+    Clashed,
+    WonClash,
     Mutates,
+    Waterbend,
+    ExertedAttacker,
+    Opened,
+    Visited,
+    Tempted,
+    CompletedDungeon,
+    ChangesFace,
+    Airbends,
+    Earthbends,
+    Discovered,
+    ManifestedDread,
+    TurnedFaceUp,
+    Voted,
+    Revealed,
     DrawStep,
     BeginningCombat,
     EndCombat,
@@ -387,6 +470,8 @@ pub enum Signal {
 pub struct Trigger {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<TargetKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub into: Option<Selector>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub condition: Option<super::triggers::Condition>,
     pub event: Signal,

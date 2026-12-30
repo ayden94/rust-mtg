@@ -72,6 +72,7 @@ fn prepare(request: &Setup, decks: &[Deck]) -> Result<Tx> {
     }
     let commander = format == Format::Commander;
     let game = Game {
+        outside_cards: None,
         pending_commanders: vec![],
         batch_choices: false,
         permissions: vec![],
@@ -401,6 +402,8 @@ fn place_cards(tx: &mut Tx, owner: Seat, deck: Deck, deal: Deal) -> Result<()> {
             .and_then(Option::take)
             .ok_or(Stop::InvalidState { reason: "deal" })?;
         tx.game.objects.push(Object {
+            meld: None,
+            modal: false,
             id,
             card: id,
             owner,

@@ -9,23 +9,35 @@ pub(super) enum Component {
     Tap,
     Sacrifice,
     Discard,
-    Selected(SpecialCost, Id),
+    Selected(usize, Id),
+    Resource(usize, usize),
     Mill(u16),
 }
 
 pub(super) fn plan(tx: &mut Tx, cost: &Cost, p: &Proposal) -> Result<Vec<Component>> {
     let mut parts = Vec::new();
     let mut ids = p.special_objects.iter();
-    for &payment in &cost.special {
+    let mut bends = 0;
+    for (index, payment) in cost.special.iter().enumerate() {
         tx.spend()?;
         parts.push(match payment {
-            SpecialCost::Mill { count } => Component::Mill(count),
+            SpecialCost::Mill { count } => Component::Mill(*count),
+            SpecialCost::Resource22 { instruction } => {
+                let part = Component::Resource(index, bends);
+                if matches!(instruction.as_ref(), resource22::Payment::Waterbend { .. }) {
+                    bends += 1;
+                }
+                part
+            }
             _ => Component::Selected(
-                payment,
+                index,
                 *ids.next()
                     .ok_or_else(|| illegal("601.2h", "missingCostObject"))?,
             ),
         });
+    }
+    if p.waterbend.len() > bends {
+        return Err(illegal("701.67b", "extraWaterbend"));
     }
     if ids.next().is_some() {
         return Err(illegal("601.2h", "extraCostObject"));
@@ -78,7 +90,7 @@ pub(super) fn apply(
             let player = tx.game.player_mut(actor)?;
             player.mana = match debit(Settlement {
                 required: cost.required,
-                generic: cost.generic,
+                generic: resource22::balance(cost, p)?,
                 pool: player.mana,
                 paid: p.payment,
                 life: player.life,
@@ -90,6 +102,9 @@ pub(super) fn apply(
             };
         }
         Component::Life => {
+            if tx.game.player(actor)?.cant_lose_life {
+                return Err(illegal("119.8", "lifePayment"));
+            }
             if !affordable(tx.game.player(actor)?.life, cost.life) {
                 return Err(illegal("119.4", "lifePayment"));
             }
@@ -109,7 +124,7 @@ pub(super) fn apply(
         Component::Tap => tap(tx, &controlled(&tx.game, actor, payer.source)?)?,
         Component::Sacrifice => {
             let permanent = controlled(&tx.game, actor, payer.source)?;
-            move_card(tx, permanent.id, Zone::Graveyard, permanent.owner)?;
+            zones::sacrifice(tx, permanent.id)?;
         }
         Component::Discard => {
             let mut discarded = BTreeSet::new();
@@ -122,14 +137,43 @@ pub(super) fn apply(
                 move_card(tx, id, Zone::Graveyard, actor)?;
             }
         }
-        Component::Selected(payment, id) => selected(tx, actor, payment, id)?,
+        Component::Selected(index, id) => selected(tx, payer, cost.special[index].clone(), id)?,
+        Component::Resource(index, bend) => {
+            let SpecialCost::Resource22 { instruction } = &cost.special[index] else {
+                return Err(Stop::InvalidState { reason: "costPlan" });
+            };
+            let taps = p.waterbend.get(bend).map_or(&[][..], Vec::as_slice);
+            resource22::pay(tx, payer, instruction, taps)?;
+        }
         Component::Mill(count) => mill(tx, actor, count)?,
     }
     Ok(())
 }
 
-fn selected(tx: &mut Tx, actor: Seat, payment: SpecialCost, id: Id) -> Result<()> {
+fn selected(tx: &mut Tx, payer: &Payer<'_>, payment: SpecialCost, id: Id) -> Result<()> {
+    let actor = payer.actor;
     let rule = match payment {
+        SpecialCost::RevealHand { kind } => {
+            let card = tx.game.object(id)?;
+            if card.owner != actor
+                || card.zone != Zone::Hand
+                || card.token
+                || kind.is_some_and(|k| !card.front.types.contains(&k))
+            {
+                return Err(illegal("701.20a", "revealCostCard"));
+            }
+            choices22::disclose(tx, actor, id, None)?;
+            // A special turn-up action has no stack frame of its own.
+            if !payer.must_remain {
+                let frame = tx.game.stack.first_mut().ok_or(Stop::InvalidState {
+                    reason: "revealCostFrame",
+                })?;
+                if !frame.revealed.contains(&id) {
+                    frame.revealed.push(id);
+                }
+            }
+            "701.20a"
+        }
         SpecialCost::Tap { kind } | SpecialCost::Sacrifice { kind } => {
             let permanent = controlled(&tx.game, actor, id)?;
             if kind.is_some_and(|ty| !permanent.front.types.contains(&ty)) {
@@ -143,7 +187,7 @@ fn selected(tx: &mut Tx, actor: Seat, payment: SpecialCost, id: Id) -> Result<()
                 effects::set_tapped(tx, &permanent, true)?;
                 "701.26a"
             } else {
-                move_card(tx, id, Zone::Graveyard, permanent.owner)?;
+                zones::sacrifice(tx, id)?;
                 "701.21a"
             }
         }
@@ -160,7 +204,9 @@ fn selected(tx: &mut Tx, actor: Seat, payment: SpecialCost, id: Id) -> Result<()
             move_card(tx, id, Zone::Exile, actor)?;
             "701.13a"
         }
-        SpecialCost::Mill { .. } => return Err(Stop::InvalidState { reason: "costPlan" }),
+        SpecialCost::Mill { .. } | SpecialCost::Resource22 { .. } => {
+            return Err(Stop::InvalidState { reason: "costPlan" });
+        }
     };
     tx.emit(
         &["118.3", "601.2h", rule],

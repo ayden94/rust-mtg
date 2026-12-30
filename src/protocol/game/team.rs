@@ -320,13 +320,81 @@ impl Stage {
         Ok(())
     }
 
-    fn effect(&mut self, actor: Seat, effect: Effect) -> Result<()> {
+    fn proliferate(
+        &mut self,
+        actor: Seat,
+        choices: &mut impl Iterator<Item = usize>,
+    ) -> Result<()> {
+        side(actor)?;
+        let mut selected = Vec::new();
+        let mut recipients = Vec::new();
+        for (i, members) in SEATS.iter().enumerate() {
+            if self.state.teams[i].poison == 0 {
+                continue;
+            }
+            let mut heads = Vec::new();
+            for &seat in members {
+                self.spend()?;
+                let options = vec![Value::Null, json!({"player":seat})];
+                let index = choices.next().ok_or(Stop::ChoiceRequired {
+                    shown: Vec::new(),
+                    rule: "701.34a",
+                    actor,
+                    options,
+                })?;
+                match index {
+                    0 => (),
+                    1 => heads.push(seat),
+                    _ => return Err(illegal("701.34a", "invalidChoice")),
+                }
+            }
+            selected.extend_from_slice(&heads);
+            let pick = if heads.len() == 2 {
+                choices.next().ok_or_else(|| Stop::ChoiceRequired {
+                    shown: Vec::new(),
+                    rule: "701.34b",
+                    actor,
+                    options: members.map(|seat| json!(seat)).to_vec(),
+                })?
+            } else {
+                0
+            };
+            if let Some(&first) = heads.first() {
+                let seat =
+                    crate::judge_exceptions22::poison_recipient(first, heads.get(1).copied(), pick)
+                        .ok_or_else(|| illegal("701.34b", "invalidChoice"))?;
+                recipients.push(seat);
+            }
+        }
+        for &seat in &recipients {
+            self.poison(seat, 1, true)?;
+        }
+        self.emit(
+            &["701.34a", "701.34b", "810.10d"],
+            "proliferate",
+            json!({"player":actor,"selected":selected,"recipients":recipients}),
+        );
+        Ok(())
+    }
+
+    fn effect(
+        &mut self,
+        actor: Seat,
+        effect: Effect,
+        choices: &mut impl Iterator<Item = usize>,
+    ) -> Result<()> {
         let player = |subject| match subject {
             Subject::Controller => Ok(actor),
             Subject::Player(seat) => Ok(seat),
             _ => Err(unsupported("810.5", "nonPlayerSubject")),
         };
         match effect {
+            Effect::Perform { instruction } => match *instruction {
+                mechanics::Instruction::Proliferate { subject } => {
+                    self.proliferate(player(subject)?, choices)
+                }
+                _ => Err(unsupported("810.5", "teamEffect")),
+            },
             Effect::Change {
                 subject,
                 kind,
@@ -388,7 +456,7 @@ impl Stage {
             TeamAction::Apply { effects } => {
                 for effect in effects {
                     self.spend()?;
-                    self.effect(actor, effect)?;
+                    self.effect(actor, effect, &mut choices)?;
                     if self.state.outcome.is_some() {
                         break;
                     }
@@ -416,6 +484,7 @@ impl Stage {
                 let members = SEATS[side(player)?];
                 let selected = if both {
                     let choice = choices.next().ok_or_else(|| Stop::ChoiceRequired {
+                        shown: Vec::new(),
                         rule: "810.9d",
                         actor: members[0],
                         options: members.map(|seat| json!(seat)).to_vec(),

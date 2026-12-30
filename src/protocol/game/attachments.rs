@@ -184,7 +184,7 @@ fn kind(face: &Face) -> Attachment {
     }
 }
 
-fn matches_quality(source: &Face, q: &Quality) -> bool {
+pub(super) fn matches_quality(source: &Face, q: &Quality) -> bool {
     match q {
         Quality::Color(c) => source.colors.contains(c),
         Quality::Type(t) => source.types.contains(t),

@@ -26,13 +26,17 @@ fn place(zone: Zone) -> Place {
 
 // Ability programs can contain arbitrary object references and nested faces.
 // Keep even inspectable cards on the same nonrecursive allowlist.
-fn face(f: &Face) -> Value {
-    json!({
+pub(super) fn face(f: &Face) -> Value {
+    let mut value = json!({
         "name":f.name, "types":f.types, "subtypes":f.subtypes, "colors":f.colors,
         "legendary":f.legendary, "world":f.world, "keywords":f.keywords,
         "power":f.power, "toughness":f.toughness, "loyalty":f.loyalty,
         "defense":f.defense, "manaValue":f.mana_value, "manaLane":f.mana_lane
-    })
+    });
+    if let Some(cost) = &f.mana_cost {
+        value["manaCost"] = json!(cost);
+    }
+    value
 }
 
 fn characteristics(raw: &Object, current: &Object) -> Value {
@@ -77,6 +81,9 @@ fn project(game: &Game, viewer: Seat) -> Result<Value> {
     let mut objects = Vec::new();
     let mut public = HashMap::new();
     for raw in &game.objects {
+        if variant22::in_deck(game, raw) {
+            continue;
+        }
         let current = if raw.zone == Zone::Battlefield {
             *evaluated.get(&raw.id).ok_or(Stop::InvalidState {
                 reason: "missingPermanent",
@@ -93,7 +100,13 @@ fn project(game: &Game, viewer: Seat) -> Result<Value> {
             status.face_down,
             game.outcome.is_some(),
         );
-        if matches!(access, Visibility::Count) {
+        let access = if choices22::public(game, raw.id) {
+            Visibility::Inspect
+        } else {
+            access
+        };
+        let revealed = raw.zone == Zone::Hand && resource22::revealed(game, raw);
+        if matches!(access, Visibility::Count) && !revealed {
             continue;
         }
         let mut object = json!({
@@ -105,7 +118,7 @@ fn project(game: &Game, viewer: Seat) -> Result<Value> {
             objects21::describe(raw, &mut projected, face);
             object["characteristics"] = projected;
         }
-        if matches!(access, Visibility::Inspect) {
+        if matches!(access, Visibility::Inspect) || revealed {
             object["front"] = if raw.split.is_some() {
                 object["characteristics"].clone()
             } else {
@@ -121,6 +134,9 @@ fn project(game: &Game, viewer: Seat) -> Result<Value> {
             }
         }
         if raw.zone == Zone::Battlefield {
+            if let Some(origin) = status.concealed {
+                object["concealed"] = json!(origin);
+            }
             object["permanent"] = json!({
                 "tapped":status.tapped, "damage":status.damage, "plus":status.plus,
                 "minus":status.minus, "loyalty":status.loyalty, "defense":status.defense
@@ -129,6 +145,12 @@ fn project(game: &Game, viewer: Seat) -> Result<Value> {
                 object["characteristics"]["defense"] = json!(status.defense);
                 object["permanent"]["protector"] = json!(status.protector);
             }
+            if status.harnessed {
+                object["permanent"]["harnessed"] = json!(true);
+            }
+        }
+        if status.time > 0 {
+            object["time"] = json!(status.time);
         }
         if raw.zone != Zone::Hand {
             public.insert(raw.id, objects.len());

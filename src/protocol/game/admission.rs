@@ -16,6 +16,10 @@ pub(super) fn contains_division(program: &[Effect]) -> bool {
 fn nested_division(effect: &Effect) -> bool {
     match effect {
         Effect::Optional { effects } => contains_division(effects),
+        Effect::Perform { instruction } => match instruction.as_ref() {
+            mechanics::Instruction::PayBlight { effects, .. } => contains_division(effects),
+            _ => false,
+        },
         Effect::Random { instruction } => instruction.contains_division(),
         _ => false,
     }
@@ -40,6 +44,19 @@ impl Frame {
 }
 
 pub(super) fn validate_face(face: &Face) -> Result<()> {
+    if face.lights.as_ref().is_some_and(|lights| {
+        lights.iter().any(|d| !(1..=6).contains(d))
+            || lights.iter().collect::<HashSet<_>>().len() != lights.len()
+    }) {
+        return Err(invalid("attractionLights"));
+    }
+    if face
+        .spell
+        .as_ref()
+        .is_some_and(|a| a.loyalty_debit.is_some())
+    {
+        return Err(invalid("spellLoyaltyAbility"));
+    }
     if face.mana_lane.is_some_and(|n| n >= 6) || face.colors.iter().any(|&c| c >= 5) {
         return Err(invalid("color"));
     }
@@ -139,10 +156,81 @@ impl Game {
             {
                 return Err(invalid("permanentLink"));
             }
+            if object.zone != Zone::Battlefield
+                && (object.status.harnessed || !object.status.exerted_by.is_empty())
+            {
+                return Err(invalid("permanentDesignation"));
+            }
+            let mut exertions = HashSet::new();
+            for &seat in &object.status.exerted_by {
+                self.player(seat)?;
+                if !exertions.insert(seat) {
+                    return Err(invalid("duplicateExertion"));
+                }
+            }
+            if object.status.airbent && (object.token || object.zone != Zone::Exile)
+                || (!object.status.earthbent.is_empty() || !object.status.assimilated.is_empty())
+                    && object.zone != Zone::Battlefield
+                || object.status.earthbent.iter().any(|(source, seat)| {
+                    *source >= self.next_id || usize::from(*seat) >= self.players.len()
+                })
+                || object
+                    .status
+                    .assimilated
+                    .iter()
+                    .any(|(source, _)| *source == 0 || *source >= self.next_id)
+                || object.meld.is_some() && (object.back.is_some() || object.status.transformed)
+            {
+                return Err(invalid("identity22Status"));
+            }
+            if let Some(face) = object.meld.as_ref().and_then(|m| m.combined.as_ref()) {
+                validate_face(face)?;
+            }
+            if let Some(mate) = &object.status.melded {
+                if object.zone != Zone::Battlefield
+                    || object.token
+                    || object.commander
+                    || mate.zone != Zone::Exile
+                    || mate.owner != object.owner
+                    || mate.token
+                    || mate.commander
+                    || mate.back.is_some()
+                    || mate.status.melded.is_some()
+                    || mate.controller.is_some()
+                    || !cards.insert(mate.card)
+                    || mate.id == 0
+                    || mate.id >= self.next_id
+                    || !objects.insert(mate.id)
+                    || !object
+                        .meld
+                        .as_ref()
+                        .zip(mate.meld.as_ref())
+                        .is_some_and(|(a, b)| {
+                            a.combined.is_some() && b.combined.is_none() && a.pair == b.pair
+                        })
+                {
+                    return Err(invalid("meldIdentity"));
+                }
+                validate_face(&mate.front)?;
+            }
+            if object.status.concealed.is_some()
+                && (object.zone != Zone::Battlefield || !object.status.face_down || object.token)
+            {
+                return Err(invalid("concealedOrigin"));
+            }
+            if object.status.time > 0 && !matches!(object.zone, Zone::Battlefield | Zone::Exile)
+                || object
+                    .status
+                    .loyalty_turn
+                    .is_some_and(|n| n == 0 || n > self.turn || object.zone != Zone::Battlefield)
+            {
+                return Err(invalid("timeOrLoyalty"));
+            }
             let controlled = matches!(object.zone, Zone::Battlefield | Zone::Stack);
             if object.controller.is_some() != controlled
                 || object.controller.is_some_and(|seat| !self.live(seat))
                 || (object.status.transformed && object.back.is_none())
+                || (object.modal && object.back.is_none())
             {
                 return Err(invalid("controllerOrFace"));
             }
@@ -170,6 +258,7 @@ impl Game {
             } else if object.status.half.is_some() {
                 return Err(invalid("unexpectedHalf"));
             }
+            status22::validate(self, object)?;
             if let Some(back) = &object.back {
                 validate_face(back)?;
             }
@@ -188,6 +277,20 @@ impl Game {
         {
             return Err(invalid("pendingTarget"));
         }
+        for outside in self.outside_cards.iter().flatten() {
+            self.player(outside.owner)?;
+            if outside.card == 0
+                || !cards.insert(outside.card)
+                || self.players.iter().any(|p| {
+                    p.commander_damage.contains_key(&outside.card)
+                        || p.commander_casts.contains_key(&outside.card)
+                })
+            {
+                return Err(invalid("outsideCardIdentity"));
+            }
+            validate_face(&outside.front)?;
+            definitions::validate(&outside.front)?;
+        }
         if cards.len() > 4096 {
             return Err(capacity());
         }
@@ -203,6 +306,18 @@ impl Game {
             }
             if frame.battle_trigger && frame.spell {
                 return Err(invalid("battleTrigger"));
+            }
+            if frame.ward_key.is_some_and(|id| {
+                frame.spell || id == 0 || id >= self.next_id || !objects.insert(id)
+            }) {
+                return Err(invalid("wardAbilityIdentity"));
+            }
+            if frame
+                .revealed
+                .iter()
+                .any(|&id| id == 0 || id >= self.next_id)
+            {
+                return Err(invalid("revealedIdentity"));
             }
             if !frame.target_groups.is_empty() && frame.target_groups.len() != frame.targets.len() {
                 return Err(invalid("targetGroups"));
@@ -289,6 +404,15 @@ impl Game {
             }
         }
         ids.clear();
+        for r in &self.replacements {
+            if matches!(r.rewrite, Rewrite::DoubleDamageFrom(_)) && self.range.is_some() {
+                return Err(unsupported("801.13a", "doubleDamageRange"));
+            }
+            if matches!(r.rewrite, Rewrite::DoubleDamageFrom(id) if id == 0 || id >= self.next_id || r.kind != Change::Damage)
+            {
+                return Err(invalid("damageSourceReplacement"));
+            }
+        }
         if self.replacements.iter().any(|r| !ids.insert(r.id)) {
             return Err(invalid("replacementIdentity"));
         }
@@ -306,6 +430,7 @@ impl Game {
         shields::validate(self)?;
         defenders::validate(self)?;
         entry::validate(self)?;
+        variant22::validate(self)?;
         Ok(())
     }
 

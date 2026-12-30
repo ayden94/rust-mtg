@@ -112,6 +112,10 @@ fn run(tx: &mut Tx, frame: &Frame, branch: &[Effect]) -> Result<()> {
         let nested = Frame {
             pending_target: None,
             battle_trigger: frame.battle_trigger,
+            resources: frame.resources.clone(),
+            announced_x: frame.announced_x,
+            ward_key: None,
+            revealed: Vec::new(),
             transform_epoch: frame.transform_epoch,
             target_groups: Vec::new(),
             target_group_ids: Vec::new(),

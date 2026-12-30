@@ -60,12 +60,17 @@ fn permitted(game: &Game, field: &[Object], change: &Adjustment) -> Result<bool>
             let p = game.player(*seat)?;
             Ok(!p.lost
                 && !(change.kind == Change::GainLife && p.cant_gain_life)
+                && !(change.kind == Change::LoseLife && p.cant_lose_life)
                 && !(change.kind == Change::Draw
                     && (p.cant_draw || p.draw_limit.is_some_and(|limit| p.draws >= limit))))
         }
+        (Target::Object(id), Change::Time) => Ok(game
+            .objects
+            .iter()
+            .any(|o| o.id == *id && matches!(o.zone, Zone::Battlefield | Zone::Exile))),
         (Target::Object(id), Change::Plus | Change::Minus | Change::Loyalty | Change::Defense) => {
-            if field.iter().any(|o| o.id == *id) {
-                Ok(true)
+            if let Some(o) = field.iter().find(|o| o.id == *id) {
+                Ok(change.kind != Change::Minus || !o.status.cant_receive_minus)
             } else if game.objects.iter().any(|o| o.id == *id) {
                 Err(unsupported("122.1", "nonbattlefieldCounters"))
             } else {
@@ -170,6 +175,7 @@ fn replacements(
         tx.spend()?;
         let r = &tx.game.replacements[index];
         if r.kind == change.kind
+            && !matches!(r.rewrite, Rewrite::DoubleDamageFrom(id) if change.source != Some(id))
             && !used.contains(&r.id)
             && r.target.as_ref().is_none_or(|t| t == &change.target)
             && r.source.is_none_or(|id| field.iter().any(|o| o.id == id))
@@ -198,10 +204,14 @@ fn rewrite(
         tx.game.replacements.remove(index);
     }
     let rule = match r.rewrite {
+        Rewrite::DoubleDamageFrom(_) => "701.10g",
         Rewrite::Prevent | Rewrite::Reduce(_) if change.kind == Change::Damage => "615.6",
         _ => "614.6",
     };
     match r.rewrite {
+        Rewrite::DoubleDamageFrom(_) => {
+            change.amount = change.amount.checked_mul(2).ok_or_else(capacity)?
+        }
         Rewrite::Prevent => change.amount = 0,
         Rewrite::Reduce(n) => change.amount = remaining(change.amount, n),
         Rewrite::Add(n) => change.amount = change.amount.checked_add(n).ok_or_else(capacity)?,
@@ -245,6 +255,12 @@ fn process(tx: &mut Tx, mut work: Vec<Pending>, mut batch: Option<&mut Lifelink>
                 break;
             }
             let actor = recipient(&field, &change.target)
+                .or_else(|| match change.target {
+                    Target::Object(id) if change.kind == Change::Time => {
+                        tx.game.object(id).ok().map(|o| o.owner)
+                    }
+                    _ => None,
+                })
                 .ok_or_else(|| unsupported("616.1", "missingAffectedPlayer"))?;
             let eligible = replacements(tx, &field, &change, &used)?;
             let shields = prevention::eligible(tx, &field, &change)?;
@@ -373,6 +389,7 @@ fn commit(
                 Change::Minus => &mut s.minus,
                 Change::Loyalty => &mut s.loyalty,
                 Change::Defense => &mut s.defense,
+                Change::Time => &mut s.time,
                 _ => return Err(unsupported("122.1", "counterType")),
             };
             *counter = counter.checked_add(n).ok_or_else(capacity)?;
@@ -403,6 +420,11 @@ fn damage(
         Target::Player(_) => None,
     };
     observe(tx, field, Signal::Damage, controller, c.source, related)?;
+    if c.combat && matches!(c.target, Target::Player(_)) {
+        if let Some(o) = source {
+            variant22::hit(tx, controller, o);
+        }
+    }
     tx.emit(
         &["120.4b"],
         "damage",

@@ -25,6 +25,12 @@ for the difference between a regression and a kernel guarantee.
 
 ## Which count answers your question?
 
+For CR 701 use the [action ledger](actions701.tsv) and its
+[executable check](../docs/actions.md). It tracks observed operations by
+heading and records the limits on lettered clauses. It does not promote
+historical audit rows, count an example as a proof, or amend the pinned
+M18 snapshot.
+
 | Question | JSON field | Scope |
 | --- | --- | --- |
 | How many clauses are in this edition? | `total.clauses` | 3,183 numbered clauses, not headings. |

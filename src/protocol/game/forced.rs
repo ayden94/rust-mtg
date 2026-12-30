@@ -116,6 +116,7 @@ fn check(request: &Request, fuel: &mut u64) -> Result<Value> {
                 .find(|&p| !declined[usize::from(p)])
                 .ok_or_else(|| unknown("noResponder"))?;
             Err(Stop::ChoiceRequired {
+                shown: Vec::new(),
                 actor,
                 rule: "733.5",
                 options: vec![json!("intervene"), json!("decline")],

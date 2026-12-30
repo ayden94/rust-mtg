@@ -45,7 +45,34 @@ fn tap(tx: &mut Tx, source: &Object) -> Result<()> {
 
 pub(super) fn mana(tx: &mut Tx, actor: Seat, source: Id) -> Result<()> {
     priority(&tx.game, actor, false)?;
+    payment_mana(tx, actor, source)
+}
+
+pub(super) fn payment_mana(tx: &mut Tx, actor: Seat, source: Id) -> Result<()> {
     let permanent = controlled(&tx.game, actor, source)?;
+    status22::can_activate(&permanent)?;
+    if permanent
+        .front
+        .keywords
+        .contains(&Keyword::SacrificeForColor)
+    {
+        if permanent.front.mana_lane.is_some() {
+            return Err(unsupported("605.3a", "multipleManaAbilities"));
+        }
+        tap(tx, &permanent)?;
+        zones::sacrifice(tx, source)?;
+        let lane = tx.choose(actor, "111.10a", (0..5).map(|i| json!(i)).collect())?;
+        let pool = &mut tx.game.player_mut(actor)?.mana;
+        pool[lane] =
+            crate::judge_keywords::colored_credit(lane, pool[lane]).ok_or_else(capacity)?;
+        tx.emit(
+            &["111.10a", "701.21a", "605.3b"],
+            "manaAbility",
+            json!({"actor":actor,"source":source,"lane":lane}),
+        );
+        // Only independent tap-only activations can be retained by ID.
+        return Ok(());
+    }
     let lane = permanent
         .front
         .mana_lane
@@ -76,6 +103,10 @@ fn frame(
     let mut frame = Frame {
         pending_target: None,
         battle_trigger: false,
+        resources: Vec::new(),
+        announced_x: a.variable.then_some(p.x),
+        ward_key: None,
+        revealed: Vec::new(),
         transform_epoch: (!spell).then_some(origin.status.transforms),
         condition: None,
         resolved_targets: None,
@@ -115,6 +146,9 @@ fn frame(
         _ => return Err(illegal("601.2d", "division")),
     }
     for effect in &frame.effects {
+        if let Effect::Identity22 { instruction } = effect {
+            instruction.targeting(&frame)?;
+        }
         if let Effect::Perform { instruction } = effect {
             if let mechanics::Instruction::Support { count } = instruction.as_ref() {
                 mechanics::validate_support(&frame, *count)?;
@@ -190,6 +224,7 @@ pub(super) fn price(
                 .ok_or_else(|| illegal("601.2b", "additional"))?,
         )?;
     }
+    resource22::include_mana(&mut cost)?;
     cost.generic = crate::judge_casting::generic(crate::judge_casting::Price {
         base: cost.generic,
         variable: p.x,
@@ -235,7 +270,11 @@ pub(super) fn pay(tx: &mut Tx, payer: Payer<'_>, cost: &Cost, p: &Proposal) -> R
             .iter()
             .filter_map(|part| match part {
                 payments::Component::Sacrifice => Some(payer.source),
-                payments::Component::Selected(SpecialCost::Sacrifice { .. }, id) => Some(*id),
+                payments::Component::Selected(index, id)
+                    if matches!(cost.special[*index], SpecialCost::Sacrifice { .. }) =>
+                {
+                    Some(*id)
+                }
                 _ => None,
             })
             .collect();
@@ -252,13 +291,35 @@ pub(super) fn pay(tx: &mut Tx, payer: Payer<'_>, cost: &Cost, p: &Proposal) -> R
         if !activated.insert(id) {
             return Err(illegal("601.2g", "duplicateManaSource"));
         }
-        mana(tx, actor, id)?;
+        payment_mana(tx, actor, id)?;
     }
     if p.discard.len() != usize::from(cost.discard) {
         return Err(illegal("601.2h", "discardCount"));
     }
+    // A Waterbend component and the common mana debit can occur in
+    // either order. Observe payment only once both have succeeded.
+    let mut debited = false;
+    let mut pending = 0usize;
     for component in plan {
         payments::apply(tx, &payer, cost, p, component)?;
+        match component {
+            payments::Component::Mana => debited = true,
+            payments::Component::Resource(i, _)
+                if matches!(
+                    &cost.special[i], SpecialCost::Resource22 { instruction }
+                        if matches!(instruction.as_ref(), resource22::Payment::Waterbend { .. })
+                ) =>
+            {
+                pending += 1
+            }
+            _ => {}
+        }
+        if debited {
+            for _ in 0..pending {
+                resource22::signal(tx, actor)?;
+            }
+            pending = 0;
+        }
     }
     tx.emit(
         &["601.2h"],
@@ -281,28 +342,75 @@ fn move_card(tx: &mut Tx, id: Id, zone: Zone, player: Seat) -> Result<Id> {
 }
 
 pub(super) fn cast(tx: &mut Tx, actor: Seat, id: Id, proposal: Proposal) -> Result<()> {
+    cast_in_window(tx, actor, id, proposal, None)
+}
+
+pub(super) fn cast_in_window(
+    tx: &mut Tx,
+    actor: Seat,
+    id: Id,
+    proposal: Proposal,
+    discover: Option<u64>,
+) -> Result<()> {
     let mut card = tx.game.object(id)?.clone();
+    if !crate::judge_stage22::compatible_costs(
+        proposal.alternative.is_some(),
+        discover.is_some(),
+        proposal.airbend,
+        proposal.mutate,
+    ) {
+        return Err(illegal("118.9a", "multipleAlternativeCosts"));
+    }
     objects21::select(&mut card, proposal.half)?;
+    if proposal.back_face {
+        card.front = card
+            .back
+            .as_ref()
+            .filter(|_| card.modal)
+            .ok_or_else(|| illegal("712.8b", "notModalBack"))?
+            .clone();
+    }
     let command =
         card.zone == Zone::Command && card.commander && tx.game.variant == Variant::Commander;
-    let flash = modes::casting_window(tx, actor, &card, &proposal, command)?;
+    let flash = modes::casting_window(tx, actor, &card, &proposal, command, discover.is_some())?;
     let player = tx.game.player(actor)?;
     if card.front.types.contains(&Kind::Land) {
         return Err(illegal("305.9", "landSpell"));
     }
-    let a = card.front.spell.as_ref().cloned().unwrap_or_default();
+    let mut a = card.front.spell.as_ref().cloned().unwrap_or_default();
+    if a.cost.is_none() {
+        a.cost = card.front.mana_cost.as_ref().map(|cost| Cost {
+            required: cost.required,
+            generic: cost.generic,
+            ..Cost::default()
+        });
+    }
+    if proposal.airbend {
+        if a.selection.is_some() {
+            return Err(unsupported("601.2b", "airbendConditionalCosts"));
+        }
+        a.cost = Some(Cost {
+            generic: 2,
+            ..Cost::default()
+        });
+    }
     if a.selection.is_some() && proposal.alternative.is_some() && a.variable && proposal.x != 0 {
         return Err(illegal("107.3b", "alternativeWithoutX"));
     }
-    let a = if proposal.mutate {
-        objects21::mutation(&card, a, &proposal)?
-    } else {
-        a
-    };
+    if proposal.mutate {
+        a = objects21::mutation(&card, a, &proposal)?;
+    }
     let instant = flash
         || card.front.types.contains(&Kind::Instant)
         || card.front.keywords.contains(&Keyword::Flash);
-    priority(&tx.game, actor, !instant || a.sorcery_only)?;
+    if discover.is_some() {
+        if card.zone != Zone::Exile || card.owner != actor || proposal.x != 0 || a.sorcery_only {
+            return Err(illegal("701.57a", "discoverCastWindow"));
+        }
+        a.cost = Some(Cost::default());
+    } else {
+        priority(&tx.game, actor, !instant || a.sorcery_only)?;
+    }
     let count = player.commander_casts.get(&card.card).copied().unwrap_or(0);
     let tax = if command {
         count.checked_mul(2).ok_or_else(capacity)?
@@ -319,11 +427,23 @@ pub(super) fn cast(tx: &mut Tx, actor: Seat, id: Id, proposal: Proposal) -> Resu
             json!({"source":source,"half":half}),
         );
     }
-    let (f, costs) = frame(tx, actor, source, &card, Some(tax), &a, &proposal)?;
+    tx.game.object_mut(source)?.status.transformed = proposal.back_face;
+    if let Some(limit) = discover {
+        let face = definitions::inspect(&tx.game, source)?;
+        if !crate::judge_hidden22::discover_hit(
+            face.types.contains(&Kind::Land),
+            face.mana_value,
+            limit,
+        ) {
+            return Err(illegal("701.57a", "resultingSpellValue"));
+        }
+    }
+    let (mut f, costs) = frame(tx, actor, source, &card, Some(tax), &a, &proposal)?;
     if proposal.mutate && objects21::host(&tx.game, &f)?.is_none() {
         return Err(illegal("702.140a", "mutateTarget"));
     }
     attachments::aura_cast(&tx.game, &card.front, &f)?;
+    hidden22::ward_targets(tx, &mut f, &[])?;
     tx.game.stack.insert(0, f.clone());
     let cost = lock(tx, &a, &proposal, tax, &costs)?;
     pay(tx, (&f).into(), &cost, &proposal)?;
@@ -364,6 +484,12 @@ pub(super) fn activate(
     if proposal.half.is_some() {
         return Err(illegal("709.3", "notCasting"));
     }
+    if proposal.airbend {
+        return Err(illegal("701.65a", "notCasting"));
+    }
+    if proposal.back_face {
+        return Err(illegal("712.8b", "backFaceNotCast"));
+    }
     let origin = match tx.game.objects.iter().find(|o| o.id == source) {
         Some(o) if o.split.is_some() && o.owner == actor && o.controller.is_none() => {
             let mut origin = o.clone();
@@ -382,6 +508,7 @@ pub(super) fn activate(
         }
         _ => controlled(&tx.game, actor, source)?,
     };
+    status22::can_activate(&origin)?;
     let a = origin
         .front
         .abilities
@@ -398,11 +525,37 @@ pub(super) fn activate(
     {
         return Err(unsupported("702.6a", "equipProfile"));
     }
-    priority(&tx.game, actor, a.sorcery_only || equip)?;
+    priority(
+        &tx.game,
+        actor,
+        a.sorcery_only || equip || a.loyalty_debit.is_some(),
+    )?;
     modes::activation_zone(tx, &origin, a)?;
-    let (f, costs) = frame(tx, actor, source, &origin, None, a, &proposal)?;
+    let (mut f, costs) = frame(tx, actor, source, &origin, None, a, &proposal)?;
+    hidden22::ward_targets(tx, &mut f, &[])?;
     tx.game.stack.insert(0, f.clone());
+    if matches!(origin.zone, Zone::Hand | Zone::Library) {
+        choices22::disclose(tx, actor, source, None)?;
+        tx.game.stack[0].revealed.push(source);
+    }
     let cost = lock(tx, a, &proposal, 0, &costs)?;
+    if let Some(debit) = a.loyalty_debit {
+        if origin.zone != Zone::Battlefield {
+            return Err(illegal("606.3", "loyaltyPermanent"));
+        }
+        let turn = tx.game.turn;
+        let status = &mut tx.game.object_mut(source)?.status;
+        let used = status.loyalty_turn == Some(turn);
+        status.loyalty = crate::judge_choices22::pay_loyalty(status.loyalty, debit, used)
+            .ok_or_else(|| {
+                if used {
+                    illegal("606.3", "loyaltyAlreadyActivated")
+                } else {
+                    illegal("606.6", "insufficientLoyalty")
+                }
+            })?;
+        status.loyalty_turn = Some(turn);
+    }
     pay(tx, (&f).into(), &cost, &proposal)?;
     tx.emit(
         &["602.2b"],
@@ -448,7 +601,11 @@ pub(super) fn resolve_top(tx: &mut Tx) -> Result<()> {
         return faces::resolve(tx, f.source, f.controller);
     }
     if resolves {
+        let mark = tx.disclosures.len();
+        tx.disclosures
+            .extend(f.revealed.iter().map(|&id| (id, None)));
         effects::resolve(tx, &f)?;
+        tx.disclosures.truncate(mark);
     }
     if f.spell {
         // An instruction on the resolving spell can move that spell itself.
@@ -458,14 +615,15 @@ pub(super) fn resolve_top(tx: &mut Tx) -> Result<()> {
             .iter()
             .find(|o| o.id == f.source && o.zone == Zone::Stack)
         {
-            let permanent = !card.front.types.contains(&Kind::Instant)
-                && !card.front.types.contains(&Kind::Sorcery);
+            let face = card.stack_face();
+            let permanent =
+                !face.types.contains(&Kind::Instant) && !face.types.contains(&Kind::Sorcery);
             let (zone, player) = if resolves && permanent {
                 (Zone::Battlefield, f.controller)
             } else {
                 (Zone::Graveyard, card.owner)
             };
-            if zone == Zone::Battlefield && card.front.enchant.is_some() {
+            if zone == Zone::Battlefield && face.enchant.is_some() {
                 let [target] = f.targets.as_slice() else {
                     return Err(unsupported("608.3c", "auraTarget"));
                 };

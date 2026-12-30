@@ -32,6 +32,8 @@ fn ordinary(tx: &mut Tx, field: &[Object], occurrence: &Occurrence) -> Result<()
         for trigger in &source.front.triggers {
             tx.spend()?;
             if trigger.event != occurrence.event
+                || trigger.event == Signal::ExertedAttacker && object != Some(source.id)
+                || !triggers::face_matches(trigger, field, occurrence)
                 || trigger.itself && object != Some(source.id)
                 || trigger.controlled && occurrence.actor != controller
             {
@@ -48,6 +50,10 @@ fn ordinary(tx: &mut Tx, field: &[Object], occurrence: &Occurrence) -> Result<()
             tx.game.waiting.push(Frame {
                 pending_target: trigger.target,
                 battle_trigger: source.front.types.contains(&Kind::Battle),
+                resources: Vec::new(),
+                announced_x: None,
+                ward_key: None,
+                revealed: Vec::new(),
                 transform_epoch: None,
                 target_groups: Vec::new(),
                 target_group_ids: Vec::new(),
@@ -194,7 +200,7 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
             }
         }
         if let Some(rule) = permanent_rule(&tx.game, o)? {
-            burial.insert(o.id, rule);
+            burial.entry(o.id).or_insert(rule);
         }
         if o.front.legendary && !o.front.name.is_empty() {
             let controller = o.controller.ok_or(Stop::InvalidState {
@@ -215,7 +221,7 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
         let tied = worlds[worlds.len() - 2].0 == newest.0;
         for (_, id) in worlds {
             if tied || id != newest.1 {
-                burial.entry(id).or_insert("704.5k");
+                burial.insert(id, "704.5k");
             }
         }
     }
@@ -251,7 +257,7 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
         {
             let keep = tx.choose(seat, "704.5j", ids.iter().map(|id| json!(id)).collect())?;
             for &id in ids.iter().filter(|&&id| id != ids[keep]) {
-                burial.entry(id).or_insert("704.5j");
+                burial.insert(id, "704.5j");
             }
         }
         if tx.game.variant == Variant::Commander {
@@ -298,6 +304,16 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
     for (id, rule) in detach {
         attachments::detach(tx, id, rule)?;
         changed = true;
+    }
+    // Multiple affected controllers choose between replacements in APNAP order.
+    for &seat in &order {
+        for o in field.iter().filter(|o| o.controller == Some(seat)) {
+            if matches!(burial.get(&o.id), Some(&"704.5g" | &"704.5h"))
+                && status22::regenerate(tx, o)?
+            {
+                burial.remove(&o.id);
+            }
+        }
     }
     for o in field {
         tx.spend()?;
@@ -410,7 +426,7 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
 // outside command, a counter pair, an attachment or a missing/illegal
 // protector. Later components may grow when earlier
 // ones shrink (notably when a commander dies), so compare lexicographically.
-fn rank(game: &Game, field: &[Object]) -> (usize, usize, usize, usize, usize, usize, usize) {
+fn rank(game: &Game, field: &[Object]) -> (usize, usize, usize, usize, usize, usize, usize, usize) {
     (
         game.players.iter().filter(|p| !p.lost).count(),
         game.objects
@@ -434,6 +450,10 @@ fn rank(game: &Game, field: &[Object]) -> (usize, usize, usize, usize, usize, us
             .iter()
             .filter(|o| defenders::needs_protector(game, o))
             .count(),
+        game.objects
+            .iter()
+            .filter(|o| o.status.damage != 0 || o.status.deathtouch)
+            .count(),
     )
 }
 
@@ -442,6 +462,7 @@ pub(super) fn stabilize(tx: &mut Tx) -> Result<()> {
     while tx.game.outcome.is_none() {
         tx.spend()?;
         let next_start = tx.events.len();
+        variant22::finish_dungeons(tx)?;
         let field = layers::evaluate(&tx.game)?;
         let before = rank(&tx.game, &field);
         if batch(tx, &field, start)? {

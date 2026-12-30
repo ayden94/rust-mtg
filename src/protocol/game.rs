@@ -5,6 +5,7 @@ mod admission;
 mod attachments;
 mod casting;
 mod changes;
+mod choices22;
 mod combat;
 mod construction;
 mod defenders;
@@ -15,6 +16,8 @@ mod faces;
 mod forced;
 mod formats;
 mod growth;
+mod hidden22;
+mod identity22;
 mod keywords;
 mod layers;
 mod mechanics;
@@ -25,14 +28,17 @@ mod priority;
 mod program;
 mod random;
 mod range;
+mod resource22;
 mod settle;
 mod setup;
 mod shields;
 mod shortcut;
+mod status22;
 mod team;
 mod transaction;
 mod triggers;
 mod turns;
+mod variant22;
 mod variants;
 mod view;
 mod zones;
@@ -70,6 +76,7 @@ impl Tx {
             simultaneous_gains: None,
             deferred_departure: None,
             irreversible: false,
+            disclosures: Vec::new(),
         }
     }
 
@@ -155,8 +162,10 @@ fn execute_action(before: Game, command: Command, fuel: &mut u64) -> Receipt<Gam
         choices,
         keep_mana,
     } = command;
-    let paying = matches!(action, Action::Cast { .. } | Action::Activate { .. })
-        || matches!(&action, Action::Face { instruction }
+    let paying = matches!(
+        action,
+        Action::Cast { .. } | Action::Play { .. } | Action::Activate { .. }
+    ) || matches!(&action, Action::Face { instruction }
             if matches!(**instruction, faces::Instruction::TurnUpPaid { .. }));
     let mut tx = Tx::stage(&before, choices, *fuel);
     let proposal = priority::apply(&mut tx, actor, action);
@@ -228,6 +237,7 @@ fn adjudicate(request: Request) -> Result<Value> {
                     command.action,
                     Action::Pass {}
                         | Action::Cast { .. }
+                        | Action::Play { .. }
                         | Action::Face { .. }
                         | Action::Activate { .. }
                         | Action::Mana { .. }

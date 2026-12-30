@@ -84,6 +84,7 @@ fn negotiate(request: &Shortcut) -> Result<Endpoint> {
     let next = request.state.next(previous)?;
     if next != cycle.proposer {
         return Err(Stop::ChoiceRequired {
+            shown: Vec::new(),
             rule: "733.2b",
             actor: next,
             options: vec![
@@ -106,6 +107,7 @@ fn priority_action(command: &Command) -> Result<()> {
             Action::Pass {}
                 | Action::Activate { .. }
                 | Action::Cast { .. }
+                | Action::Play { .. }
                 | Action::Mana { .. }
                 | Action::PlayLand { .. }
         )

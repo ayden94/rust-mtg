@@ -23,6 +23,7 @@ pub(in crate::protocol::game) fn update_combat(tx: &mut Tx, before: &Object) -> 
     };
     let control = after.controller != before.controller;
     if control {
+        variant22::clear_bearer(&mut tx.game, id);
         tx.game.object_mut(id)?.status.sick = true;
     }
     let combat = &mut tx.game.combat;
@@ -57,16 +58,27 @@ pub(in crate::protocol::game) fn update_combat(tx: &mut Tx, before: &Object) -> 
     Ok(())
 }
 
-pub(super) fn modify(tx: &mut Tx, id: Id, change: Modification) -> Result<()> {
+pub(in super::super) fn modify(tx: &mut Tx, id: Id, change: Modification) -> Result<()> {
+    modify_many(tx, id, vec![change])
+}
+
+pub(in crate::protocol::game) fn modify_many(
+    tx: &mut Tx,
+    id: Id,
+    changes: Vec<Modification>,
+) -> Result<()> {
     let Some(before) = permanent(&tx.game, id)? else {
         return Ok(());
     };
-    if matches!(change, Modification::Control(p) if !tx.game.live(p)) {
+    if changes
+        .iter()
+        .any(|change| matches!(change, Modification::Control(p) if !tx.game.live(*p)))
+    {
         return Ok(());
     }
-    let rule = match change {
-        Modification::Copy(_) => "707.2",
-        Modification::Control(_) => "613.1b",
+    let rule = match changes.first() {
+        Some(Modification::Copy(_)) => "707.2",
+        Some(Modification::Control(_)) => "613.1b",
         _ => "611.2c",
     };
     let timestamp = timestamp(&tx.game)?;
@@ -82,7 +94,7 @@ pub(super) fn modify(tx: &mut Tx, id: Id, change: Modification) -> Result<()> {
         timestamp,
         source: None,
         selector: Selector::Object(id),
-        changes: vec![change],
+        changes,
         until_end: false,
     });
     update_combat(tx, &before)?;
@@ -94,7 +106,12 @@ pub(super) fn modify(tx: &mut Tx, id: Id, change: Modification) -> Result<()> {
     Ok(())
 }
 
-fn transform(tx: &mut Tx, frame: &Frame, id: Id) -> Result<()> {
+pub(in crate::protocol::game) fn turn_face(
+    tx: &mut Tx,
+    frame: &Frame,
+    id: Id,
+    convert: bool,
+) -> Result<()> {
     let Some(before) = permanent(&tx.game, id)? else {
         return Ok(());
     };
@@ -124,6 +141,8 @@ fn transform(tx: &mut Tx, frame: &Frame, id: Id) -> Result<()> {
     };
     let next = if o.status.transformed { &o.front } else { back };
     if o.status.face_down
+        || o.meld.is_some()
+        || o.status.cant_transform
         || next
             .types
             .iter()
@@ -137,8 +156,77 @@ fn transform(tx: &mut Tx, frame: &Frame, id: Id) -> Result<()> {
     status.transforms = next_epoch;
     status.timestamp = time;
     update_combat(tx, &before)?;
-    tx.emit(&["701.27a", "613.7g"], "transformed", json!({"object":id}));
-    Ok(())
+    if convert {
+        tx.emit(
+            &["701.28a", "701.28c", "613.7g"],
+            "converted",
+            json!({"object":id}),
+        );
+    } else {
+        tx.emit(&["701.27a", "613.7g"], "transformed", json!({"object":id}));
+    }
+    let field = layers::evaluate(&tx.game)?;
+    let controller = field
+        .iter()
+        .find(|o| o.id == id)
+        .and_then(|o| o.controller)
+        .ok_or(Stop::InvalidState {
+            reason: "transformController",
+        })?;
+    settle::observe(
+        tx,
+        &field,
+        Occurrence {
+            event: Signal::ChangesFace,
+            actor: controller,
+            object: Some(id),
+            related: Some(id),
+        },
+    )
+}
+
+pub(in crate::protocol::game) fn uncover(tx: &mut Tx, id: Id) -> Result<()> {
+    let Some(before) = permanent(&tx.game, id)? else {
+        return Ok(());
+    };
+    let raw = tx.game.object(id)?;
+    if !raw.status.face_down {
+        return Ok(());
+    }
+    let Some(origin) = raw.status.concealed else {
+        return Err(unsupported("708.8", "otherFaceDownOrigin"));
+    };
+    if raw
+        .front
+        .types
+        .iter()
+        .any(|k| matches!(k, Kind::Instant | Kind::Sorcery))
+    {
+        tx.emit(
+            &[if origin == hidden22::Origin::Cloak {
+                "701.58g"
+            } else {
+                "701.40g"
+            }],
+            "revealed",
+            json!({"object":id,"front":raw.front}),
+        );
+        return Ok(());
+    }
+    let time = timestamp(&tx.game)?;
+    let status = &mut tx.game.object_mut(id)?.status;
+    status.face_down = false;
+    status.concealed = None;
+    status.transformed = false;
+    status.timestamp = time;
+    update_combat(tx, &before)?;
+    let actor = permanent(&tx.game, id)?
+        .and_then(|o| o.controller)
+        .ok_or(Stop::InvalidState {
+            reason: "turnUpController",
+        })?;
+    tx.emit(&["708.8"], "turnedUp", json!({"object":id}));
+    hidden22::observe(tx, Signal::TurnedFaceUp, actor, Some(id))
 }
 
 pub(super) fn apply(tx: &mut Tx, frame: &Frame, id: Id, effect: &Effect) -> Result<()> {
@@ -168,12 +256,16 @@ pub(super) fn apply(tx: &mut Tx, frame: &Frame, id: Id, effect: &Effect) -> Resu
                     tx.emit(&["702.12b"], "indestructible", json!({"object":id}));
                     return Ok(());
                 }
+                if status22::regenerate(tx, &o)? {
+                    return Ok(());
+                }
                 tx.emit(&["701.8a"], "destroyed", json!({"object":id}));
-            } else {
-                if o.controller != Some(frame.controller) {
+            } else if let Sacrifice { player, .. } = effect {
+                if o.controller != Some(player.unwrap_or(frame.controller)) {
                     return Ok(());
                 }
                 tx.emit(&["701.21a"], "sacrificed", json!({"object":id}));
+                return zones::sacrifice(tx, id).map(|_| ());
             }
             (Zone::Graveyard, owner)
         }
@@ -189,7 +281,7 @@ pub(super) fn apply(tx: &mut Tx, frame: &Frame, id: Id, effect: &Effect) -> Resu
             }
             return Ok(());
         }
-        Transform { .. } => return transform(tx, frame, id),
+        Transform { .. } => return turn_face(tx, frame, id, false),
         Modify { change, .. } => return modify(tx, id, change.clone()),
         _ => return Err(unsupported("608.2c", "objectEffect")),
     };

@@ -1,6 +1,7 @@
 # Rust adjudicator delivery plan
 
-**Next: M22.** Check each keyword action against the pinned rules. Use the
+**In progress: M22.** Follow the [action ledger](rules/actions701.tsv)
+for exceptions that are not covered by the first witness. Use the
 [M18 execution baseline](rules/README.md#m18-execution-baseline) to find
 existing cases before adding new ones. An unconfirmed clause is a question
 to investigate, not a known implementation gap.
@@ -40,6 +41,10 @@ shows which cases already have implementations and regression tests.
   cast and arbitrary copy or protection text are outside those contracts.
 - [ ] **M22 — Keyword actions (high).** Implement every CR 701 action as a
   reusable operation, including its exceptions and state-based checks.
+  - [x] **M22a — Heading witnesses.** Match 71 actions to applied CLI
+    cases and index all 233 lettered clauses. Run the [action gate](docs/actions.md).
+  - [ ] **M22b — Exceptions and interactions.** Extend and verify the
+    remaining zone, payment, entry, simultaneous and face-change procedures.
 - [ ] **M23 — Keyword abilities (high).** Implement every CR 702 ability
   and test its interactions with other abilities and state-based actions.
   Recognizing a keyword name does not establish its behavior.

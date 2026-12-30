@@ -29,7 +29,7 @@ pub(super) fn check(
         let mut best = 0;
         for (index, a) in attackers.values().enumerate() {
             tx.spend()?;
-            if !can_intercept(b, a) || !allowed_pair(b, a, &tx.game.combat_rules) {
+            if !can_intercept(b, a) || !allowed_pair(b, a, &tx.game) {
                 continue;
             }
             let specific = tx

@@ -32,6 +32,7 @@ pub(super) fn validate_split(card: &Object, right: &Face) -> Result<()> {
             return Err(unsupported("709.5", "permanentSplit"));
         }
         if face.morph.is_some()
+            || face.disguise.is_some()
             || face.mutate.is_some()
             || !face.additional_mutate.is_empty()
             || face.enchant.is_some()
@@ -138,6 +139,7 @@ impl Merge {
             let other = &component.front;
             abilities(&mut face, other);
             if other.morph.is_some() && face.morph.is_some()
+                || other.disguise.is_some() && face.disguise.is_some()
                 || other.mana_lane.is_some() && face.mana_lane.is_some()
                 || other.enchant.is_some()
             {
@@ -145,6 +147,7 @@ impl Merge {
             }
             face.mana_lane = face.mana_lane.or(other.mana_lane);
             face.morph = face.morph.or_else(|| other.morph.clone());
+            face.disguise = face.disguise.or_else(|| other.disguise.clone());
             if let Some(cost) = &other.mutate {
                 if face.mutate.is_none() {
                     face.mutate = Some(cost.clone());

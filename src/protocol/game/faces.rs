@@ -10,6 +10,8 @@ pub enum Instruction {
     TurnUp {
         object: Id,
         payment: Mana,
+        #[serde(default)]
+        route: Route,
     },
     TurnUpPaid {
         object: Id,
@@ -25,10 +27,23 @@ pub enum Instruction {
     },
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Route {
+    #[default]
+    Morph,
+    Printed,
+    Disguise,
+}
+
 pub(super) fn perform(tx: &mut Tx, actor: Seat, instruction: Instruction) -> Result<()> {
     match instruction {
         Instruction::CastMorph { card, payment } => cast(tx, actor, card, payment),
-        Instruction::TurnUp { object, payment } => turn_up(tx, actor, object, payment, None),
+        Instruction::TurnUp {
+            object,
+            payment,
+            route,
+        } => turn_up(tx, actor, object, payment, route, None),
         Instruction::TurnUpPaid {
             object,
             payment,
@@ -41,6 +56,7 @@ pub(super) fn perform(tx: &mut Tx, actor: Seat, instruction: Instruction) -> Res
             actor,
             object,
             payment,
+            Route::Morph,
             Some(Proposal {
                 payment,
                 mana_sources,
@@ -130,7 +146,7 @@ pub(super) fn resolve(tx: &mut Tx, id: Id, actor: Seat) -> Result<()> {
 fn latest_timestamp(game: &Game) -> u64 {
     game.objects
         .iter()
-        .map(|o| o.status.timestamp)
+        .map(objects21::latest)
         .chain(game.layers.iter().map(|e| e.timestamp))
         .max()
         .unwrap_or(0)
@@ -141,6 +157,7 @@ fn turn_up(
     actor: Seat,
     id: Id,
     payment: Mana,
+    route: Route,
     proposal: Option<Proposal>,
 ) -> Result<()> {
     tx.spend()?;
@@ -152,17 +169,44 @@ fn turn_up(
     let mut preview = tx.game.clone();
     let status = &mut preview.object_mut(id)?.status;
     status.face_down = false;
+    status.concealed = None;
     status.transformed = false;
     status.timestamp = latest.checked_add(1).ok_or_else(capacity)?;
     let after = layers::evaluate(&preview)?
         .into_iter()
         .find(|o| o.id == id)
         .ok_or(Stop::InvalidState { reason: "field" })?;
-    let cost = after
-        .front
-        .morph
-        .as_ref()
-        .ok_or_else(|| illegal("702.37e", "noMorph"))?;
+    let (rule, selected, missing) = match route {
+        Route::Morph => ("702.37e", after.front.morph.clone(), "noMorph"),
+        Route::Disguise => ("702.168d", after.front.disguise.clone(), "noDisguise"),
+        Route::Printed => {
+            let raw = tx.game.object(id)?;
+            let rule = if raw.status.concealed == Some(hidden22::Origin::Cloak) {
+                "701.58b"
+            } else {
+                "701.40b"
+            };
+            let eligible = crate::judge_hidden22::printed_route(
+                raw.status.concealed.is_some(),
+                raw.front.types.contains(&Kind::Creature),
+                raw.front.mana_cost.is_some(),
+            );
+            (
+                rule,
+                raw.front
+                    .mana_cost
+                    .as_ref()
+                    .filter(|_| eligible)
+                    .map(|cost| Cost {
+                        required: cost.required,
+                        generic: cost.generic,
+                        ..Cost::default()
+                    }),
+                "notCreatureWithManaCost",
+            )
+        }
+    };
+    let cost = selected.as_ref().ok_or_else(|| illegal(rule, missing))?;
     if proposal.is_none()
         && (cost.life != 0
             || cost.tap
@@ -170,7 +214,7 @@ fn turn_up(
             || cost.discard != 0
             || !cost.special.is_empty())
     {
-        return Err(unsupported("702.37e", "nonManaMorph"));
+        return Err(unsupported(rule, "nonManaMorph"));
     }
     if after
         .front
@@ -192,7 +236,9 @@ fn turn_up(
             face: Some(&before.front),
             must_remain: true,
         };
-        casting::pay(tx, payer, cost, &p)?;
+        let mut total = cost.clone();
+        resource22::include_mana(&mut total)?;
+        casting::pay(tx, payer, &total, &p)?;
         true
     } else if let Some(remaining) = crate::progression::pay_exact(
         &cost.required,
@@ -215,35 +261,31 @@ fn turn_up(
             actor,
             controller: before.controller,
             priority,
-            has_morph: after.front.morph.is_some(),
+            has_turn_up_cost: selected.is_some(),
             paid,
         },
         &mut status.face_down,
         &mut status.timestamp,
         latest,
     ) {
-        return Err(illegal("702.37e", "cannotTurnUp"));
+        return Err(illegal(rule, "cannotTurnUp"));
     }
     status.transformed = false;
+    status.concealed = None;
     let after = layers::evaluate(&tx.game)?
         .into_iter()
         .find(|o| o.id == id)
         .ok_or_else(|| illegal("702.37e", "missingPermanent"))?;
-    let control_changed = before.controller != after.controller;
-    tx.game.object_mut(id)?.status.sick |= control_changed;
-    if control_changed || !after.front.types.contains(&Kind::Creature) {
-        let combat = &mut tx.game.combat;
-        combat.attacks.retain(|a| a.attacker != id);
-        combat
-            .blocks
-            .retain(|b| b.attacker != id && b.blocker != id);
-        combat.first_strikers.retain(|&i| i != id);
-        combat.blocked.retain(|&i| i != id);
-    }
+    effects::permanents::update_combat(tx, &before)?;
     tx.emit(
-        &["116.2b", "702.37e", "708.8", "613.7f"],
+        &["116.2b", rule, "708.8", "613.7f"],
         "turnedUp",
         json!({"actor":actor,"object":id,"cost":cost,"payment":payment}),
     );
-    Ok(())
+    hidden22::observe(
+        tx,
+        Signal::TurnedFaceUp,
+        after.controller.unwrap_or(actor),
+        Some(id),
+    )
 }
