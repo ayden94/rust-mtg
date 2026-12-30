@@ -64,6 +64,7 @@ impl Tx {
             commander_checked: Default::default(),
             departed: Default::default(),
             mana_log: Vec::new(),
+            mill_log: Vec::new(),
             aura_target: None,
             simultaneous_gains: None,
             irreversible: false,
@@ -80,13 +81,25 @@ impl Tx {
         self.game.validate()
     }
 
-    fn keep(&mut self, actor: Seat, ids: &[Id]) -> Result<()> {
+    fn keep(&mut self, actor: Seat, ids: &[Id], mills: &[Vec<Id>]) -> Result<()> {
         for &source in ids {
             casting::mana(self, actor, source)?;
         }
-        self.game.passed.clear();
+        if !ids.is_empty() {
+            self.game.passed.clear();
+            self.emit(&["734.1", "734.2"], "retainedMana", json!({"sources":ids}));
+        }
+        for cards in mills {
+            casting::retain_mill(self, actor, cards)?;
+        }
+        if !mills.is_empty() {
+            self.emit(
+                &["734.1", "734.2"],
+                "retainedMill",
+                json!({"actor":actor,"payments":mills.len()}),
+            );
+        }
         self.game.priority = actor;
-        self.emit(&["734.1", "734.2"], "retainedMana", json!({"sources":ids}));
         settle::stabilize(self)?;
         self.game.validate()
     }
@@ -108,8 +121,8 @@ fn execute_action(before: Game, command: Command, fuel: &mut u64) -> Receipt<Gam
     match decision {
         Ok(()) => judge::finish(before, Ok((tx.game, tx.events))),
         Err(error @ Stop::Illegal { .. }) if reversible_cast => {
-            // Only independent, actually activated tap sources can survive
-            // reversal. Never replay the failed proposal's speculative state.
+            // Only replay independent tap sources and completed mill batches.
+            // No speculative stack frame, cost trigger or identity survives.
             let keep: Vec<_> = tx
                 .mana_log
                 .iter()
@@ -118,28 +131,36 @@ fn execute_action(before: Game, command: Command, fuel: &mut u64) -> Receipt<Gam
                 .collect();
             let independent =
                 keep.len() == keep_mana.len() && keep_mana.iter().all(|id| keep.contains(id));
-            match judge::reversal(tx.irreversible, !keep_mana.is_empty(), independent) {
-                Reversal::Restore => judge::finish(before, Err(error)),
-                Reversal::Unavailable => judge::finish(
-                    before,
-                    Err(Stop::Indeterminate {
+            let mills = &tx.mill_log;
+            let decision = judge::reversal(
+                tx.irreversible && mills.is_empty(),
+                !keep_mana.is_empty(),
+                independent,
+            );
+            let (ids, failure) = match decision {
+                Reversal::Restore => (&[][..], error),
+                Reversal::Retain => (keep.as_slice(), error),
+                Reversal::Unavailable => (
+                    &[][..],
+                    Stop::Indeterminate {
                         rule: "734.1",
                         reason: "unavailableReversal",
-                    }),
+                    },
                 ),
-                Reversal::Retain => {
-                    let mut retained = Tx::stage(&before, Vec::new(), *fuel);
-                    let result = retained.keep(actor, &keep);
-                    *fuel = retained.fuel;
-                    match result {
-                        Ok(()) => Receipt {
-                            state: retained.game,
-                            events: retained.events,
-                            failure: Some(error),
-                        },
-                        Err(stop) => judge::finish(before, Err(stop)),
-                    }
-                }
+            };
+            if ids.is_empty() && mills.is_empty() {
+                return judge::finish(before, Err(failure));
+            }
+            let mut retained = Tx::stage(&before, tx.choices.into(), *fuel);
+            let result = retained.keep(actor, ids, mills);
+            *fuel = retained.fuel;
+            match result {
+                Ok(()) => Receipt {
+                    state: retained.game,
+                    events: retained.events,
+                    failure: Some(failure),
+                },
+                Err(stop) => judge::finish(before, Err(stop)),
             }
         }
         Err(stop) => judge::finish(before, Err(stop)),

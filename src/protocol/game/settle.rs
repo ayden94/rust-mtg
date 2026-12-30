@@ -28,6 +28,7 @@ pub(super) fn observe(tx: &mut Tx, field: &[Object], occurrence: Occurrence) -> 
             tx.game.waiting.push(Frame {
                 transform_epoch: None,
                 target_groups: Vec::new(),
+                target_group_ids: Vec::new(),
                 condition: trigger.condition.clone(),
                 resolved_targets: None,
                 source: source.id,

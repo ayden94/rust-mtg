@@ -117,6 +117,7 @@ impl Delayed {
             spell: false,
             targets: Vec::new(),
             target_groups: Vec::new(),
+            target_group_ids: Vec::new(),
             effects: trigger.effects.clone(),
             target_kind: TargetKind::Any,
             distribution: Vec::new(),

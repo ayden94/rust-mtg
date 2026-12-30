@@ -155,6 +155,7 @@ pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
             &Frame {
                 transform_epoch: None,
                 target_groups: Vec::new(),
+                target_group_ids: Vec::new(),
                 condition: None,
                 resolved_targets: None,
                 controller: actor,

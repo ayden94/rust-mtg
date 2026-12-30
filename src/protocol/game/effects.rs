@@ -3,8 +3,9 @@ use crate::judge_effects::{fight_damage, permanent_target};
 
 mod cards;
 mod permanents;
+mod retarget;
 
-fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKind) -> Result<bool> {
+pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKind) -> Result<bool> {
     use TargetKind::*;
     let id = match *target {
         Target::Player(seat) => {
@@ -151,6 +152,41 @@ impl Resolution<'_> {
         }
     }
 
+    fn distribute(&self, tx: &mut Tx, effect: &Effect) -> Result<()> {
+        let frame = self.frame;
+        let (kind, first, shares) = match effect {
+            Effect::Distribute { kind } => {
+                if frame.distribution.len() != frame.targets.len() {
+                    return Err(unsupported("601.2d", "missingDivision"));
+                }
+                (*kind, 0, &frame.distribution)
+            }
+            Effect::GroupDistribution {
+                kind,
+                first,
+                amount,
+                shares,
+            } => {
+                frame.validate_division(*first, *amount, shares)?;
+                (*kind, *first, shares)
+            }
+            _ => {
+                return Err(Stop::InvalidState {
+                    reason: "divisionInstruction",
+                })
+            }
+        };
+        let mut batch = Vec::new();
+        for (offset, &amount) in shares.iter().enumerate() {
+            tx.spend()?;
+            // Preserve the slot even if a previous target changed zones.
+            if let Some(target) = self.get(&tx.game, &Subject::Target(first + offset))? {
+                batch.push(self.adjustment(tx, target, kind, amount));
+            }
+        }
+        changes::simultaneous(tx, batch)
+    }
+
     fn run(&self, tx: &mut Tx, effects: &[Effect]) -> Result<()> {
         use Effect::*;
         for effect in effects {
@@ -160,6 +196,16 @@ impl Resolution<'_> {
             tx.spend()?;
             let actor = self.frame.controller;
             match effect {
+                Retarget { instruction } => retarget::apply(tx, self.frame, instruction)?,
+                PermitCast {
+                    subject,
+                    flash,
+                    this_turn,
+                } => {
+                    if let Some(id) = self.object(&tx.game, subject)? {
+                        modes::grant(tx, actor, id, *flash, *this_turn)?;
+                    }
+                }
                 Change {
                     subject,
                     kind,
@@ -169,18 +215,8 @@ impl Resolution<'_> {
                         changes::apply(tx, self.adjustment(tx, target, *kind, *amount))?;
                     }
                 }
-                Distribute { kind } => {
-                    if self.frame.distribution.len() != self.frame.targets.len() {
-                        return Err(unsupported("601.2d", "missingDivision"));
-                    }
-                    let mut batch = Vec::new();
-                    for (i, &amount) in self.frame.distribution.iter().enumerate() {
-                        tx.spend()?;
-                        if let Some(target) = self.get(&tx.game, &Subject::Target(i))? {
-                            batch.push(self.adjustment(tx, target, *kind, amount));
-                        }
-                    }
-                    changes::simultaneous(tx, batch)?;
+                Distribute { .. } | GroupDistribution { .. } => {
+                    self.distribute(tx, effect)?;
                 }
                 Fight { first, second } => {
                     if let (Some(a), Some(b)) = (

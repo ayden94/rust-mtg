@@ -23,6 +23,17 @@ pub struct Cost {
     pub tap: bool,
     pub sacrifice: bool,
     pub discard: u8,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub special: Vec<SpecialCost>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum SpecialCost {
+    Tap { kind: Option<Kind> },
+    Sacrifice { kind: Option<Kind> },
+    ExileGraveyard { kind: Option<Kind> },
+    Mill { count: u16 },
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -61,6 +72,10 @@ pub struct Proposal {
     pub mana_sources: Vec<Id>,
     pub payment: Mana,
     pub discard: Vec<Id>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub special_objects: Vec<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payment_order: Option<Vec<usize>>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -89,8 +104,42 @@ pub enum Change {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum StackSubject {
+    Spell(Subject),
+    Ability { index: usize, source: Id },
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RetargetKind {
+    ChangeAll,
+    ChangeOne,
+    ChangeAny,
+    ChooseNew,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RetargetInstruction {
+    pub subject: StackSubject,
+    pub kind: RetargetKind,
+    pub targets: Vec<Target>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Effect {
+    Retarget {
+        instruction: Box<RetargetInstruction>,
+    },
+    PermitCast {
+        subject: Subject,
+        #[serde(default)]
+        flash: bool,
+        #[serde(default, rename = "thisTurn")]
+        this_turn: bool,
+    },
     Schedule {
         instruction: Box<super::triggers::Instruction>,
     },
@@ -126,6 +175,12 @@ pub enum Effect {
     },
     Distribute {
         kind: Change,
+    },
+    GroupDistribution {
+        kind: Change,
+        first: usize,
+        amount: u64,
+        shares: Vec<u64>,
     },
     Move {
         subject: Subject,

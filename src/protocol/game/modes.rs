@@ -2,9 +2,20 @@ use super::*;
 use crate::judge_modes::{count_allowed, eligible, fresh_in_group, occurrence, target_key};
 use serde::Serialize;
 
+mod external;
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Chooser {
+    Controller,
+    Opponent,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub struct Selection {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chooser: Option<Chooser>,
     min_modes: u8,
     max_modes: u8,
     repeat: bool,
@@ -21,22 +32,13 @@ pub struct Selection {
 pub struct Choices {
     modes: Vec<usize>,
     counts: Vec<u8>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    divisions: Vec<Vec<u64>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Permission {
-    actor: Seat,
-    object: Id,
-    zone: Zone,
-    #[serde(default)]
-    condition: Condition,
-    #[serde(default)]
-    flash: bool,
-    #[serde(default)]
-    timing_only: bool,
-    turn: Option<u64>,
-}
+mod permissions;
+pub use permissions::Permission;
+pub(super) use permissions::{casting_window, grant};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
@@ -64,14 +66,25 @@ struct Group {
     kind: TargetKind,
     min: u8,
     max: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    divide: Option<Division>,
     #[serde(default)]
     condition: Condition,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Division {
+    kind: Change,
+    amount: u64,
+}
+
 #[derive(Default)]
 pub(super) struct Announcement {
+    divisions: usize,
     pub effects: Vec<Effect>,
     pub kinds: Vec<TargetKind>,
+    pub group_ids: Vec<usize>,
     pub costs: Vec<Cost>,
 }
 
@@ -132,64 +145,7 @@ impl Context<'_> {
     }
 }
 
-pub(super) fn casting_window(
-    tx: &mut Tx,
-    actor: Seat,
-    card: &Object,
-    proposal: &Proposal,
-    command: bool,
-) -> Result<bool> {
-    if tx.game.player(actor)?.cant_cast {
-        return Err(illegal("601.3", "cannotCast"));
-    }
-    if card
-        .front
-        .spell
-        .as_ref()
-        .and_then(|a| a.selection.as_ref())
-        .is_some_and(|s| s.activation_zones.is_some())
-    {
-        return Err(Stop::InvalidState {
-            reason: "activationZonesOnSpell",
-        });
-    }
-    let mut allowed = card.owner == actor && (command || card.zone == Zone::Hand);
-    let mut flash = false;
-    let context = Context {
-        proposal,
-        zone: card.zone,
-        your_turn: tx.game.active == actor,
-    };
-    for i in 0..tx.game.permissions.len() {
-        tx.spend()?;
-        let grant = &tx.game.permissions[i];
-        if grant.actor != actor
-            || grant.object != card.id
-            || grant.zone != card.zone
-            || grant.turn.is_some_and(|turn| turn != tx.game.turn)
-            || !context.meets(&grant.condition)
-        {
-            continue;
-        }
-        if card.status.face_down
-            || card.token
-            || matches!(card.zone, Zone::Stack | Zone::Battlefield)
-        {
-            return Err(unsupported("601.3", "unsupportedPermissionSource"));
-        }
-        if grant.timing_only && !grant.flash {
-            return Err(Stop::InvalidState {
-                reason: "emptyTimingPermission",
-            });
-        }
-        allowed |= !grant.timing_only;
-        flash |= grant.flash;
-    }
-    if !allowed {
-        return Err(illegal("601.3", "cannotCast"));
-    }
-    Ok(flash)
-}
+// Non-battlefield activations require explicit zone permissions.
 
 pub(super) fn activation_zone(tx: &mut Tx, object: &Object, ability: &Ability) -> Result<()> {
     let zones = ability
@@ -249,7 +205,30 @@ impl Announcement {
                 }
                 n
             };
+            if let Some(split) = &group.divide {
+                if count > 0 {
+                    let parts = context
+                        .proposal
+                        .selection
+                        .as_ref()
+                        .and_then(|s| s.divisions.get(self.divisions))
+                        .ok_or_else(|| illegal("601.2d", "missingGroupDivision"))?;
+                    if parts.len() != usize::from(count)
+                        || !crate::judge_casting::exact_division(split.amount, parts)
+                    {
+                        return Err(illegal("601.2d", "groupDivision"));
+                    }
+                    self.divisions += 1;
+                    self.effects.push(Effect::GroupDistribution {
+                        kind: split.kind,
+                        amount: split.amount,
+                        first: self.kinds.len(),
+                        shares: parts.clone(),
+                    });
+                }
+            }
             let mut prior = Vec::new();
+            let group_id = self.group_ids.last().map_or(0, |id| id + 1);
             for position in 0..group.max {
                 tx.spend()?;
                 if position >= count {
@@ -268,6 +247,7 @@ impl Announcement {
                 prior.push(key);
                 slots.push(Some(index));
                 self.kinds.push(group.kind);
+                self.group_ids.push(group_id);
             }
         }
         for effect in effects {
@@ -301,7 +281,12 @@ fn bind(tx: &mut Tx, effect: &mut Effect, slots: &[Option<usize>]) -> Result<boo
     };
     use Effect::*;
     match effect {
+        Retarget { instruction } => match &mut instruction.subject {
+            StackSubject::Spell(s) => subject(s),
+            StackSubject::Ability { .. } => Ok(true),
+        },
         Change { subject: s, .. }
+        | PermitCast { subject: s, .. }
         | Move { subject: s, .. }
         | Destroy { subject: s }
         | Sacrifice { subject: s }
@@ -345,8 +330,9 @@ fn bind(tx: &mut Tx, effect: &mut Effect, slots: &[Option<usize>]) -> Result<boo
 
 pub(super) fn announce(
     tx: &mut Tx,
-    actor: Seat,
+    frame: &Frame,
     zone: Zone,
+    tax: u64,
     ability: &Ability,
     proposal: &Proposal,
 ) -> Result<Announcement> {
@@ -384,22 +370,31 @@ pub(super) fn announce(
     }
     let defaults = Choices::default();
     let choices = proposal.selection.as_ref().unwrap_or(&defaults);
+    let external = matches!(selection.chooser, Some(Chooser::Opponent));
+    if external && (!choices.modes.is_empty() || proposal.mode.is_some()) {
+        return Err(illegal("700.2e", "controllerMode"));
+    }
     if proposal.mode.is_some()
-        || !count_allowed(
-            selection.min_modes,
-            selection.max_modes,
-            choices.modes.len(),
-        )
+        || !external
+            && !count_allowed(
+                selection.min_modes,
+                selection.max_modes,
+                choices.modes.len(),
+            )
     {
         return Err(illegal("601.2b", "modeCount"));
     }
     let context = Context {
         proposal,
         zone,
-        your_turn: tx.game.active == actor,
+        your_turn: tx.game.active == frame.controller,
     };
     context.check_costs(tx, ability, selection)?;
-    let mut ordered = choices.modes.clone();
+    let mut ordered = if external {
+        external::choose(tx, frame, tax, ability, selection, &context)?
+    } else {
+        choices.modes.clone()
+    };
     ordered.sort_unstable();
     let mut remaining = selection.budget.unwrap_or(u16::MAX);
     let mut previous = None;
@@ -440,6 +435,9 @@ pub(super) fn announce(
     for &index in &ordered {
         let mode = &selection.modes[index];
         result.append(tx, &context, &mut counts, &mode.groups, &mode.effects)?;
+    }
+    if result.divisions != choices.divisions.len() {
+        return Err(illegal("601.2d", "unusedGroupDivision"));
     }
     if counts.next().is_some() || result.kinds.len() != proposal.targets.len() {
         return Err(illegal("601.2c", "targetCount"));

@@ -1,6 +1,9 @@
 use super::*;
 use std::collections::BTreeSet;
 
+mod payments;
+pub(super) use payments::retain_mill;
+
 fn priority(game: &Game, actor: Seat, sorcery: bool) -> Result<()> {
     if !game.live(actor) || game.priority != actor {
         return Err(illegal("117.1", "priority"));
@@ -22,7 +25,7 @@ fn controlled(game: &Game, actor: Seat, id: Id) -> Result<Object> {
         .ok_or_else(|| illegal("602.2", "notControlled"))
 }
 
-fn tap(tx: &mut Tx, source: &Object) -> Result<()> {
+pub(super) fn check_tap(source: &Object) -> Result<()> {
     if source.status.tapped {
         return Err(illegal("107.5", "alreadyTapped"));
     }
@@ -32,6 +35,11 @@ fn tap(tx: &mut Tx, source: &Object) -> Result<()> {
     {
         return Err(illegal("302.6", "summoningSickness"));
     }
+    Ok(())
+}
+
+fn tap(tx: &mut Tx, source: &Object) -> Result<()> {
+    check_tap(source)?;
     tx.game.object_mut(source.id)?.status.tapped = true;
     Ok(())
 }
@@ -61,35 +69,21 @@ fn frame(
     actor: Seat,
     source: Id,
     origin: &Object,
-    spell: bool,
+    spell_tax: Option<u64>,
     a: &Ability,
     p: &Proposal,
 ) -> Result<(Frame, Vec<Cost>)> {
-    let announcement = modes::announce(tx, actor, origin.zone, a, p)?;
-    let n = p.targets.len();
-    match a.divide {
-        Some(mut remaining) if p.distribution.len() == n => {
-            for &share in &p.distribution {
-                tx.spend()?;
-                remaining = crate::judge_casting::allocate_share(remaining, share)
-                    .ok_or_else(|| illegal("601.2d", "division"))?;
-            }
-            if remaining != 0 {
-                return Err(illegal("601.2d", "division"));
-            }
-        }
-        None if p.distribution.is_empty() => {}
-        _ => return Err(illegal("601.2d", "division")),
-    }
-    let frame = Frame {
+    let spell = spell_tax.is_some();
+    let mut frame = Frame {
         transform_epoch: (!spell).then_some(origin.status.transforms),
         condition: None,
         resolved_targets: None,
         source,
         controller: actor,
         spell,
-        effects: announcement.effects,
-        target_groups: announcement.kinds,
+        effects: Vec::new(),
+        target_groups: Vec::new(),
+        target_group_ids: Vec::new(),
         targets: p.targets.clone(),
         target_kind: a.target_kind,
         distribution: p.distribution.clone(),
@@ -101,6 +95,23 @@ fn frame(
         })),
         last_controller: Some(actor),
     };
+    let announcement = modes::announce(tx, &frame, origin.zone, spell_tax.unwrap_or(0), a, p)?;
+    frame.effects = announcement.effects;
+    frame.target_groups = announcement.kinds;
+    frame.target_group_ids = announcement.group_ids;
+    let n = p.targets.len();
+    match a.divide {
+        Some(amount) if p.distribution.len() == n => {
+            for _ in &p.distribution {
+                tx.spend()?;
+            }
+            if !crate::judge_casting::exact_division(amount, &p.distribution) {
+                return Err(illegal("601.2d", "division"));
+            }
+        }
+        None if p.distribution.is_empty() => {}
+        _ => return Err(illegal("601.2d", "division")),
+    }
     for effect in &frame.effects {
         if let Effect::Perform { instruction } = effect {
             if let mechanics::Instruction::Support { count } = instruction.as_ref() {
@@ -126,6 +137,7 @@ fn add_cost(sum: &mut Cost, other: &Cost) -> Result<()> {
     }
     sum.tap |= other.tap;
     sum.sacrifice |= other.sacrifice;
+    sum.special.extend_from_slice(&other.special);
     sum.discard = sum
         .discard
         .checked_add(other.discard)
@@ -141,7 +153,13 @@ fn add_cost(sum: &mut Cost, other: &Cost) -> Result<()> {
     Ok(())
 }
 
-fn lock(tx: &mut Tx, a: &Ability, p: &Proposal, tax: u64, mode_costs: &[Cost]) -> Result<Cost> {
+pub(super) fn price(
+    tx: &mut Tx,
+    a: &Ability,
+    p: &Proposal,
+    tax: u64,
+    mode_costs: &[Cost],
+) -> Result<Cost> {
     let mut cost = match p.alternative {
         Some(i) => a
             .alternatives
@@ -180,12 +198,18 @@ fn lock(tx: &mut Tx, a: &Ability, p: &Proposal, tax: u64, mode_costs: &[Cost]) -
         required: cost.required,
     })
     .ok_or_else(capacity)?;
+    Ok(cost)
+}
+
+fn lock(tx: &mut Tx, a: &Ability, p: &Proposal, tax: u64, mode_costs: &[Cost]) -> Result<Cost> {
+    let cost = price(tx, a, p, tax, mode_costs)?;
     tx.emit(&["601.2b", "601.2f"], "costLocked", json!({"cost": cost}));
     Ok(cost)
 }
 
 fn pay(tx: &mut Tx, f: &Frame, cost: &Cost, p: &Proposal) -> Result<()> {
     let actor = f.controller;
+    let plan = payments::plan(tx, cost, p)?;
     if !p.mana_sources.is_empty() && cost.generic == 0 && cost.required == [0; 6] {
         return Err(illegal("601.2g", "noManaPayment"));
     }
@@ -197,54 +221,11 @@ fn pay(tx: &mut Tx, f: &Frame, cost: &Cost, p: &Proposal) -> Result<()> {
         }
         mana(tx, actor, id)?;
     }
-    let player = tx.game.player_mut(actor)?;
-    use crate::judge_casting::{debit, Debit, Settlement};
-    player.mana = match debit(Settlement {
-        required: cost.required,
-        generic: cost.generic,
-        pool: player.mana,
-        paid: p.payment,
-        life: player.life,
-        life_cost: cost.life,
-    }) {
-        Debit::Paid(remaining) => remaining,
-        Debit::Mana => return Err(illegal("601.2h", "manaPayment")),
-        Debit::Life => return Err(illegal("119.4", "lifePayment")),
-    };
-    if cost.life > 0 {
-        changes::apply(
-            tx,
-            Adjustment {
-                source: Some(f.source),
-                face: f.last_known.as_deref().cloned(),
-                controller: actor,
-                target: Target::Player(actor),
-                kind: Change::LoseLife,
-                amount: cost.life,
-                combat: false,
-            },
-        )?;
-    }
-    if cost.tap || cost.sacrifice {
-        let permanent = controlled(&tx.game, actor, f.source)?;
-        if cost.tap {
-            tap(tx, &permanent)?;
-        }
-        if cost.sacrifice {
-            move_card(tx, permanent.id, Zone::Graveyard, permanent.owner)?;
-        }
-    }
     if p.discard.len() != usize::from(cost.discard) {
         return Err(illegal("601.2h", "discardCount"));
     }
-    let mut discarded = BTreeSet::new();
-    for &id in &p.discard {
-        tx.spend()?;
-        let card = tx.game.object(id)?;
-        if !discarded.insert(id) || card.zone != Zone::Hand || card.owner != actor {
-            return Err(illegal("601.2h", "discardCard"));
-        }
-        move_card(tx, id, Zone::Graveyard, actor)?;
+    for component in plan {
+        payments::apply(tx, f, cost, p, component)?;
     }
     tx.emit(
         &["601.2h"],
@@ -290,7 +271,7 @@ pub(super) fn cast(tx: &mut Tx, actor: Seat, id: Id, proposal: Proposal) -> Resu
         0
     };
     let source = move_card(tx, id, Zone::Stack, actor)?;
-    let (f, costs) = frame(tx, actor, source, &card, true, &a, &proposal)?;
+    let (f, costs) = frame(tx, actor, source, &card, Some(tax), &a, &proposal)?;
     attachments::aura_cast(&tx.game, &card.front, &f)?;
     tx.game.stack.insert(0, f.clone());
     let cost = lock(tx, &a, &proposal, tax, &costs)?;
@@ -357,7 +338,7 @@ pub(super) fn activate(
     }
     priority(&tx.game, actor, a.sorcery_only || equip)?;
     modes::activation_zone(tx, &origin, a)?;
-    let (f, costs) = frame(tx, actor, source, &origin, false, a, &proposal)?;
+    let (f, costs) = frame(tx, actor, source, &origin, None, a, &proposal)?;
     tx.game.stack.insert(0, f.clone());
     let cost = lock(tx, a, &proposal, 0, &costs)?;
     pay(tx, &f, &cost, &proposal)?;

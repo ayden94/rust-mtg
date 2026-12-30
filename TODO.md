@@ -1,6 +1,6 @@
 # Rust adjudicator delivery plan
 
-**Next: M19.** Start with casting permissions and reversal. Use the
+**Next: M20.** Start with interacting replacements and triggers. Use the
 [M18 execution baseline](rules/README.md#m18-execution-baseline) to find
 existing cases before adding new ones. An unconfirmed clause is a question
 to investigate, not a known implementation gap.
@@ -21,10 +21,12 @@ shows which cases already have implementations and regression tests.
 
 ### Rule implementation
 
-- [ ] **M19 — Casting and illegal actions (highest).** Generalize casting
-  permissions, external mode choices, retargeting, grouped distributions
-  and unusual costs. Test reversal of illegal actions and identify which
-  effects cannot be undone.
+- [x] **M19 — Casting and illegal actions (highest).** Added scoped casting
+  permissions, opponent mode selection, retargeting, grouped distributions
+  and selected tap, sacrifice, exile and mill costs. [Payment reversal](docs/decisions.md#paying-selected-costs-and-reversing-an-illegal-play)
+  retains completed mill batches. Arbitrary card-text permissions, external
+  special-cost search and general shuffle or reveal reversal stay outside
+  these contracts.
 - [ ] **M20 — Interacting effects and triggers (highest).** Extend
   characteristic formulas and test layer dependencies with linked,
   reflexive, targeted delayed and simultaneous one-shot triggers. Cover

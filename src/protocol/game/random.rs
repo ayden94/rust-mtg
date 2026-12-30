@@ -97,6 +97,7 @@ fn run(tx: &mut Tx, frame: &Frame, branch: &[Effect]) -> Result<()> {
         let nested = Frame {
             transform_epoch: frame.transform_epoch,
             target_groups: Vec::new(),
+            target_group_ids: Vec::new(),
             condition: None,
             resolved_targets: None,
             source: frame.source,

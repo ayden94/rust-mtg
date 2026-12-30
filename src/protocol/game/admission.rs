@@ -5,6 +5,24 @@ fn invalid(reason: &'static str) -> Stop {
     Stop::InvalidState { reason }
 }
 
+impl Frame {
+    pub(super) fn validate_division(
+        &self,
+        first: usize,
+        amount: u64,
+        shares: &[u64],
+    ) -> Result<()> {
+        if shares.len() > usize::from(u8::MAX)
+            || self.target_group_ids.len() != self.targets.len()
+            || !crate::judge_casting::entire_group(&self.target_group_ids, first, shares.len())
+            || !crate::judge_casting::exact_division(amount, shares)
+        {
+            return Err(invalid("groupDivision"));
+        }
+        Ok(())
+    }
+}
+
 fn validate_face(face: &Face) -> Result<()> {
     if face.mana_lane.is_some_and(|n| n >= 6) || face.colors.iter().any(|&c| c >= 5) {
         return Err(invalid("color"));
@@ -93,6 +111,48 @@ impl Game {
         for frame in self.stack.iter().chain(&self.waiting) {
             if !frame.target_groups.is_empty() && frame.target_groups.len() != frame.targets.len() {
                 return Err(invalid("targetGroups"));
+            }
+            if !frame.distribution.is_empty() && frame.distribution.len() != frame.targets.len() {
+                return Err(invalid("distribution"));
+            }
+            let ids = &frame.target_group_ids;
+            if !ids.is_empty()
+                && (ids.len() != frame.target_groups.len()
+                    || ids[0] != 0
+                    || ids.windows(2).enumerate().any(|(i, pair)| {
+                        if pair[0] == pair[1] {
+                            frame.target_groups[i] != frame.target_groups[i + 1]
+                        } else {
+                            pair[0].checked_add(1) != Some(pair[1])
+                        }
+                    }))
+            {
+                return Err(invalid("targetGroupIds"));
+            }
+            // Older grouped snapshots lack boundaries. They may still resolve,
+            // but cannot safely be reselected by guessing from target kinds.
+            if frame.target_groups.is_empty() || !ids.is_empty() {
+                let mut seen = HashSet::new();
+                for (i, target) in frame.targets.iter().enumerate() {
+                    if !seen.insert((ids.get(i).copied(), target)) {
+                        return Err(invalid("duplicateGroupTarget"));
+                    }
+                }
+            }
+            let mut divided = HashSet::new();
+            for effect in &frame.effects {
+                if let Effect::GroupDistribution {
+                    first,
+                    amount,
+                    shares,
+                    ..
+                } = effect
+                {
+                    if !divided.insert(*first) {
+                        return Err(invalid("duplicateGroupDivision"));
+                    }
+                    frame.validate_division(*first, *amount, shares)?;
+                }
             }
             if let Some(seat) = frame.last_controller {
                 self.player(seat)?;
