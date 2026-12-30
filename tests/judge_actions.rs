@@ -132,6 +132,22 @@ fn clash_defers_both_moves_until_apnap_choices_and_compares_original_cards() {
 }
 
 #[test]
+fn clash_reveals_only_the_selected_opponents_card_and_the_actors() {
+    let mut game = state();
+    game["players"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"life":20}));
+    game["objects"] = json!([card(1, 0, 0), card(2, 1, 5), card(3, 2, 2)]);
+    let clash = json!({"kind":"clash","subject":"controller"});
+
+    let out = apply(&game, clash, &[1, 0, 0]);
+
+    assert_eq!(event(&out, "clashReveal")["objects"], json!([1, 3]));
+    assert_eq!(event(&out, "clash")["winner"], 2);
+}
+
+#[test]
 fn fateseal_reorders_opponents_library_without_moving_zone_identities() {
     let mut game = state();
     game["objects"] = json!([card(1, 1, 0), card(2, 1, 0), card(3, 1, 0), card(4, 1, 0)]);

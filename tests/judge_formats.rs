@@ -136,7 +136,14 @@ fn forced_chaos_does_not_increase_price_and_payment_choice_replays_atomically() 
     action["choices"] = json!([1]);
     let paid = run(&pending["state"], json!([action]), 1, 0);
 
+    assert_eq!(first["events"][0]["event"], "planarDieRolled");
     assert_eq!(first["events"][1]["event"], "chaosEnsues");
+    assert_eq!(first["events"][3]["event"], "planarDieRolled");
+    assert_eq!(first["events"][4]["event"], "blank");
+    assert_eq!(
+        first["state"]["format"]["exposed"],
+        state["format"]["exposed"]
+    );
     assert_eq!(pending["status"], "choiceRequired");
     assert_eq!(pending["state"], first["state"]);
     assert_eq!(pending["options"], json!([0, 1]));
@@ -194,6 +201,7 @@ fn scheme_entry_precedes_priority_and_ongoing_survives_until_abandon() {
         0,
     );
 
+    assert_eq!(first["events"][0]["details"]["controller"], 0);
     assert_eq!(first["state"]["game"]["stack"], json!([]));
     assert_eq!(checked["committed"], 1);
     assert_eq!(checked["state"]["format"]["exposed"][0]["id"], 1);

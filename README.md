@@ -46,5 +46,6 @@ cargo test --locked --all-targets
 | --- | --- |
 | Build a request and interpret the result | [v8 operations](docs/README.md#operations) and [programs](docs/README.md#composing-programs) |
 | Look up a clause or interpret audit results | [CR inventory](rules/README.md) and [audit format](rules/AUDIT.md) |
+| Check which v8 behaviors have passing CLI cases | [M18 execution baseline](rules/README.md#m18-execution-baseline) |
 | Check what is implemented or planned | [Delivery plan and roadmap](TODO.md) |
 | Reproduce v1–v7 comparisons or inspect past measurements | [Historical scenarios and Lean comparisons](docs/history/README.md) |

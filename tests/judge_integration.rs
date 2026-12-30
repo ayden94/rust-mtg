@@ -1,3 +1,5 @@
+#[path = "ruling/clauses.rs"]
+mod clauses;
 mod ruling;
 
 use serde_json::{json, Value};
