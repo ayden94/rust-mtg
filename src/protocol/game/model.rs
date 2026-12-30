@@ -196,7 +196,7 @@ pub enum Step {
     Cleanup,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub enum Target {
     Player(Seat),
@@ -210,6 +210,8 @@ pub struct Frame {
     pub transform_epoch: Option<u64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub target_groups: Vec<TargetKind>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub target_group_ids: Vec<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub condition: Option<super::triggers::Condition>,
     // Set by the resolver only, never by a wire-format snapshot.
@@ -271,6 +273,8 @@ pub enum Outcome {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Game {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending_commanders: Vec<Id>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub permissions: Vec<super::modes::Permission>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

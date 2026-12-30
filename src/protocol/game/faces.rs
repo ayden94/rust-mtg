@@ -116,7 +116,8 @@ fn turn_up(tx: &mut Tx, actor: Seat, id: Id, payment: Mana) -> Result<()> {
         .morph
         .as_ref()
         .ok_or_else(|| illegal("702.37e", "noMorph"))?;
-    if cost.life != 0 || cost.tap || cost.sacrifice || cost.discard != 0 {
+    if cost.life != 0 || cost.tap || cost.sacrifice || cost.discard != 0 || !cost.special.is_empty()
+    {
         return Err(unsupported("702.37e", "nonManaMorph"));
     }
     if after

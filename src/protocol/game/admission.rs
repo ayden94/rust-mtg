@@ -5,6 +5,40 @@ fn invalid(reason: &'static str) -> Stop {
     Stop::InvalidState { reason }
 }
 
+// Only announcement can bind a division, and it always binds it at the
+// frame root. A conditional branch cannot carry a second copy of a share.
+pub(super) fn contains_division(program: &[Effect]) -> bool {
+    program
+        .iter()
+        .any(|effect| matches!(effect, Effect::GroupDistribution { .. }) || nested_division(effect))
+}
+
+fn nested_division(effect: &Effect) -> bool {
+    match effect {
+        Effect::Optional { effects } => contains_division(effects),
+        Effect::Random { instruction } => instruction.contains_division(),
+        _ => false,
+    }
+}
+
+impl Frame {
+    pub(super) fn validate_division(
+        &self,
+        first: usize,
+        amount: u64,
+        shares: &[u64],
+    ) -> Result<()> {
+        if shares.len() > usize::from(u8::MAX)
+            || self.target_group_ids.len() != self.targets.len()
+            || !crate::judge_casting::entire_group(&self.target_group_ids, first, shares.len())
+            || !crate::judge_casting::exact_division(amount, shares)
+        {
+            return Err(invalid("groupDivision"));
+        }
+        Ok(())
+    }
+}
+
 fn validate_face(face: &Face) -> Result<()> {
     if face.mana_lane.is_some_and(|n| n >= 6) || face.colors.iter().any(|&c| c >= 5) {
         return Err(invalid("color"));
@@ -33,6 +67,17 @@ impl Game {
         }
         if self.variant == Variant::Teams && self.players.iter().any(|p| p.team.is_none()) {
             return Err(invalid("missingTeam"));
+        }
+        let mut pending = HashSet::new();
+        for &id in &self.pending_commanders {
+            if self.variant != Variant::Commander
+                || !pending.insert(id)
+                || !self.objects.iter().any(|o| {
+                    o.id == id && o.commander && matches!(o.zone, Zone::Graveyard | Zone::Exile)
+                })
+            {
+                return Err(invalid("pendingCommander"));
+            }
         }
         self.player(self.active)?;
         self.player(self.priority)?;
@@ -93,6 +138,51 @@ impl Game {
         for frame in self.stack.iter().chain(&self.waiting) {
             if !frame.target_groups.is_empty() && frame.target_groups.len() != frame.targets.len() {
                 return Err(invalid("targetGroups"));
+            }
+            if !frame.distribution.is_empty() && frame.distribution.len() != frame.targets.len() {
+                return Err(invalid("distribution"));
+            }
+            let ids = &frame.target_group_ids;
+            if !ids.is_empty()
+                && (ids.len() != frame.target_groups.len()
+                    || ids[0] != 0
+                    || ids.windows(2).enumerate().any(|(i, pair)| {
+                        if pair[0] == pair[1] {
+                            frame.target_groups[i] != frame.target_groups[i + 1]
+                        } else {
+                            pair[0].checked_add(1) != Some(pair[1])
+                        }
+                    }))
+            {
+                return Err(invalid("targetGroupIds"));
+            }
+            // Older grouped snapshots lack boundaries. They may still resolve,
+            // but cannot safely be reselected by guessing from target kinds.
+            if frame.target_groups.is_empty() || !ids.is_empty() {
+                let mut seen = HashSet::new();
+                for (i, target) in frame.targets.iter().enumerate() {
+                    if !seen.insert((ids.get(i).copied(), target)) {
+                        return Err(invalid("duplicateGroupTarget"));
+                    }
+                }
+            }
+            let mut divided = HashSet::new();
+            for effect in &frame.effects {
+                if nested_division(effect) {
+                    return Err(invalid("nestedGroupDivision"));
+                }
+                if let Effect::GroupDistribution {
+                    first,
+                    amount,
+                    shares,
+                    ..
+                } = effect
+                {
+                    if !divided.insert(*first) {
+                        return Err(invalid("duplicateGroupDivision"));
+                    }
+                    frame.validate_division(*first, *amount, shares)?;
+                }
             }
             if let Some(seat) = frame.last_controller {
                 self.player(seat)?;

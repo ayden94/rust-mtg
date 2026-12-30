@@ -28,6 +28,11 @@ a specific clause to its code and tests, [inspect its v8 record](../rules/README
 | settle: `creature_fate`, `cancel_pairs` | Distinguish zero toughness, lethal damage, deathtouch and survival; cancel equal opposite counters without changing the difference. | Whole simultaneous batches, death-trigger contexts, choice order, general termination. |
 | turns: `excess`, `next_turn` | Minimal discard count and checked turn increment. | Sequence of skips, extra turns, cleanup and automatic actions. |
 | modes | Choice counts, occurrence limits, disjoint player/object keys, group uniqueness and eligibility predicate. | How text produces the choices, groups and permissions. |
+| casting: `exact_division`, `entire_group` | Positive shares sum to the declared amount; accepted slices are in bounds with equal end IDs and distinct neighboring IDs. | Rust validates monotone group IDs and binds effects to slots. |
+| casting: `cast_access`, `matches_parity` | Visibility and a grant are necessary, prohibition wins; parity of base plus X without overflow. | Rust evaluates live sources, zones, conditions and printed card facts. |
+| mode19 | Prefer an eligible local chooser, with ordered fallback given the opponent and range facts. | Rust derives the facts and enumerates feasible choices. |
+| retarget19 | Changed-slot counts, cardinalities and candidate thresholds. | Final-set legality, stack identity and replacement of the target vector. |
+| cost19 | Accepted payment schedules are injective, in range and library-last; mill affordability. | Object selection, payment execution and reconstruction of retained actions. |
 
 ### Characteristics, effects and combat
 

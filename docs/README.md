@@ -71,12 +71,20 @@ failed before dispatch, correct the input instead. Fuel measures work, not game 
 The CLI stores no session and does not choose between distinct options.
 [Shortcuts](shortcuts.md) use a different retry contract.
 
-### Reversing a mana payment
+### Reversing an illegal payment
 
 An illegal cast or activation may explicitly request `keepMana` for independent
 tap sources it actually used. The engine replays those sources from the
-restored checkpoint, never from the failed proposal. If it cannot model the
-reversal, it returns `indeterminate`.
+restored checkpoint, never from the failed proposal. A completed mill cost
+can survive reversal even though the command did not commit. Read the
+returned state and events before retrying; see [payment order and reversal](decisions.md#paying-selected-costs-and-reversing-an-illegal-play)
+for the exception and the limits on `indeterminate` results.
+
+If `state.pendingCommanders` is present, the completed mill and retained
+mana are already in the returned checkpoint. Do **not** pay again. Submit a
+`check` command on this state with the corrected 903.9a choice indices
+(`0` to stay, `1` for the command zone). The command that failed to pay
+is still uncommitted.
 
 ## Operations
 

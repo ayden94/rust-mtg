@@ -28,6 +28,7 @@ pub(super) fn observe(tx: &mut Tx, field: &[Object], occurrence: Occurrence) -> 
             tx.game.waiting.push(Frame {
                 transform_epoch: None,
                 target_groups: Vec::new(),
+                target_group_ids: Vec::new(),
                 condition: trigger.condition.clone(),
                 resolved_targets: None,
                 source: source.id,
@@ -180,6 +181,7 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
         .iter()
         .filter(|e| e.event == "moved")
         .filter_map(|e| e.details["newId"].as_u64())
+        .chain(std::mem::take(&mut tx.game.pending_commanders))
         .collect();
     let mut commanders = Vec::new();
     let order = tx.game.apnap();

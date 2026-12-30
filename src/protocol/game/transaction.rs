@@ -131,6 +131,7 @@ pub struct Tx {
     // transaction may consult these retired battlefield identities.
     pub departed: std::collections::BTreeMap<Id, (super::model::Face, Seat)>,
     pub mana_log: Vec<Id>,
+    pub mill_log: Vec<Vec<Id>>,
     pub irreversible: bool,
     pub aura_target: Option<Id>,
     pub simultaneous_gains: Option<Vec<super::action::Occurrence>>,

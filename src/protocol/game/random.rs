@@ -43,6 +43,21 @@ pub enum Instruction {
     Planar {},
 }
 
+impl Instruction {
+    pub(super) fn contains_division(&self) -> bool {
+        use super::admission::contains_division;
+        match self {
+            Self::Flip { heads, tails, .. } => contains_division(heads) || contains_division(tails),
+            Self::Call { win, lose, .. } => contains_division(win) || contains_division(lose),
+            Self::Roll { table, doubles, .. } => {
+                contains_division(doubles)
+                    || table.iter().any(|row| contains_division(&row.effects))
+            }
+            Self::Planar {} => false,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Ignore {
@@ -97,6 +112,7 @@ fn run(tx: &mut Tx, frame: &Frame, branch: &[Effect]) -> Result<()> {
         let nested = Frame {
             transform_epoch: frame.transform_epoch,
             target_groups: Vec::new(),
+            target_group_ids: Vec::new(),
             condition: None,
             resolved_targets: None,
             source: frame.source,
