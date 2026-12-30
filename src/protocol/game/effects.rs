@@ -3,7 +3,9 @@ use crate::judge_effects::{fight_damage, permanent_target};
 
 mod cards;
 pub(super) mod permanents;
+pub(super) use permanents::{modify_many, turn_face, uncover};
 mod retarget;
+pub(super) use permanents::modify;
 pub(super) use permanents::set_tapped;
 
 pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKind) -> Result<bool> {
@@ -41,7 +43,7 @@ pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKin
             && !object.token
             && attachments::nonpermanent_target(game, frame, target)?),
         Player | Opponent => Ok(false),
-        Any | Creature | CreaturePowerAtMost(_) | Permanent => {
+        Any | Creature | CreaturePowerAtMost(_) | Permanent | ControlledLand => {
             let Some(o) = permanent(game, id)? else {
                 return Ok(false);
             };
@@ -52,6 +54,11 @@ pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKin
             }
             let face = &o.front;
             if matches!(kind, CreaturePowerAtMost(limit) if face.power > limit) {
+                return Ok(false);
+            }
+            if kind == ControlledLand
+                && (!face.types.contains(&Kind::Land) || o.controller != Some(frame.controller))
+            {
                 return Ok(false);
             }
             Ok(permanent_target(
@@ -73,6 +80,22 @@ fn permanent(game: &Game, id: Id) -> Result<Option<Object>> {
 
 pub(super) fn subject(game: &Game, frame: &Frame, s: &Subject) -> Result<Option<Target>> {
     let id = match *s {
+        Subject::AmassedArmy => match frame
+            .resolved_targets
+            .as_ref()
+            .and_then(|r| r.amassed_army.get())
+        {
+            Some(id) => id,
+            None => return Ok(None),
+        },
+        Subject::ClashWinner => {
+            return Ok(frame
+                .resolved_targets
+                .as_ref()
+                .and_then(|r| r.clash_winner.get())
+                .filter(|&seat| game.live(seat))
+                .map(Target::Player));
+        }
         Subject::Enchanted => {
             let Some(source) = game.objects.iter().find(|o| o.id == frame.source) else {
                 return Err(unsupported("303.4m", "missingAttachmentHistory"));
@@ -100,6 +123,12 @@ pub(super) fn subject(game: &Game, frame: &Frame, s: &Subject) -> Result<Option<
                 .ok_or_else(|| unsupported("508.5", "missingDefenderHistory"))?;
             return Ok(game.live(seat).then_some(Target::Player(seat)));
         }
+        Subject::RingBearer(seat) => {
+            return Ok(layers::evaluate(game)?
+                .iter()
+                .find(|o| o.controller == Some(seat) && variant22::ring(game, o).is_some())
+                .map(|o| Target::Object(o.id)));
+        }
         Subject::Controller => {
             return Ok(game
                 .live(frame.controller)
@@ -107,6 +136,14 @@ pub(super) fn subject(game: &Game, frame: &Frame, s: &Subject) -> Result<Option<
         }
         Subject::Player(p) => return Ok(game.live(p).then_some(Target::Player(p))),
         Subject::Source => frame.source,
+        Subject::BlightedCreature => match frame
+            .resolved_targets
+            .as_ref()
+            .and_then(|r| r.blighted.get())
+        {
+            Some(id) => id,
+            None => return Ok(None),
+        },
         Subject::Related if !frame.related_components.is_empty() => {
             return Err(unsupported("731.3c", "multipleRelatedObjects"));
         }
@@ -120,7 +157,7 @@ pub(super) fn subject(game: &Game, frame: &Frame, s: &Subject) -> Result<Option<
             // target check made at the start of this resolution (608.2b).
             // A subsequent move still retires the chosen object identity.
             if let Some(checked) = &frame.resolved_targets {
-                return match checked.get(i) {
+                return match checked.targets.get(i) {
                     Some(Some(Target::Object(id))) => subject(game, frame, &Subject::Object(*id)),
                     Some(Some(Target::Player(p))) => subject(game, frame, &Subject::Player(*p)),
                     _ => Ok(None),
@@ -234,6 +271,13 @@ impl Resolution<'_> {
             tx.spend()?;
             let actor = self.frame.controller;
             match effect {
+                Status22 { instruction } => status22::apply(tx, self.frame, instruction)?,
+                Identity22 { instruction } => identity22::apply(tx, self.frame, instruction)?,
+                Choices22 { instruction } => {
+                    choices22::apply(tx, self.frame, instruction, |tx, branch| {
+                        self.run(tx, branch)
+                    })?
+                }
                 Retarget { instruction } => retarget::apply(tx, self.frame, instruction)?,
                 PermitCast {
                     subject,
@@ -324,7 +368,7 @@ impl Resolution<'_> {
                 }
                 Move { subject, .. }
                 | Destroy { subject }
-                | Sacrifice { subject }
+                | Sacrifice { subject, .. }
                 | Counter { subject }
                 | Tap { subject }
                 | Untap { subject }
@@ -383,8 +427,21 @@ impl Resolution<'_> {
                     }
                 }
                 Special { instruction } => keywords::apply(tx, self.frame, instruction)?,
+                Resource22 { instruction } => {
+                    let mark = tx.disclosures.len();
+                    if let Some(branch) = resource22::apply(tx, self.frame, instruction)? {
+                        self.run(tx, branch)?;
+                    }
+                    tx.disclosures.truncate(mark);
+                }
                 Random { instruction } => random::apply(tx, self.frame, instruction)?,
-                Perform { instruction } => mechanics::apply(tx, self.frame, instruction)?,
+                Variant22 { instruction } => variant22::apply(tx, self.frame, instruction)?,
+                Hidden22 { instruction } => hidden22::apply(tx, self.frame, instruction)?,
+                Perform { instruction } => {
+                    if let Some(branch) = mechanics::perform(tx, self.frame, instruction)? {
+                        self.run(tx, branch)?;
+                    }
+                }
                 Unsupported { rule } => {
                     // In a private snapshot this can be opaque, unexecuted
                     // text. Only a known ID can become a ruling citation.
@@ -438,6 +495,10 @@ fn player_effect(tx: &mut Tx, p: Seat, effect: &Effect) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn continue_branch(tx: &mut Tx, frame: &Frame, effects: &[Effect]) -> Result<()> {
+    Resolution { frame }.run(tx, effects)
+}
+
 pub(super) fn resolve(tx: &mut Tx, frame: &Frame) -> Result<()> {
     if let Some(condition) = &frame.condition {
         if !triggers::matches(&tx.game, condition, frame.controller)? {
@@ -458,6 +519,9 @@ pub(super) fn resolve(tx: &mut Tx, frame: &Frame) -> Result<()> {
         return Ok(());
     }
     let mut resolving = frame.clone();
-    resolving.resolved_targets = Some(targets);
+    resolving.resolved_targets = Some(ResolutionState {
+        targets,
+        ..ResolutionState::default()
+    });
     Resolution { frame: &resolving }.run(tx, &resolving.effects)
 }

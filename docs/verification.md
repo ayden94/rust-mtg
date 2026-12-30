@@ -57,6 +57,10 @@ a specific clause to its code and tests, [inspect its v8 record](../rules/README
 | objects21 | Half selection, host identity, ordered new IDs and successor matching. | Characteristic derivation and related-card event delivery. |
 | link21 | Host, protection exception, protector and zero-defense predicates. | Attachment history, layering and actual battle trigger scheduling. |
 | turnup21 | A special payment preserves its source; per-stat copy selection. | Ability filtering, payment order and replay use the shared Rust paths. |
+| keywords, mechanics | Bounded search size, colored credit, eligibility for Blight payments, selection and Lesson ownership. | Search information, replacement application, identity and outside cards. |
+| resource22, choices22 | Evidence shortfall, substitution limits, time counter eligibility and loyalty payment. | Which resources are available, payment order and the full choice transcript. |
+| identity22, hidden22, stage22 | Meld eligibility, Airbend casting permission, Discover threshold, printed turn-up predicate and exclusive alternative costs. | Supplied identities, printed faces and permutations; the zone and stack adapters. |
+| status22, variant22, exceptions22 | Signed adjustment, goad score, die light matching, poison recipient and controller ordering. | Combat search, room programs, random results and event scheduling. |
 | attachments, faces | Link legality, reattachment timestamp and guarded transform epoch. | Restrictions, protection qualities and exact last-known projections. |
 | actions | Life exchange arithmetic, control pair conditions and clash comparison. | Replacement interactions and mana-value projection. |
 

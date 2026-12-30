@@ -14,6 +14,7 @@ fn order(tx: &mut Tx, p: Seat, rule: &'static str, mut ids: Vec<Id>, n: usize) -
 
 fn position(tx: &mut Tx, id: Id, bottom: bool) -> Result<()> {
     tx.spend()?;
+    let id = choices22::reordered(tx, id)?;
     // Reordering a commander already in the library isn't a zone change.
     let objects = &mut tx.game.objects;
     let i = objects
@@ -93,5 +94,9 @@ pub(super) fn apply(tx: &mut Tx, p: Seat, count: usize, effect: &Effect) -> Resu
         )?;
     }
     tx.emit(&[rule], event, json!({"player":p,"count":count}));
-    Ok(())
+    match effect {
+        Effect::Scry { .. } => hidden22::observe(tx, Signal::Scried, p, None),
+        Effect::Surveil { .. } => hidden22::observe(tx, Signal::Surveilled, p, None),
+        _ => Ok(()),
+    }
 }

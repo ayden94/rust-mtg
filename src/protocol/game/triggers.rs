@@ -103,6 +103,8 @@ impl Delayed {
                         | Signal::Attacks
                         | Signal::Cast
                         | Signal::Damage
+                        | Signal::ChangesFace
+                        | Signal::SacrificedClue
                 ))
         {
             return Err(unsupported("603.7", "delayedSelfEvent"));
@@ -129,6 +131,10 @@ impl Delayed {
                 .last_known
                 .as_ref()
                 .is_some_and(|f| f.types.contains(&Kind::Battle)),
+            resources: Vec::new(),
+            announced_x: None,
+            ward_key: None,
+            revealed: Vec::new(),
             transform_epoch: self.transform_epoch,
             resolved_targets: None,
             source: self.source,
@@ -254,6 +260,7 @@ pub(super) fn observe(tx: &mut Tx, field: &[Object], events: &[Occurrence]) -> R
         for event in events {
             tx.spend()?;
             if trigger.event == event.event
+                && face_matches(trigger, field, event)
                 && (!trigger.controlled || event.actor == controller)
                 && (!trigger.itself || event.object == Some(delayed.source))
             {
@@ -287,6 +294,15 @@ pub(super) fn observe(tx: &mut Tx, field: &[Object], events: &[Occurrence]) -> R
         }
     }
     Ok(())
+}
+
+pub(super) fn face_matches(t: &Trigger, field: &[Object], event: &Occurrence) -> bool {
+    t.into.as_ref().is_none_or(|s| {
+        event.event == Signal::ChangesFace
+            && field
+                .iter()
+                .any(|o| Some(o.id) == event.object && layers::selects(s, o))
+    })
 }
 
 pub(super) fn expire(game: &mut Game) {
@@ -401,20 +417,16 @@ pub(super) fn reflexive_sacrifice(
         return Ok(());
     }
     tx.emit(&["701.21a"], "sacrificed", json!({"object":id}));
-    let new = zones::relocate(
-        tx,
-        Movement {
-            id,
-            zone: Zone::Graveyard,
-            player: object.owner,
-            bottom: false,
-        },
-    )?;
+    let new = zones::sacrifice(tx, id)?;
     if new == id {
         return Ok(());
     }
     let departed = tx.departed.get(&frame.source);
     tx.game.waiting.push(Frame {
+        resources: Vec::new(),
+        announced_x: None,
+        ward_key: None,
+        revealed: Vec::new(),
         target_group_ids: Vec::new(),
         battle_trigger: false,
         related_components: Vec::new(),
@@ -450,6 +462,35 @@ pub(super) fn reflexive_sacrifice(
 }
 
 pub(super) fn choose_target(tx: &mut Tx, frame: &mut Frame) -> Result<bool> {
+    if let [Effect::Perform { instruction }] = frame.effects.as_slice() {
+        if let mechanics::Instruction::Support { count } = **instruction {
+            let limit = usize::from(count);
+            frame.pending_target = None;
+            frame.target_kind = TargetKind::Creature;
+            let mut candidates = Vec::new();
+            for o in layers::evaluate(&tx.game)? {
+                tx.spend()?;
+                let target = Target::Object(o.id);
+                if o.id != frame.source
+                    && effects::legal(&tx.game, frame, &target, TargetKind::Creature)?
+                {
+                    candidates.push(target);
+                }
+            }
+            while frame.targets.len() < limit && !candidates.is_empty() {
+                tx.spend()?;
+                let mut options: Vec<_> = candidates.iter().map(|t| json!(t)).collect();
+                options.push(Value::Null);
+                let pick = tx.choose(frame.controller, "701.41a", options)?;
+                if pick == candidates.len() {
+                    break;
+                }
+                frame.targets.push(candidates.remove(pick));
+            }
+            hidden22::ward_targets(tx, frame, &[])?;
+            return Ok(true);
+        }
+    }
     let Some(kind) = frame.pending_target.take() else {
         return Ok(true);
     };
@@ -482,5 +523,6 @@ pub(super) fn choose_target(tx: &mut Tx, frame: &mut Frame) -> Result<bool> {
     )?;
     frame.target_kind = kind;
     frame.targets.push(options.swap_remove(which));
+    hidden22::ward_targets(tx, frame, &[])?;
     Ok(true)
 }

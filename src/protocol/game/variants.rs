@@ -78,7 +78,14 @@ fn remove_owned(tx: &mut Tx, before: &[Object], removed: &BTreeSet<Id>) -> Resul
         .stack
         .retain(|f| live(f.controller) && !(f.spell && removed.contains(&f.source)));
     tx.game.waiting.retain(|f| live(f.controller));
-    tx.game.extra_turns.retain(|&s| live(s));
+    tx.game.extra_turns.retain(|&s| {
+        live(s)
+            || tx
+                .game
+                .objects
+                .iter()
+                .any(|o| o.status.goaded_by.contains(&s) || o.status.detained_by.contains(&s))
+    });
     tx.game.combat.block_seats.retain(|&s| live(s));
     let departed: Vec<_> = players.iter().map(|p| p.lost).collect();
     for object in &mut tx.game.objects {
@@ -174,6 +181,7 @@ fn update_control(tx: &mut Tx, before: &[Object], mut retired: BTreeSet<Id>) -> 
                     defenders::remove_battle(&mut tx.game.combat, old)?;
                 }
                 retired.insert(object.id);
+                variant22::clear_bearer(&mut tx.game, object.id);
                 tx.game.object_mut(object.id)?.status.sick = true;
                 tx.emit(
                     &["800.4a", "506.4", "302.6"],
@@ -200,6 +208,7 @@ pub(super) fn leave(tx: &mut Tx, seats: &[Seat]) -> Result<()> {
     for &seat in seats {
         tx.spend()?;
         tx.game.player_mut(seat)?.lost = true;
+        tx.game.player_mut(seat)?.variant22 = None;
     }
     let mut removed = BTreeSet::new();
     for i in 0..tx.game.objects.len() {
@@ -215,6 +224,9 @@ pub(super) fn leave(tx: &mut Tx, seats: &[Seat]) -> Result<()> {
         json!({"players":seats,"objects":removed}),
     );
     remove_owned(tx, &before, &removed)?;
+    for &id in &removed {
+        variant22::clear_bearer(&mut tx.game, id);
+    }
     exile_remaining(tx)?;
     update_control(tx, &before, removed)?;
     let live: Vec<_> = tx.game.players.iter().map(|p| !p.lost).collect();

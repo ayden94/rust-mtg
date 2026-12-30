@@ -162,6 +162,7 @@ fn take(request: &Request, fuel: &mut u64) -> Result<Value> {
     let (rounds, index) = match request.responses.as_slice() {
         [] => {
             return Err(Stop::ChoiceRequired {
+                shown: Vec::new(),
                 rule: "733.2b",
                 actor: other,
                 options: vec![

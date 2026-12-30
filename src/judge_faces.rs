@@ -19,7 +19,7 @@ pub struct Permission {
     pub actor: u8,
     pub controller: Option<u8>,
     pub priority: u8,
-    pub has_morph: bool,
+    pub has_turn_up_cost: bool,
     pub paid: bool,
 }
 
@@ -31,13 +31,13 @@ pub fn turn_up(
     ensures
         ok <==> (permission.controller == Some(permission.actor)
             && permission.actor == permission.priority && *old(face_down)
-            && permission.has_morph && permission.paid && *old(timestamp) <= latest && latest < u64::MAX),
+            && permission.has_turn_up_cost && permission.paid && *old(timestamp) <= latest && latest < u64::MAX),
         ok ==> !*final(face_down) && *final(timestamp) == latest + 1
             && *final(timestamp) > *old(timestamp),
         !ok ==> *final(face_down) == *old(face_down) && *final(timestamp) == *old(timestamp),
 {
     if !matches!(permission.controller, Some(seat) if seat == permission.actor)
-        || permission.actor != permission.priority || !*face_down || !permission.has_morph
+        || permission.actor != permission.priority || !*face_down || !permission.has_turn_up_cost
         || !permission.paid || *timestamp > latest || latest == u64::MAX {
         return false;
     }

@@ -73,7 +73,8 @@ fn affordable(game: &Game, frame: &Frame, field: &[Object], cost: &Cost) -> Resu
     }
     let actor = frame.controller;
     let player = game.player(actor)?;
-    if !crate::judge_casting::affordable(player.life, cost.life)
+    if (cost.life > 0 && player.cant_lose_life)
+        || !crate::judge_casting::affordable(player.life, cost.life)
         || game
             .objects
             .iter()

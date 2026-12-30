@@ -19,6 +19,7 @@ fn can_attack(o: &Object, actor: Seat) -> bool {
     creature(o)
         && o.controller == Some(actor)
         && !o.status.tapped
+        && o.status.detained_by.is_empty()
         && (!o.status.sick || has(o, Keyword::Haste))
         && !has(o, Keyword::CantAttack)
         && !has(o, Keyword::Defender)
@@ -70,11 +71,12 @@ pub(super) fn attack(tx: &mut Tx, actor: Seat, attacks: Vec<Attack>) -> Result<(
             defenders.insert(a.attacker, seat);
         }
     }
-    let has_opponent = tx
+    let opponents: Vec<_> = tx
         .game
         .apnap()
-        .iter()
-        .any(|&s| tx.game.opponents(actor, s) && range::in_range(&tx.game, actor, s));
+        .into_iter()
+        .filter(|&s| tx.game.opponents(actor, s) && range::in_range(&tx.game, actor, s))
+        .collect();
     let mut limit = usize::MAX;
     let mut alone = BTreeSet::new();
     for &rule in &tx.game.combat_rules {
@@ -92,10 +94,33 @@ pub(super) fn attack(tx: &mut Tx, actor: Seat, attacks: Vec<Attack>) -> Result<(
         return Err(illegal("508.1c", "attackGroup"));
     }
     let (mut eligible, mut required, mut solo_required, mut satisfied) = (0usize, 0, 0, 0);
+    let mut weights = Vec::new();
+    let mut chosen_score = 0;
+    let weighted = field.iter().any(|o| !o.status.goaded_by.is_empty());
     for o in &field {
         tx.spend()?;
-        if has_opponent && can_attack(o, actor) {
+        if !opponents.is_empty() && can_attack(o, actor) {
             eligible += 1;
+            if weighted {
+                let score = |player: Option<Seat>| {
+                    u128::from(has(o, Keyword::MustAttack))
+                        + crate::judge_status22::goad_score(
+                            o.status.goaded_by.len(),
+                            player.is_some(),
+                            player.is_some_and(|p| o.status.goaded_by.contains(&p)),
+                        )
+                };
+                weights.push((
+                    opponents.iter().map(|p| score(Some(*p))).max().unwrap_or(0),
+                    o.id,
+                ));
+                if let Some(a) = attacks.iter().find(|a| a.attacker == o.id) {
+                    chosen_score += score(match a.defender {
+                        Target::Player(p) => Some(p),
+                        Target::Object(_) => None,
+                    });
+                }
+            }
             if has(o, Keyword::MustAttack) {
                 required += 1;
                 solo_required += usize::from(!alone.contains(&o.id));
@@ -106,8 +131,41 @@ pub(super) fn attack(tx: &mut Tx, actor: Seat, attacks: Vec<Attack>) -> Result<(
             effects::set_tapped(tx, o, true)?;
         }
     }
-    if satisfied < required_attacks(eligible.min(limit), required, solo_required) {
+    if weighted {
+        let slots = eligible.min(limit);
+        if slots == 1 {
+            weights.retain(|(_, id)| !alone.contains(id));
+        }
+        weights.sort_unstable_by(|a, b| b.cmp(a));
+        if chosen_score < weights.iter().take(slots).map(|(w, _)| *w).sum() {
+            return Err(illegal("508.1d", "goadRequirement"));
+        }
+    } else if satisfied < required_attacks(eligible.min(limit), required, solo_required) {
         return Err(illegal("508.1d", "attackRequirement"));
+    }
+    for attack in attacks.iter().filter(|a| a.exert) {
+        if !field
+            .iter()
+            .any(|o| o.id == attack.attacker && has(o, Keyword::ExertOnAttack))
+        {
+            return Err(illegal("508.1g", "noExertOption"));
+        }
+        resource22::exert(tx, actor, attack.attacker)?;
+        tx.emit(
+            &["508.1g", "508.1j", "701.43d"],
+            "attackExertCost",
+            json!({"attacker":attack.attacker}),
+        );
+        settle::observe(
+            tx,
+            &field,
+            Occurrence {
+                event: Signal::ExertedAttacker,
+                actor,
+                object: Some(attack.attacker),
+                related: Some(attack.attacker),
+            },
+        )?;
     }
     tx.emit(
         &["508.1f", "508.1k"],
@@ -130,6 +188,9 @@ pub(super) fn attack(tx: &mut Tx, actor: Seat, attacks: Vec<Attack>) -> Result<(
         {
             return Err(unsupported("508.1k", "attackerChangedDuringDeclaration"));
         }
+        if let Some(o) = post.iter().find(|o| o.id == id) {
+            variant22::attack(tx, actor, o);
+        }
         settle::observe(
             tx,
             &post,
@@ -145,7 +206,11 @@ pub(super) fn attack(tx: &mut Tx, actor: Seat, attacks: Vec<Attack>) -> Result<(
 }
 
 fn can_block(o: &Object, actor: Seat) -> bool {
-    o.controller == Some(actor) && creature(o) && !o.status.tapped && !has(o, Keyword::CantBlock)
+    o.controller == Some(actor)
+        && creature(o)
+        && !o.status.tapped
+        && o.status.detained_by.is_empty()
+        && !has(o, Keyword::CantBlock)
 }
 
 fn can_intercept(b: &Object, a: &Object) -> bool {
@@ -153,9 +218,10 @@ fn can_intercept(b: &Object, a: &Object) -> bool {
         && (!has(a, Keyword::Flying) || has(b, Keyword::Flying) || has(b, Keyword::Reach))
 }
 
-fn allowed_pair(b: &Object, a: &Object, rules: &[Restriction]) -> bool {
+fn allowed_pair(b: &Object, a: &Object, game: &Game) -> bool {
     attachments::can_block(&a.front, &b.front)
-        && !rules.iter().any(|rule| {
+        && (variant22::ring(game, a).is_none() || b.front.power <= a.front.power)
+        && !game.combat_rules.iter().any(|rule| {
             matches!(*rule, Restriction::CantBlockAttacker { blocker, attacker }
                 if b.id == blocker && a.id == attacker)
         })
@@ -214,8 +280,7 @@ pub(super) fn block(tx: &mut Tx, actor: Seat, blocks: Vec<Block>) -> Result<()> 
                 .get(&b.blocker)
                 .zip(attackers.get(&b.attacker))
                 .is_some_and(|(blocker, attacker)| {
-                    can_intercept(blocker, attacker)
-                        && allowed_pair(blocker, attacker, &tx.game.combat_rules)
+                    can_intercept(blocker, attacker) && allowed_pair(blocker, attacker, &tx.game)
                 })
         {
             return Err(illegal("509.1b", "ineligibleBlock"));
@@ -238,7 +303,7 @@ pub(super) fn block(tx: &mut Tx, actor: Seat, blocks: Vec<Block>) -> Result<()> 
         for b in blockers.values() {
             tx.spend()?;
             if can_intercept(b, a) {
-                if allowed_pair(b, a, &tx.game.combat_rules) {
+                if allowed_pair(b, a, &tx.game) {
                     possible.push(*b);
                 } else {
                     general = true;
@@ -268,6 +333,11 @@ pub(super) fn block(tx: &mut Tx, actor: Seat, blocks: Vec<Block>) -> Result<()> 
         json!({"actor":actor,"blocks":blocks}),
     );
     tx.game.combat.blocked.extend(counts.keys().copied());
+    for b in &blocks {
+        if let Some(o) = attackers.get(&b.attacker) {
+            variant22::blocked(tx, o, b.blocker);
+        }
+    }
     tx.game.combat.blocks.extend(blocks);
     tx.game.combat.block_seats.push(actor);
     tx.game.combat.declared = order.len() <= 1;

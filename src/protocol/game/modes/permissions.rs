@@ -95,6 +95,7 @@ pub(in crate::protocol::game) fn casting_window(
     card: &Object,
     proposal: &Proposal,
     command: bool,
+    discovered: bool,
 ) -> Result<bool> {
     if tx.game.player(actor)?.cant_cast {
         return Err(illegal("601.3", "cannotCast"));
@@ -110,7 +111,22 @@ pub(in crate::protocol::game) fn casting_window(
             reason: "activationZonesOnSpell",
         });
     }
-    let mut allowed = card.owner == actor && (command || card.zone == Zone::Hand);
+    let mut allowed = card.owner == actor
+        && (command || card.zone == Zone::Hand || discovered && card.zone == Zone::Exile);
+    if proposal.airbend {
+        if !crate::judge_identity22::may_cast(
+            card.status.airbent,
+            card.zone == Zone::Exile,
+            card.token,
+            actor,
+            card.owner,
+        ) || proposal.alternative.is_some()
+            || proposal.x != 0
+        {
+            return Err(illegal("701.65a", "airbendCost"));
+        }
+        allowed = true;
+    }
     let mut flash = false;
     let mut prohibited = false;
     let mut visible = !card.status.face_down;

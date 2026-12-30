@@ -128,7 +128,51 @@ fn leave_combat(tx: &mut Tx, id: Id) {
 }
 
 pub(super) fn relocate(tx: &mut Tx, movement: Movement) -> Result<Id> {
-    relocate_many(tx, movement)?
+    relocate_as(tx, movement, None)
+}
+
+// The callers check who may pay. Classify the sacrificed object before
+// leaving, not by its printed face or by the destination of a zone move.
+pub(super) fn sacrifice(tx: &mut Tx, id: Id) -> Result<Id> {
+    let field = layers::evaluate(&tx.game)?;
+    let permanent = field_object(&field, id)?;
+    let actor = controller(permanent)?;
+    let fresh = relocate(
+        tx,
+        Movement {
+            id,
+            zone: Zone::Graveyard,
+            player: permanent.owner,
+            bottom: false,
+        },
+    )?;
+    if fresh != id
+        && permanent
+            .front
+            .subtypes
+            .iter()
+            .any(|s| s.eq_ignore_ascii_case("Clue"))
+    {
+        settle::observe(
+            tx,
+            &field,
+            Occurrence {
+                event: Signal::SacrificedClue,
+                actor,
+                object: Some(id),
+                related: Some(fresh),
+            },
+        )?;
+    }
+    Ok(fresh)
+}
+
+pub(super) fn relocate_as(
+    tx: &mut Tx,
+    movement: Movement,
+    concealed: Option<hidden22::Origin>,
+) -> Result<Id> {
+    relocate_inner(tx, movement, false, concealed, |_, _| Ok(()))?
         .first()
         .copied()
         .ok_or(Stop::InvalidState {
@@ -137,7 +181,7 @@ pub(super) fn relocate(tx: &mut Tx, movement: Movement) -> Result<Id> {
 }
 
 pub(super) fn relocate_many(tx: &mut Tx, movement: Movement) -> Result<Vec<Id>> {
-    relocate_inner(tx, movement, false)
+    relocate_inner(tx, movement, false, None, |_, _| Ok(()))
 }
 
 // A returning group enters together. All survivor IDs must still be current;
@@ -163,7 +207,7 @@ pub(super) fn follow(tx: &mut Tx, ids: &[Id], zone: Zone, controller: Option<Sea
             player: controller.unwrap_or(card.owner),
             bottom: false,
         };
-        let fresh = relocate_inner(tx, movement, true)?;
+        let fresh = relocate_inner(tx, movement, true, None, |_, _| Ok(()))?;
         if zone == Zone::Battlefield {
             entrants.extend(fresh.into_iter().filter(|&next| next != id));
         }
@@ -214,7 +258,26 @@ pub(super) fn departure(
     Ok(())
 }
 
-fn relocate_inner(tx: &mut Tx, movement: Movement, defer_entry: bool) -> Result<Vec<Id>> {
+pub(super) fn relocate_with(
+    tx: &mut Tx,
+    movement: Movement,
+    prepare: impl FnOnce(&mut Tx, Id) -> Result<()>,
+) -> Result<Id> {
+    relocate_inner(tx, movement, false, None, prepare)?
+        .first()
+        .copied()
+        .ok_or(Stop::InvalidState {
+            reason: "missingSuccessor",
+        })
+}
+
+fn relocate_inner(
+    tx: &mut Tx,
+    movement: Movement,
+    defer_entry: bool,
+    concealed: Option<hidden22::Origin>,
+    prepare: impl FnOnce(&mut Tx, Id) -> Result<()>,
+) -> Result<Vec<Id>> {
     tx.spend()?;
     let Movement {
         id,
@@ -230,9 +293,19 @@ fn relocate_inner(tx: &mut Tx, movement: Movement, defer_entry: bool) -> Result<
         .position(|o| o.id == id)
         .ok_or_else(|| illegal("400.7", "unknownObject"))?;
     let object = &tx.game.objects[index];
+    if variant22::in_deck(&tx.game, object) {
+        return Err(unsupported("718.2", "movingUnopenedAttraction"));
+    }
     let (from, owner, card, token) = (object.zone, object.owner, object.card, object.token);
+    if !token
+        && object.front.subtypes.iter().any(|s| s == "Attraction")
+        && !matches!(zone, Zone::Battlefield | Zone::Exile | Zone::Command)
+    {
+        zone = Zone::Command;
+    }
+    let spell_face = object.stack_face();
     let spell_only =
-        object.front.types.contains(&Kind::Instant) || object.front.types.contains(&Kind::Sorcery);
+        spell_face.types.contains(&Kind::Instant) || spell_face.types.contains(&Kind::Sorcery);
     if tx.game.variant == Variant::Commander
         && object.commander
         && matches!(zone, Zone::Library | Zone::Hand)
@@ -244,7 +317,7 @@ fn relocate_inner(tx: &mut Tx, movement: Movement, defer_entry: bool) -> Result<
         crate::judge_zones::Source {
             zone: place(from),
             token,
-            instant_or_sorcery: spell_only,
+            instant_or_sorcery: concealed.is_none() && spell_only,
             id,
             card,
             owner,
@@ -257,6 +330,11 @@ fn relocate_inner(tx: &mut Tx, movement: Movement, defer_entry: bool) -> Result<
     match dest.disposition {
         Disposition::Stay => return Ok(vec![id]),
         Disposition::Position => {
+            let id = if from == Zone::Library {
+                choices22::reordered(tx, id)?
+            } else {
+                id
+            };
             let object = tx.game.objects.remove(index);
             tx.irreversible = true;
             if bottom {
@@ -279,19 +357,49 @@ fn relocate_inner(tx: &mut Tx, movement: Movement, defer_entry: bool) -> Result<
         Vec::new()
     };
     let new_id = tx.game.allocate()?;
+    if tx.game.objects[index].status.melded.is_some()
+        && (!tx.game.objects[index].status.earthbent.is_empty()
+            || !tx.game.delayed.is_empty()
+            || before.iter().any(|o| {
+                o.front
+                    .triggers
+                    .iter()
+                    .any(|t| matches!(t.event, Signal::Leaves | Signal::Dies))
+            }))
+    {
+        return Err(unsupported("713.8c", "multipleRelatedCards"));
+    }
     if new_id != dest.id {
         return Err(Stop::InvalidState { reason: "nextId" });
     }
     let time = timestamp(&tx.game, new_id)?;
+    if from == Zone::Battlefield && tx.game.objects[index].status.concealed.is_some() {
+        let card = &tx.game.objects[index];
+        let owner = card.owner;
+        tx.emit(
+            &["708.9"],
+            "revealed",
+            json!({"object":id,"front":card.front}),
+        );
+        choices22::observe_reveal(tx, owner, id)?;
+    }
     let mut object = tx.game.objects.remove(index);
     let merge = object.status.merged.take();
+    let companion = object.status.melded.take();
+    let earthbent = std::mem::take(&mut object.status.earthbent);
     object.id = dest.id;
     object.card = dest.card;
     object.zone = zone;
     object.controller = matches!(zone, Zone::Battlefield | Zone::Stack).then_some(dest.player);
     object.status = Permanent {
         sick: zone == Zone::Battlefield,
-        face_down: from == Zone::Stack && zone == Zone::Battlefield && object.status.face_down,
+        face_down: concealed.is_some()
+            || from == Zone::Stack && zone == Zone::Battlefield && object.status.face_down,
+        concealed,
+        transformed: from == Zone::Stack
+            && zone == Zone::Battlefield
+            && object.status.transformed
+            && !object.status.face_down,
         timestamp: time,
         ..Permanent::default()
     };
@@ -320,17 +428,22 @@ fn relocate_inner(tx: &mut Tx, movement: Movement, defer_entry: bool) -> Result<
     attachments::retire(tx, from == Zone::Battlefield, |host| {
         host == attachments::Host::Object(id)
     })?;
+    if let Some(other) = companion {
+        identity22::split(tx, new_id, *other, zone, player, bottom)?;
+    }
     if from == Zone::Battlefield {
         let leaving = field_object(&before, id)?;
         if leaving.front.types.contains(&Kind::Battle) {
             defenders::remove_battle(&mut tx.game.combat, leaving)?;
         }
         leave_combat(tx, id);
+        variant22::clear_bearer(&mut tx.game, id);
         for retained in layers::evaluate(&tx.game)? {
             tx.spend()?;
             if field_object(&before, retained.id)?.controller != retained.controller {
                 tx.game.object_mut(retained.id)?.status.sick = true;
                 leave_combat(tx, retained.id);
+                variant22::clear_bearer(&mut tx.game, retained.id);
                 if tx
                     .game
                     .combat
@@ -370,8 +483,10 @@ fn relocate_inner(tx: &mut Tx, movement: Movement, defer_entry: bool) -> Result<
             }
         }
         departure(tx, &before, actor, id, &successors)?;
+        identity22::earth_returns(tx, id, new_id, zone, &earthbent)?;
     }
     if zone == Zone::Battlefield && !defer_entry {
+        prepare(tx, new_id)?;
         enter(tx, &[new_id])?;
     }
     Ok(successors)
@@ -394,6 +509,8 @@ fn separate(
         pieces.push(Object {
             id: tx.game.allocate()?,
             card: part.card,
+            meld: None,
+            modal: false,
             owner,
             zone,
             controller: None,
@@ -457,15 +574,21 @@ fn insert_token(tx: &mut Tx, player: Seat, face: Face) -> Result<Id> {
     let id = loop {
         tx.spend()?;
         let candidate = tx.game.allocate()?;
-        if !tx
+        if !tx.game.objects.iter().any(|o| {
+            objects21::contains(o, candidate)
+                || o.status
+                    .melded
+                    .as_ref()
+                    .is_some_and(|m| m.card == candidate)
+        }) && !tx.game.players.iter().any(|p| {
+            p.commander_damage.contains_key(&candidate)
+                || p.commander_casts.contains_key(&candidate)
+        }) && !tx
             .game
-            .objects
+            .outside_cards
             .iter()
-            .any(|o| objects21::contains(o, candidate))
-            && !tx.game.players.iter().any(|p| {
-                p.commander_damage.contains_key(&candidate)
-                    || p.commander_casts.contains_key(&candidate)
-            })
+            .flatten()
+            .any(|c| c.card == candidate)
         {
             break candidate;
         }
@@ -474,6 +597,8 @@ fn insert_token(tx: &mut Tx, player: Seat, face: Face) -> Result<Id> {
     tx.game.objects.insert(
         0,
         Object {
+            meld: None,
+            modal: false,
             id,
             card: id,
             owner: player,
@@ -501,6 +626,31 @@ fn insert_token(tx: &mut Tx, player: Seat, face: Face) -> Result<Id> {
 
 pub(super) fn create(tx: &mut Tx, player: Seat, face: Face) -> Result<Id> {
     let id = insert_token(tx, player, face)?;
+    enter(tx, &[id])?;
+    Ok(id)
+}
+
+pub(super) fn populate_double(tx: &mut Tx, player: Seat, original: Id) -> Result<Id> {
+    // Project each face through layer one, not the evaluated battlefield
+    // face, and install the orientation before any entry replacements.
+    let mut snapshot = tx.game.clone();
+    let transformed = snapshot.object(original)?.status.transformed;
+    snapshot.object_mut(original)?.status.transformed = false;
+    let front = layers::copiable(&snapshot, original)?;
+    snapshot.object_mut(original)?.status.transformed = true;
+    let back = layers::copiable(&snapshot, original)?;
+    let id = insert_token(tx, player, front)?;
+    let copy = tx.game.object_mut(id)?;
+    copy.back = Some(back);
+    copy.status.transformed = transformed;
+    enter(tx, &[id])?;
+    Ok(id)
+}
+
+pub(super) fn incubate(tx: &mut Tx, actor: Seat, face: Face, back: Face, count: u64) -> Result<Id> {
+    let id = insert_token(tx, actor, face)?;
+    tx.game.object_mut(id)?.back = Some(back);
+    identity22::entry_plus(tx, id, count)?;
     enter(tx, &[id])?;
     Ok(id)
 }

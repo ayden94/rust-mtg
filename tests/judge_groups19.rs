@@ -249,6 +249,7 @@ fn nested_programs_cannot_reapply_a_bound_division_even_in_an_unselected_branch(
     let optional = json!({"type":"optional","effects":[copy]});
     for branch in [
         optional.clone(),
+        json!({"type":"choices22","instruction":{"kind":"reveal","card":{"object":1},"during":[optional]}}),
         json!({"type":"optional","effects":[optional]}),
         json!({"type":"random","instruction":{
             "type":"flip","result":"heads","heads":[],"tails":[optional]

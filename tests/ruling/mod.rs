@@ -32,6 +32,33 @@ pub fn response(bytes: &[u8]) -> Value {
             }
         }
     }
+    // Record only operation tags, never private objects or answers. This
+    // stream is separate from the frozen M18 observations below.
+    if std::env::var_os("MTG_ACTIONS701_OBSERVE").is_some() && report["status"] == "applied" {
+        let thread = std::thread::current();
+        let case = thread.name().expect("named integration test");
+        for event in report["events"].as_array().into_iter().flatten() {
+            let name = event["event"].as_str().expect("event kind");
+            let details = &event["details"];
+            let tag = match name {
+                "statusAction" => details["action"].as_str().or_else(|| {
+                    details["action"]
+                        .as_object()?
+                        .keys()
+                        .next()
+                        .map(String::as_str)
+                }),
+                "enteredFaceDown" => details["origin"].as_str(),
+                "moved" => details["to"].as_str(),
+                _ => None,
+            };
+            println!(
+                "CR_701\t{}::{case}\t{}",
+                env!("CARGO_CRATE_NAME"),
+                tag.unwrap_or(name)
+            );
+        }
+    }
     // Emit only test identity and outcome, never the private game snapshot.
     if std::env::var_os("MTG_CR_OBSERVE").is_some() {
         let thread = std::thread::current();

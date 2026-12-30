@@ -6,6 +6,7 @@ fn begin_turn(tx: &mut Tx) -> Result<()> {
     let active = next_player(tx)?;
     tx.game.turn = judge_turns::next_turn(tx.game.turn).ok_or_else(capacity)?;
     tx.game.active = active;
+    expire_designations(&mut tx.game, active);
     if tx.game.range.is_some() {
         tx.game.range_seats = tx.game.apnap();
     }
@@ -34,7 +35,19 @@ fn untap(tx: &mut Tx) -> Result<()> {
     let mut untapped = Vec::new();
     for permanent in layers::evaluate(&tx.game)? {
         tx.spend()?;
-        if permanent.controller == Some(tx.game.active) && permanent.status.tapped {
+        let active = tx.game.active;
+        if permanent.status.exerted_by.contains(&active) {
+            tx.game
+                .object_mut(permanent.id)?
+                .status
+                .exerted_by
+                .retain(|&seat| seat != active);
+            tx.emit(
+                &["701.43a", "701.43b"],
+                "exertExpired",
+                json!({"object":permanent.id,"player":active}),
+            );
+        } else if permanent.controller == Some(active) && permanent.status.tapped {
             effects::set_tapped(tx, &permanent, false)?;
             untapped.push(permanent.id);
         }
@@ -164,6 +177,13 @@ fn following(tx: &mut Tx, step: Step) -> Result<Step> {
     })
 }
 
+fn expire_designations(game: &mut Game, seat: Seat) {
+    for o in &mut game.objects {
+        o.status.detained_by.retain(|s| *s != seat);
+        o.status.goaded_by.retain(|s| *s != seat);
+    }
+}
+
 fn next_player(tx: &mut Tx) -> Result<Seat> {
     // Extra turns can themselves create turns. Keep the original regular
     // seat, not its successor, since the successor may leave in between.
@@ -173,6 +193,7 @@ fn next_player(tx: &mut Tx) -> Result<Seat> {
         tx.spend()?;
         let seat = tx.game.extra_turns.remove(0);
         if tx.game.player(seat)?.lost {
+            expire_designations(&mut tx.game, seat);
             tx.emit(&["800.4k"], "turnSkipped", json!({"player":seat}));
             continue;
         }
@@ -181,7 +202,17 @@ fn next_player(tx: &mut Tx) -> Result<Seat> {
         return Ok(seat);
     }
     tx.game.resume_after = None;
-    tx.game.next(anchor)
+    let next = tx.game.next(anchor)?;
+    // 800.4m: count the regular turns that would begin for departed players.
+    let seats = tx.game.players.len();
+    for offset in 1..=seats {
+        let seat = ((usize::from(anchor) + offset) % seats) as Seat;
+        if seat == next {
+            break;
+        }
+        expire_designations(&mut tx.game, seat);
+    }
+    Ok(next)
 }
 
 fn skipped(tx: &mut Tx, step: Step) -> bool {
@@ -234,16 +265,7 @@ fn enter(tx: &mut Tx, step: Step) -> Result<()> {
             observe_step(tx, Signal::DrawStep)?;
             draw(tx)?;
         }
-        Step::PrecombatMain => {
-            for permanent in layers::evaluate(&tx.game)? {
-                tx.spend()?;
-                if permanent.controller == Some(active)
-                    && permanent.front.subtypes.iter().any(|s| s == "Attraction")
-                {
-                    return Err(unsupported("505.5", "attractionVisit"));
-                }
-            }
-        }
+        Step::PrecombatMain => variant22::turn_visit(tx, active)?,
         Step::BeginningCombat => {
             tx.game.combat = Combat::default();
             observe_step(tx, Signal::BeginningCombat)?;
@@ -325,6 +347,7 @@ fn finish_cleanup(tx: &mut Tx) -> Result<bool> {
     for permanent in &before {
         tx.spend()?;
         tx.game.object_mut(permanent.id)?.status.damage = 0;
+        tx.game.object_mut(permanent.id)?.status.regeneration = 0;
     }
     tx.game.layers.retain(|layer| !layer.until_end);
     triggers::expire(&mut tx.game);
@@ -336,6 +359,7 @@ fn finish_cleanup(tx: &mut Tx) -> Result<bool> {
             .any(|o| o.id == permanent.id && o.controller != permanent.controller)
         {
             tx.game.object_mut(permanent.id)?.status.sick = true;
+            variant22::clear_bearer(&mut tx.game, permanent.id);
         }
     }
     tx.emit(&["514.2"], "cleanup", json!({"turn":tx.game.turn}));

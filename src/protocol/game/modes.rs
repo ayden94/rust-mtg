@@ -281,6 +281,8 @@ fn bind(tx: &mut Tx, effect: &mut Effect, slots: &[Option<usize>]) -> Result<boo
     };
     use Effect::*;
     match effect {
+        Status22 { instruction } => subject(&mut instruction.subject),
+        Identity22 { instruction } => instruction.bind(subject),
         Retarget { instruction } => match &mut instruction.subject {
             StackSubject::Spell(s) => subject(s),
             StackSubject::Ability { .. } => Ok(true),
@@ -290,7 +292,7 @@ fn bind(tx: &mut Tx, effect: &mut Effect, slots: &[Option<usize>]) -> Result<boo
         | Move { subject: s, .. }
         | Blink { subject: s }
         | Destroy { subject: s }
-        | Sacrifice { subject: s }
+        | Sacrifice { subject: s, .. }
         | Tap { subject: s }
         | Untap { subject: s }
         | Transform { subject: s }

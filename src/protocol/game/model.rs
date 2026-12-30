@@ -34,6 +34,10 @@ pub enum Kind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Keyword {
+    SacrificeForColor,
+    ExertOnAttack,
+    StaticRegeneration,
+    CantRegenerate,
     Flying,
     Reach,
     Haste,
@@ -56,11 +60,15 @@ pub enum Keyword {
     CantAttack,
     MustAttack,
     MustBlock,
+    WardTwo,
+    Suspend,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Face {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lights: Option<Vec<u8>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub definitions: Vec<super::definitions::Definition>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -89,6 +97,10 @@ pub struct Face {
     pub mutate: Option<super::program::Cost>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub additional_mutate: Vec<super::program::Cost>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disguise: Option<super::program::Cost>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mana_cost: Option<super::hidden22::ManaCost>,
     pub spell: Option<Ability>,
     pub abilities: Vec<Ability>,
     pub triggers: Vec<Trigger>,
@@ -97,6 +109,10 @@ pub struct Face {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Object {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meld: Option<super::identity22::Half>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub modal: bool,
     pub id: Id,
     pub card: Id,
     pub owner: Seat,
@@ -116,9 +132,20 @@ pub struct Object {
     pub status: Permanent,
 }
 
+impl Object {
+    pub(super) fn stack_face(&self) -> &Face {
+        self.back
+            .as_ref()
+            .filter(|_| self.zone == Zone::Stack && self.status.transformed)
+            .unwrap_or(&self.front)
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Permanent {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cant_receive_minus: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exile_link: Option<super::triggers::ExileLink>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -127,12 +154,44 @@ pub struct Permanent {
     pub merged: Option<super::objects21::Merge>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub half: Option<super::objects21::Half>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub harnessed: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub exerted_by: Vec<Seat>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub goaded_by: Vec<Seat>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub detained_by: Vec<Seat>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub monstrous_count: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suspected_layer: Option<Id>,
+    #[serde(skip_serializing_if = "super::attachments::zero")]
+    pub regeneration: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sprocket: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub melded: Option<Box<Object>>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cant_transform: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub airbent: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub earthbent: Vec<(Id, Seat)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub assimilated: Vec<(Id, u16)>,
+    #[serde(skip_serializing_if = "super::attachments::zero")]
+    pub time: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub loyalty_turn: Option<u64>,
     #[serde(skip_serializing_if = "super::attachments::zero")]
     pub transforms: u64,
     pub tapped: bool,
     pub sick: bool,
     pub transformed: bool,
     pub face_down: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub concealed: Option<super::hidden22::Origin>,
     pub damage: u64,
     pub deathtouch: bool,
     pub plus: u64,
@@ -171,6 +230,8 @@ fn copy_snapshot<S: serde::Serializer>(
 pub struct Player {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub protection: Vec<super::attachments::Quality>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant22: Option<super::variant22::State>,
     pub life: i64,
     pub mana: Mana,
     pub team: Option<Seat>,
@@ -185,7 +246,11 @@ pub struct Player {
     pub cant_lose: bool,
     pub cant_draw: bool,
     pub cant_gain_life: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cant_lose_life: bool,
     pub cant_cast: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cant_enter_face_down: bool,
     pub draw_limit: Option<u64>,
     pub commander_casts: std::collections::BTreeMap<Id, u64>,
     pub commander_damage: std::collections::BTreeMap<Id, u64>,
@@ -227,6 +292,16 @@ pub enum Target {
     Object(Id),
 }
 
+// Results belong only to this resolution, including nested branches. They
+// cannot be supplied in a checkpoint or inherited by another stack frame.
+#[derive(Clone, Debug, Default)]
+pub struct ResolutionState {
+    pub targets: Vec<Option<Target>>,
+    pub blighted: std::cell::Cell<Option<Id>>,
+    pub amassed_army: std::cell::Cell<Option<Id>>,
+    pub clash_winner: std::cell::Cell<Option<Seat>>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Frame {
@@ -234,6 +309,14 @@ pub struct Frame {
     pub battle_trigger: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_target: Option<TargetKind>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resources: Vec<super::resource22::Record>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub announced_x: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ward_key: Option<Id>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub revealed: Vec<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transform_epoch: Option<u64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -244,7 +327,7 @@ pub struct Frame {
     pub condition: Option<super::triggers::Condition>,
     // Set by the resolver only, never by a wire-format snapshot.
     #[serde(skip)]
-    pub resolved_targets: Option<Vec<Option<Target>>>,
+    pub resolved_targets: Option<ResolutionState>,
     pub source: Id,
     pub controller: Seat,
     pub spell: bool,
@@ -284,6 +367,8 @@ pub struct Combat {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Attack {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exert: bool,
     pub attacker: Id,
     pub defender: Target,
 }
@@ -302,9 +387,20 @@ pub enum Outcome {
     Draw,
 }
 
+// Outside is not a zone. No object identity or permanent history exists yet.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutsideCard {
+    pub card: Id,
+    pub owner: Seat,
+    pub front: Face,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Game {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outside_cards: Option<Vec<OutsideCard>>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub batch_choices: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

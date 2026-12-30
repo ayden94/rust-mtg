@@ -3,23 +3,94 @@ use crate::judge_actions::{control_pair, life_exchange};
 use serde::{Deserialize, Serialize};
 
 mod cards;
+mod exchange;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Instruction {
-    ExchangeLife { first: Subject, second: Subject },
-    ExchangeControl { first: Subject, second: Subject },
-    Clash { subject: Subject },
-    Fateseal { opponent: Subject, count: u16 },
-    Recruit { subject: Subject },
-    Learn { subject: Subject },
-    Heal { subject: Subject },
+    ExchangeLife {
+        first: Subject,
+        second: Subject,
+    },
+    ExchangeControl {
+        first: Subject,
+        second: Subject,
+    },
+    ExchangeZones {
+        subject: Subject,
+        first: exchange::Side,
+        second: exchange::Side,
+    },
+    ExchangeText {
+        first: Subject,
+        second: Subject,
+    },
+    ExchangeLifeStat {
+        player: Subject,
+        creature: Subject,
+        stat: exchange::Stat,
+    },
+    ClashPlayers {
+        players: Vec<Seat>,
+    },
+    Clash {
+        subject: Subject,
+    },
+    Fateseal {
+        opponent: Subject,
+        count: u16,
+    },
+    Recruit {
+        subject: Subject,
+    },
+    Learn {
+        subject: Subject,
+    },
+    Heal {
+        subject: Subject,
+    },
 }
 
 pub(super) fn apply(tx: &mut Tx, frame: &Frame, instruction: &Instruction) -> Result<()> {
     use Instruction::*;
     let resolve = |s| effects::subject(&tx.game, frame, s);
     match instruction {
+        ExchangeZones {
+            subject,
+            first,
+            second,
+        } => {
+            if let Some(Target::Player(player)) = resolve(subject)? {
+                exchange::zones(tx, player, first, second)?;
+            }
+        }
+        ExchangeText { first, second } => {
+            if let (Some(Target::Object(a)), Some(Target::Object(b))) =
+                (resolve(first)?, resolve(second)?)
+            {
+                exchange::text(tx, a, b)?;
+            }
+        }
+        ExchangeLifeStat {
+            player,
+            creature,
+            stat,
+        } => {
+            if let (Some(Target::Player(p)), Some(Target::Object(id))) =
+                (resolve(player)?, resolve(creature)?)
+            {
+                exchange::life_stat(tx, frame, p, id, *stat)?;
+            }
+        }
+        Clash { subject } => {
+            if let Some(state) = &frame.resolved_targets {
+                state.clash_winner.set(None);
+            }
+            if let Some(Target::Player(player)) = resolve(subject)? {
+                cards::clash(tx, frame, player)?;
+            }
+        }
+        ClashPlayers { players } => cards::clash_players(tx, frame, players, None)?,
         ExchangeLife { first, second } => {
             if let (Some(Target::Player(a)), Some(Target::Player(b))) =
                 (resolve(first)?, resolve(second)?)
@@ -50,10 +121,9 @@ pub(super) fn apply(tx: &mut Tx, frame: &Frame, instruction: &Instruction) -> Re
                 }
             }
         }
-        Clash { subject } | Recruit { subject } | Learn { subject } => {
+        Recruit { subject } | Learn { subject } => {
             if let Some(Target::Player(player)) = resolve(subject)? {
                 match instruction {
-                    Clash { .. } => cards::clash(tx, player)?,
                     Recruit { .. } => cards::recruit(tx, frame, player)?,
                     _ => cards::learn(tx, frame, player)?,
                 }
@@ -88,7 +158,12 @@ fn exchange_life(tx: &mut Tx, frame: &Frame, a: Seat, b: Seat) -> Result<()> {
     };
     let lower = tx.game.player(low)?;
     let upper = tx.game.player(high)?;
-    let amount = life_exchange(lower.life, upper.life, !lower.cant_gain_life, true);
+    let amount = life_exchange(
+        lower.life,
+        upper.life,
+        !lower.cant_gain_life,
+        !upper.cant_lose_life,
+    );
     if amount != 0 {
         // Independent life packets can be committed in APNAP order. An
         // overlapping redirected or retyped packet needs joint replacement
@@ -160,6 +235,7 @@ fn exchange_control(tx: &mut Tx, a: Id, b: Id) -> Result<()> {
         let id = old.id;
         let changed = old.controller != new.controller;
         if changed {
+            variant22::clear_bearer(&mut tx.game, id);
             tx.game.object_mut(id)?.status.sick = true;
         }
         let combat = &mut tx.game.combat;

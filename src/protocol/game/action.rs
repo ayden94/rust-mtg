@@ -35,6 +35,10 @@ pub enum Action {
     PlayLand {
         object: Id,
     },
+    Play {
+        card: Id,
+        proposal: Option<Box<Proposal>>,
+    },
     Mana {
         source: Id,
     },

@@ -24,6 +24,8 @@ pub enum Stop {
         reason: &'static str,
     },
     ChoiceRequired {
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        shown: Vec<Value>,
         rule: &'static str,
         actor: Seat,
         options: Vec<Value>,
@@ -122,6 +124,7 @@ impl Game {
 }
 
 pub struct Tx {
+    pub disclosures: Vec<(Id, Option<Seat>)>,
     pub game: Game,
     pub events: Vec<Event>,
     pub fuel: u64,
@@ -167,11 +170,17 @@ impl Tx {
             0 => Err(illegal(rule, "noChoices")),
             1 => Ok(0),
             _ => match self.choices.pop_front() {
-                None => Err(Stop::ChoiceRequired {
-                    rule,
-                    actor,
-                    options,
-                }),
+                None => {
+                    // The public state rolls back, but the chooser may inspect
+                    // cards shown to them during this part of resolution.
+                    let shown = super::choices22::shown(self, actor);
+                    Err(Stop::ChoiceRequired {
+                        rule,
+                        actor,
+                        options,
+                        shown,
+                    })
+                }
                 Some(index) if index < options.len() => {
                     self.emit(
                         &[rule],

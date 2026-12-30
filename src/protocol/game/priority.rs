@@ -67,7 +67,11 @@ fn land(tx: &mut Tx, actor: Seat, id: Id) -> Result<()> {
         },
     )?;
     tx.game.player_mut(actor)?.lands_played = count;
-    tx.emit(&["305.1", "305.2"], "landPlayed", json!({"object":new_id}));
+    tx.emit(
+        &["305.1", "305.2", "701.18a"],
+        "landPlayed",
+        json!({"object":new_id}),
+    );
     Ok(())
 }
 
@@ -90,6 +94,7 @@ pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
         Action::Pass {}
             | Action::Face { .. }
             | Action::Cast { .. }
+            | Action::Play { .. }
             | Action::Activate { .. }
             | Action::Mana { .. }
             | Action::PlayLand { .. }
@@ -104,6 +109,31 @@ pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
     match action {
         Action::Face { instruction } => faces::perform(tx, actor, *instruction),
         Action::PlayLand { object } => land(tx, actor, object),
+        Action::Play { card, proposal } => {
+            let object = tx.game.object(card)?;
+            let face = if proposal.as_ref().is_some_and(|p| p.back_face) {
+                object
+                    .back
+                    .as_ref()
+                    .filter(|_| object.modal)
+                    .ok_or_else(|| illegal("712.8b", "notModalBack"))?
+            } else {
+                &object.front
+            };
+            let is_land = face.types.contains(&Kind::Land);
+            tx.emit(&["701.18b"], "play", json!({"card":card,"land":is_land}));
+            if is_land {
+                if proposal.as_ref().is_some_and(|p| p.back_face) {
+                    return Err(unsupported("712.8b", "backLand"));
+                }
+                if proposal.is_some() {
+                    return Err(illegal("701.18a", "landCastProposal"));
+                }
+                land(tx, actor, card)
+            } else {
+                casting::cast(tx, actor, card, *proposal.unwrap_or_default())
+            }
+        }
         Action::Mana { source } => casting::mana(tx, actor, source),
         Action::Cast { card, proposal } => casting::cast(tx, actor, card, *proposal),
         Action::Activate {
@@ -155,6 +185,10 @@ pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
             &Frame {
                 pending_target: None,
                 battle_trigger: false,
+                resources: Vec::new(),
+                announced_x: None,
+                ward_key: None,
+                revealed: Vec::new(),
                 transform_epoch: None,
                 target_groups: Vec::new(),
                 target_group_ids: Vec::new(),

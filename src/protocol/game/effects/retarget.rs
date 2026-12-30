@@ -134,6 +134,9 @@ pub(super) fn apply(tx: &mut Tx, resolving: &Frame, order: &RetargetInstruction)
         changes = 0;
     }
     if changes != 0 {
+        let old = std::mem::replace(&mut frame.targets, order.targets.clone());
+        hidden22::ward_targets(tx, &mut frame, &old)?;
+        tx.game.stack[index].ward_key = frame.ward_key;
         tx.game.stack[index].targets.clone_from(&order.targets);
     }
     tx.emit(

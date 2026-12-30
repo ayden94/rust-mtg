@@ -2,6 +2,32 @@ use vstd::prelude::*;
 
 verus! {
 
+// CR 701.68b and 118.11: test the proposal, not its replacement outcome.
+// The adapter has already selected controlled creatures in layer order.
+pub fn can_pay_blight(count: u64, prohibited: bool) -> (eligible: bool)
+    ensures
+        eligible <==> !(count > 0 && prohibited),
+{
+    count == 0 || !prohibited
+}
+
+// The optional menu prepends exactly one decline to the eligible identities.
+pub fn blight_choice(ids: &[u64], pick: usize) -> (chosen: Option<u64>)
+    ensures
+        chosen.is_some() <==> 0 < pick <= ids.len(),
+        chosen.is_some() ==> chosen.unwrap() == ids@[pick as int - 1],
+{
+    if pick == 0 || pick > ids.len() { None } else { Some(ids[pick - 1]) }
+}
+
+pub fn owned_lesson(player: u8, owner: u8, instant: bool, sorcery: bool, lesson: bool)
+    -> (eligible: bool)
+    ensures
+        eligible <==> player == owner && (instant || sorcery) && lesson,
+{
+    player == owner && lesson && (instant || sorcery)
+}
+
 // CR 701.39a: the witness establishes the threshold, not the choice
 // among tied creatures. The caller presents every tie to the player.
 pub fn least_toughness(stats: &[i64]) -> (result: Option<usize>)

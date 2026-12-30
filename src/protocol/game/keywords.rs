@@ -23,6 +23,22 @@ pub enum Instruction {
         subject: Subject,
         permutation: Vec<usize>,
     },
+    ShuffleInto {
+        subject: Subject,
+        cards: Vec<Subject>,
+        permutation: Vec<usize>,
+    },
+    SearchMany {
+        subject: Subject,
+        filter: Filter,
+        count: u16,
+        portion: Option<u16>,
+        #[serde(default)]
+        reveal: bool,
+        #[serde(default)]
+        destination: Destination,
+        permutation: Option<Vec<usize>>,
+    },
     Search {
         subject: Subject,
         filter: Filter,
@@ -33,10 +49,29 @@ pub enum Instruction {
     Investigate {
         subject: Subject,
     },
+    CreateTreasure {
+        subject: Subject,
+    },
     Create {
         subject: Subject,
         token: Predefined,
     },
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Destination {
+    #[default]
+    Hand,
+    Top,
+}
+
+struct SearchPlan<'a> {
+    filter: &'a Filter,
+    count: u16,
+    portion: Option<u16>,
+    reveal: bool,
+    destination: Destination,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -54,6 +89,7 @@ pub enum Predefined {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Filter {
     Any,
+    Undefined,
     Name(String),
     Type(Kind),
     Subtype(String),
@@ -64,6 +100,7 @@ impl Filter {
     fn accepts(&self, face: &Face) -> bool {
         match self {
             Self::Any => true,
+            Self::Undefined => false,
             Self::Name(name) => !name.is_empty() && face.name == *name,
             Self::Type(kind) => face.types.contains(kind),
             Self::Subtype(subtype) => face
@@ -82,7 +119,10 @@ pub fn apply(tx: &mut Tx, frame: &Frame, instruction: &Instruction) -> Result<()
         | LookTop { subject, .. }
         | ReorderTop { subject, .. }
         | Search { subject, .. }
+        | SearchMany { subject, .. }
+        | ShuffleInto { subject, .. }
         | Investigate { subject }
+        | CreateTreasure { subject }
         | Create { subject, .. }
         | Shuffle { subject, .. } => subject,
     };
@@ -97,22 +137,91 @@ pub fn apply(tx: &mut Tx, frame: &Frame, instruction: &Instruction) -> Result<()
                 "investigate",
                 json!({"player":player,"object":id}),
             );
-            Ok(())
+            hidden22::observe(tx, Signal::Investigated, player, Some(id))
         }
+        CreateTreasure { .. } => tokens::create(tx, player, Predefined::Treasure).map(|_| ()),
+        Create {
+            token: Predefined::Treasure,
+            ..
+        } => Err(unsupported("111.10a", "sacrificeManaAbility")),
         Create { token, .. } => tokens::create(tx, player, *token).map(|_| ()),
-        Shuffle { permutation, .. } => shuffle(tx, player, permutation, None),
+        Shuffle { permutation, .. } => library_action(tx, player, Some(permutation), None),
+        ShuffleInto {
+            cards, permutation, ..
+        } => {
+            let mut selected = std::collections::BTreeSet::new();
+            for card in cards {
+                tx.spend()?;
+                let Some(Target::Object(id)) = effects::subject(&tx.game, frame, card)? else {
+                    continue;
+                };
+                let o = tx.game.object(id)?;
+                if o.owner != player || !selected.insert(id) {
+                    return Err(illegal("701.24c", "shuffleOwnerOrDuplicate"));
+                }
+                if o.token || matches!(o.zone, Zone::Stack | Zone::Battlefield | Zone::Library) {
+                    return Err(unsupported("701.24c", "shuffleOrigin"));
+                }
+                zones::relocate(
+                    tx,
+                    Movement {
+                        id,
+                        player,
+                        zone: Zone::Library,
+                        bottom: true,
+                    },
+                )?;
+            }
+            tx.emit(
+                &["701.24c", "701.24d"],
+                "shuffleInto",
+                json!({"player":player,"cards":selected}),
+            );
+            library_action(tx, player, Some(permutation), None)
+        }
+        SearchMany {
+            filter,
+            count,
+            portion,
+            reveal,
+            destination,
+            permutation,
+            ..
+        } => library_action(
+            tx,
+            player,
+            permutation.as_deref(),
+            Some(SearchPlan {
+                filter,
+                count: *count,
+                portion: *portion,
+                reveal: *reveal,
+                destination: *destination,
+            }),
+        ),
         Search {
             filter,
             reveal,
             permutation,
             ..
-        } => shuffle(tx, player, permutation, Some((filter, *reveal))),
+        } => library_action(
+            tx,
+            player,
+            Some(permutation),
+            Some(SearchPlan {
+                filter,
+                count: 1,
+                portion: None,
+                reveal: *reveal,
+                destination: Destination::Hand,
+            }),
+        ),
         RevealTop { count, .. } | LookTop { count, .. } | ReorderTop { count, .. } => {
             let slots = library(&tx.game, player, usize::from(*count));
             let mut ids: Vec<_> = slots.iter().map(|&i| tx.game.objects[i].id).collect();
             tx.irreversible |= !ids.is_empty();
             if matches!(instruction, RevealTop { .. }) {
-                reveal(tx, player, &ids);
+                reveal(tx, player, &ids)?;
             } else {
                 tx.emit(
                     &["701.20e", "609.3"],
@@ -127,6 +236,7 @@ pub fn apply(tx: &mut Tx, frame: &Frame, instruction: &Instruction) -> Result<()
                         tx.choose(player, "401.4", ids.iter().map(|id| json!(id)).collect())?;
                     let id = ids.remove(pick);
                     place(tx, slot, id)?;
+                    choices22::reordered(tx, id)?;
                 }
                 tx.emit(
                     &["400.5", "401.4"],
@@ -150,13 +260,79 @@ fn place(tx: &mut Tx, slot: usize, id: Id) -> Result<()> {
     Ok(())
 }
 
-fn shuffle(
+fn library_action(
     tx: &mut Tx,
     player: Seat,
-    permutation: &[usize],
-    search: Option<(&Filter, bool)>,
+    permutation: Option<&[usize]>,
+    search: Option<SearchPlan<'_>>,
 ) -> Result<()> {
     let slots = library(&tx.game, player, usize::MAX);
+    let order = permutation
+        .map(|p| shuffled_order(tx, &slots, p))
+        .transpose()?;
+    tx.irreversible = true;
+    let mut found = Vec::new();
+    let mut top = false;
+    if let Some(plan) = search {
+        let limit = plan
+            .portion
+            .map_or(slots.len(), usize::from)
+            .min(slots.len());
+        found = find(tx, player, &slots[..limit], &plan)?;
+        top = matches!(plan.destination, Destination::Top);
+        if !top {
+            for &id in &found {
+                zones::relocate(
+                    tx,
+                    Movement {
+                        id,
+                        zone: Zone::Hand,
+                        player,
+                        bottom: false,
+                    },
+                )?;
+            }
+        }
+    }
+    if let Some(order) = order {
+        // Project the full record onto cards not found. A hand move may
+        // have shifted every absolute slot. Reserved cards are never shuffled.
+        let reserved: std::collections::HashSet<_> = found.iter().copied().collect();
+        let remaining = library(&tx.game, player, usize::MAX);
+        let slots = remaining
+            .into_iter()
+            .filter(|&slot| !reserved.contains(&tx.game.objects[slot].id))
+            .collect::<Vec<_>>();
+        let ids = order.into_iter().filter(|id| !reserved.contains(id));
+        for (slot, id) in slots.iter().copied().zip(ids) {
+            tx.spend()?;
+            place(tx, slot, id)?;
+            choices22::reordered(tx, id)?;
+        }
+        tx.emit(
+            &["701.24a", "701.24b", "701.24e"],
+            "shuffle",
+            json!({"player":player,"count":slots.len()}),
+        );
+        hidden22::observe(tx, Signal::Shuffled, player, None)?;
+    }
+    if top {
+        for id in found.into_iter().rev() {
+            zones::relocate(
+                tx,
+                Movement {
+                    id,
+                    zone: Zone::Library,
+                    player,
+                    bottom: false,
+                },
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn shuffled_order(tx: &mut Tx, slots: &[usize], permutation: &[usize]) -> Result<Vec<Id>> {
     let malformed = || illegal("701.24a", "shufflePermutation");
     if permutation.len() != slots.len() {
         return Err(malformed());
@@ -169,41 +345,20 @@ fn shuffle(
     if !inverse_of(permutation, &inverse) || !inverse_of(&inverse, permutation) {
         return Err(malformed());
     }
-    tx.irreversible = true;
-    let order: Vec<_> = permutation
+    Ok(permutation
         .iter()
         .map(|&i| tx.game.objects[slots[i]].id)
-        .collect();
-    let removed = match search {
-        Some((filter, show)) => find(tx, player, &slots, filter, show)?,
-        None => None,
-    };
-    // A move to hand can shift every absolute slot. Project the trusted
-    // permutation onto the cards still in the library, not the old slots.
-    let remaining = library(&tx.game, player, usize::MAX);
-    let ids = order.into_iter().filter(|&id| Some(id) != removed);
-    for (slot, id) in remaining.iter().copied().zip(ids) {
-        tx.spend()?;
-        place(tx, slot, id)?;
-    }
-    tx.emit(
-        &["701.24a", "701.24e"],
-        "shuffle",
-        json!({"player":player,"count":remaining.len()}),
-    );
-    Ok(())
+        .collect())
 }
 
-fn find(
-    tx: &mut Tx,
-    player: Seat,
-    slots: &[usize],
-    filter: &Filter,
-    show: bool,
-) -> Result<Option<Id>> {
+fn find(tx: &mut Tx, player: Seat, slots: &[usize], plan: &SearchPlan<'_>) -> Result<Vec<Id>> {
+    let filter = plan.filter;
     let mut options = Vec::new();
+    let mark = tx.disclosures.len();
     let rule = if matches!(filter, Filter::Any) {
         "701.23d"
+    } else if matches!(filter, Filter::Undefined) {
+        "701.23c"
     } else {
         options.push(None);
         "701.23b"
@@ -214,6 +369,7 @@ fn find(
         if card.token {
             return Err(unsupported("111.8", "tokenInLibrary"));
         }
+        tx.disclosures.push((card.id, Some(player)));
         if filter.accepts(objects21::printed(card)?.as_ref())
             || (matches!(filter, Filter::Name(_))
                 && card
@@ -224,30 +380,23 @@ fn find(
             options.push(Some(card.id));
         }
     }
-    let found = if options.is_empty() {
-        None
-    } else {
+    let mut found = Vec::new();
+    let limit = crate::judge_keywords::search_limit(slots.len(), plan.count);
+    while !options.is_empty() && found.len() < limit {
+        tx.spend()?;
         let i = tx.choose(player, rule, options.iter().map(|id| json!(id)).collect())?;
-        options[i]
-    };
+        let Some(id) = options.remove(i) else { break };
+        found.push(id);
+    }
+    tx.disclosures.truncate(mark);
     tx.emit(
         &["701.23a", rule, "712.6a"],
         "search",
-        json!({"player":player,"found":found.is_some()}),
+        json!({"player":player,"found":!found.is_empty()}),
     );
-    if let Some(id) = found {
-        if show {
-            reveal(tx, player, &[id]);
-        }
-        zones::relocate(
-            tx,
-            Movement {
-                id,
-                zone: Zone::Hand,
-                player,
-                bottom: false,
-            },
-        )?;
+    hidden22::observe(tx, Signal::Searched, player, None)?;
+    if plan.reveal {
+        reveal(tx, player, &found)?;
     }
     Ok(found)
 }
@@ -262,12 +411,16 @@ fn library(game: &Game, player: Seat, count: usize) -> Vec<usize> {
         .collect()
 }
 
-fn reveal(tx: &mut Tx, player: Seat, ids: &[Id]) {
+fn reveal(tx: &mut Tx, player: Seat, ids: &[Id]) -> Result<()> {
     if !ids.is_empty() {
         tx.emit(
             &["701.20a", "701.20b"],
             "reveal",
             json!({"player":player,"objects":ids}),
         );
+        for &id in ids {
+            choices22::observe_reveal(tx, player, id)?;
+        }
     }
+    Ok(())
 }

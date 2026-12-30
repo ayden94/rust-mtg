@@ -31,7 +31,16 @@ pub(super) fn create(tx: &mut Tx, player: Seat, token: Predefined) -> Result<Id>
         amount: 1,
     };
     let (rule, face) = match token {
-        Treasure => return Err(unsupported("111.10a", "sacrificeManaAbility")),
+        Treasure => (
+            "111.10a",
+            Face {
+                name: "Treasure Token".to_owned(),
+                types: vec![Kind::Artifact],
+                subtypes: vec!["Treasure".to_owned()],
+                keywords: vec![Keyword::SacrificeForColor],
+                ..Face::default()
+            },
+        ),
         Clue => (
             "111.10f",
             permanent("Clue", Kind::Artifact, ability(false, vec![draw])),
