@@ -111,6 +111,7 @@ fn run(tx: &mut Tx, frame: &Frame, branch: &[Effect]) -> Result<()> {
         // Repeated rounds must not clone the parent (including all future rolls).
         let nested = Frame {
             pending_target: None,
+            battle_trigger: frame.battle_trigger,
             transform_epoch: frame.transform_epoch,
             target_groups: Vec::new(),
             target_group_ids: Vec::new(),
@@ -126,6 +127,7 @@ fn run(tx: &mut Tx, frame: &Frame, branch: &[Effect]) -> Result<()> {
             last_known: frame.last_known.clone(),
             last_controller: frame.last_controller,
             related: frame.related,
+            related_components: frame.related_components.clone(),
         };
         let result = effects::resolve(tx, &nested);
         depth.set(previous);

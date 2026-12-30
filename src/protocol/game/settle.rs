@@ -47,6 +47,7 @@ fn ordinary(tx: &mut Tx, field: &[Object], occurrence: &Occurrence) -> Result<()
             }
             tx.game.waiting.push(Frame {
                 pending_target: trigger.target,
+                battle_trigger: source.front.types.contains(&Kind::Battle),
                 transform_epoch: None,
                 target_groups: Vec::new(),
                 target_group_ids: Vec::new(),
@@ -62,6 +63,7 @@ fn ordinary(tx: &mut Tx, field: &[Object], occurrence: &Occurrence) -> Result<()
                 last_known: Some(Box::new(source.front.clone())),
                 last_controller: Some(controller),
                 related: occurrence.related,
+                related_components: Vec::new(),
             });
             tx.emit(
                 &["603.2", "603.3a"],
@@ -92,11 +94,19 @@ fn loss_rule(player: &Player, variant: Variant) -> Option<&'static str> {
     }
 }
 
-fn permanent_rule(object: &Object) -> Result<Option<&'static str>> {
+fn permanent_rule(game: &Game, object: &Object) -> Result<Option<&'static str>> {
     let face = &object.front;
     let status = &object.status;
-    if face.types.contains(&Kind::Battle) {
-        return Err(unsupported("704.5x", "battleProtectorNotRepresented"));
+    if face.types.contains(&Kind::Battle) && status.defense == 0 {
+        let siege = defenders::siege(object);
+        let pending = game.waiting.iter().any(|f| f.source == object.id)
+            || game
+                .stack
+                .iter()
+                .any(|f| f.source == object.id && f.battle_trigger);
+        if crate::judge_link21::bury_at_zero(siege, pending) {
+            return Ok(Some(if siege { "704.5v" } else { "704.5w" }));
+        }
     }
     if face.subtypes.iter().any(|s| s == "Saga") {
         return Err(unsupported("704.5s", "chapterAbilitiesNotRepresented"));
@@ -141,6 +151,15 @@ fn push_waiting(tx: &mut Tx) -> Result<()> {
             if !triggers::choose_target(tx, &mut frame)? {
                 continue;
             }
+            if !frame.battle_trigger
+                && tx.game.objects.iter().any(|o| {
+                    o.id == frame.source
+                        && o.zone == Zone::Battlefield
+                        && o.front.types.contains(&Kind::Battle)
+                })
+            {
+                frame.battle_trigger = true;
+            }
             if frame.transform_epoch.is_none() {
                 frame.transform_epoch = tx
                     .game
@@ -167,14 +186,14 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
     let mut worlds = Vec::new();
     for o in field {
         tx.spend()?;
-        match attachments::check(o, field)? {
+        match attachments::check(&tx.game, o, field)? {
             attachments::Check::Keep => {}
             attachments::Check::Detach(rule) => detach.push((o.id, rule)),
             attachments::Check::Bury => {
                 burial.insert(o.id, "704.5m");
             }
         }
-        if let Some(rule) = permanent_rule(o)? {
+        if let Some(rule) = permanent_rule(&tx.game, o)? {
             burial.insert(o.id, rule);
         }
         if o.front.legendary && !o.front.name.is_empty() {
@@ -210,6 +229,7 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
     let mut commanders = Vec::new();
     let order = tx.game.apnap();
     let mut losers = Vec::new();
+    let mut repaired = false;
     for &seat in &order {
         tx.spend()?;
         if let Some(rule) = loss_rule(tx.game.player(seat)?, tx.game.variant) {
@@ -217,6 +237,14 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
             tx.emit(&[rule], "stateBasedLoss", json!({"player":seat}));
         }
         tx.game.player_mut(seat)?.failed_draw = false;
+        for battle in field.iter().filter(|o| o.controller == Some(seat)) {
+            if !burial.contains_key(&battle.id) && defenders::needs_protector(&tx.game, battle) {
+                if let Some(rule) = defenders::repair(tx, battle)? {
+                    burial.insert(battle.id, rule);
+                }
+                repaired = true;
+            }
+        }
         for (_, ids) in legends
             .iter()
             .filter(|((controller, _), ids)| *controller == seat && ids.len() > 1)
@@ -262,8 +290,11 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
         .filter(|o| o.token && o.zone != Zone::Battlefield)
         .map(|o| o.id)
         .collect();
-    let mut changed =
-        !burial.is_empty() || !losers.is_empty() || !ceased.is_empty() || !commanders.is_empty();
+    let mut changed = repaired
+        || !burial.is_empty()
+        || !losers.is_empty()
+        || !ceased.is_empty()
+        || !commanders.is_empty();
     for (id, rule) in detach {
         attachments::detach(tx, id, rule)?;
         changed = true;
@@ -304,6 +335,7 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
         )?;
     }
     let mut departures = Vec::new();
+    let mut components = BTreeMap::new();
     for seat in order {
         let mut objects: Vec<_> = field
             .iter()
@@ -316,7 +348,7 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
             let rule = burial[&o.id];
             tx.emit(&[rule, "704.3"], "stateBasedMove", json!({"object":o.id}));
             tx.deferred_departure = Some(o.id);
-            let new_id = zones::relocate(
+            let successors = zones::relocate_many(
                 tx,
                 Movement {
                     id: o.id,
@@ -326,6 +358,12 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
                 },
             )?;
             tx.deferred_departure = None;
+            let (&new_id, rest) = successors.split_first().ok_or(Stop::InvalidState {
+                reason: "missingSuccessor",
+            })?;
+            if !rest.is_empty() {
+                components.insert(new_id, rest.to_vec());
+            }
             if new_id == o.id {
                 continue;
             }
@@ -353,7 +391,14 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
         }
     }
     if !departures.is_empty() {
+        let first_waiting = tx.game.waiting.len();
         observe_batch(tx, field, &departures)?;
+        // Match a death witness to the selected successor, not every card in the batch.
+        for frame in &mut tx.game.waiting[first_waiting..] {
+            if let Some(rest) = frame.related.and_then(|id| components.get(&id)) {
+                frame.related_components.clone_from(rest);
+            }
+        }
     }
     if !losers.is_empty() {
         variants::leave(tx, &losers)?;
@@ -362,9 +407,10 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
 }
 
 // Each supported SBA removes a player, a permanent, a token, a commander
-// outside command, or a counter pair. Later components may grow when earlier
+// outside command, a counter pair, an attachment or a missing/illegal
+// protector. Later components may grow when earlier
 // ones shrink (notably when a commander dies), so compare lexicographically.
-fn rank(game: &Game) -> (usize, usize, usize, usize, usize, usize) {
+fn rank(game: &Game, field: &[Object]) -> (usize, usize, usize, usize, usize, usize, usize) {
     (
         game.players.iter().filter(|p| !p.lost).count(),
         game.objects
@@ -384,6 +430,10 @@ fn rank(game: &Game) -> (usize, usize, usize, usize, usize, usize) {
             .iter()
             .filter(|o| o.status.attached_to.is_some())
             .count(),
+        field
+            .iter()
+            .filter(|o| defenders::needs_protector(game, o))
+            .count(),
     )
 }
 
@@ -393,9 +443,9 @@ pub(super) fn stabilize(tx: &mut Tx) -> Result<()> {
         tx.spend()?;
         let next_start = tx.events.len();
         let field = layers::evaluate(&tx.game)?;
-        let before = rank(&tx.game);
+        let before = rank(&tx.game, &field);
         if batch(tx, &field, start)? {
-            if tx.game.outcome.is_none() && rank(&tx.game) >= before {
+            if tx.game.outcome.is_none() && rank(&tx.game, &layers::evaluate(&tx.game)?) >= before {
                 return Err(Stop::Indeterminate {
                     rule: "704.3",
                     reason: "nondecreasingStateBasedBatch",

@@ -39,7 +39,7 @@ impl Frame {
     }
 }
 
-fn validate_face(face: &Face) -> Result<()> {
+pub(super) fn validate_face(face: &Face) -> Result<()> {
     if face.mana_lane.is_some_and(|n| n >= 6) || face.colors.iter().any(|&c| c >= 5) {
         return Err(invalid("color"));
     }
@@ -117,6 +117,28 @@ impl Game {
                 return Err(invalid("objectIdentity"));
             }
             self.player(object.owner)?;
+            if let Some(super::attachments::Host::Player { player }) = object.status.attached_to {
+                self.player(player)?;
+            }
+            if let Some(seat) = object.status.protector {
+                self.player(seat)?;
+            }
+            if let Some(ids) = &object.status.exempt_attachments {
+                if ids.len() > 4096
+                    || object.status.attached_to.is_none()
+                    || ids.iter().any(|&id| id == 0 || id >= self.next_id)
+                    || ids.iter().collect::<HashSet<_>>().len() != ids.len()
+                {
+                    return Err(invalid("protectionHistory"));
+                }
+            }
+            if object.zone != Zone::Battlefield
+                && (object.status.attached_to.is_some()
+                    || object.status.protector.is_some()
+                    || object.status.exempt_attachments.is_some())
+            {
+                return Err(invalid("permanentLink"));
+            }
             let controlled = matches!(object.zone, Zone::Battlefield | Zone::Stack);
             if object.controller.is_some() != controlled
                 || object.controller.is_some_and(|seat| !self.live(seat))
@@ -129,6 +151,24 @@ impl Game {
                 if object.zone != Zone::Exile || link.source == 0 || link.source >= self.next_id {
                     return Err(invalid("exileLink"));
                 }
+            }
+            if let Some(merge) = &object.status.merged {
+                objects21::validate_merge(object, merge)?;
+                for component in &merge.under {
+                    if !cards.insert(component.card) {
+                        return Err(invalid("objectIdentity"));
+                    }
+                    validate_face(&component.front)?;
+                }
+            }
+            if object.status.mutating {
+                objects21::validate_spell(object)?;
+            }
+            if let Some(right) = &object.split {
+                validate_face(right)?;
+                objects21::validate_split(object, right)?;
+            } else if object.status.half.is_some() {
+                return Err(invalid("unexpectedHalf"));
             }
             if let Some(back) = &object.back {
                 validate_face(back)?;
@@ -148,7 +188,22 @@ impl Game {
         {
             return Err(invalid("pendingTarget"));
         }
+        if cards.len() > 4096 {
+            return Err(capacity());
+        }
         for frame in self.stack.iter().chain(&self.waiting) {
+            if !frame.related_components.is_empty() {
+                let mut previous = frame.related.ok_or_else(|| invalid("relatedIdentity"))?;
+                for &id in &frame.related_components {
+                    if previous == 0 || previous >= id || id >= self.next_id {
+                        return Err(invalid("relatedIdentity"));
+                    }
+                    previous = id;
+                }
+            }
+            if frame.battle_trigger && frame.spell {
+                return Err(invalid("battleTrigger"));
+            }
             if !frame.target_groups.is_empty() && frame.target_groups.len() != frame.targets.len() {
                 return Err(invalid("targetGroups"));
             }
@@ -209,6 +264,14 @@ impl Game {
                 || self.object(frame.source)?.controller != Some(frame.controller)
             {
                 return Err(invalid("stackIdentity"));
+            }
+            if self.object(frame.source)?.status.mutating
+                && (!matches!(frame.targets.as_slice(), [Target::Object(_)])
+                    || frame.target_kind != TargetKind::Creature
+                    || !frame.target_groups.is_empty()
+                    || !frame.effects.is_empty())
+            {
+                return Err(invalid("mutateFrame"));
             }
         }
         if !spells.is_empty() || self.waiting.iter().any(|f| f.spell) {

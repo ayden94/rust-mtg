@@ -129,8 +129,8 @@ pub(super) fn expire(game: &mut Game, boundary: Duration) {
 }
 
 pub(super) fn local(game: &Game, actor: Seat, object: &Object) -> Result<bool> {
-    let reached = range::in_range(game, actor, object.controller.unwrap_or(object.owner));
-    if !reached && object.front.types.contains(&Kind::Battle) {
+    let reached = range::reaches_object(game, actor, object);
+    if !reached && object.front.types.contains(&Kind::Battle) && object.status.protector.is_none() {
         return Err(unsupported("801.2d", "battleProtector"));
     }
     Ok(reached)

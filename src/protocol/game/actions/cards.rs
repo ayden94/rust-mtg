@@ -90,7 +90,7 @@ pub(super) fn clash(tx: &mut Tx, player: Seat) -> Result<()> {
             if top.token {
                 return Err(unsupported("111.8", "tokenInLibrary"));
             }
-            revealed.push((seat, top.id, top.front.mana_value));
+            revealed.push((seat, top.id, objects21::printed(top)?.mana_value));
         }
     }
     tx.irreversible |= !revealed.is_empty();

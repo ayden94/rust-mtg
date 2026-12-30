@@ -39,7 +39,7 @@ pub fn allowed(link: Link) -> (ok: bool)
 }
 
 // Moving an attachment resets its timestamp; staying put does not.
-pub fn reattach(current: &mut Option<u64>, host: u64, time: &mut u64, latest: u64)
+pub fn reattach(current: &mut Option<u128>, host: u128, time: &mut u64, latest: u64)
     -> (ok: bool)
     ensures
         ok ==> *final(current) == Some(host),

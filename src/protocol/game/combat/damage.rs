@@ -47,9 +47,21 @@ pub(in crate::protocol::game) fn assign(tx: &mut Tx, actor: Seat, hits: Vec<Hit>
         };
         let mut source = Assignment::new(o);
         let seat = defender(&field, &a.defender)?;
-        if seat.is_some_and(|s| {
-            tx.game.opponents(actor, s) && combat.defenders.get(&o.id).is_none_or(|&old| old == s)
-        }) && (!combat.blocked.contains(&o.id) || has(o, Keyword::Trample))
+        // A departed protector isn't a damage recipient. The attacked battle
+        // itself remains in combat until removed under 506.4.
+        let defender_valid = match seat {
+            Some(s) => {
+                tx.game.opponents(actor, s)
+                    && combat.defenders.get(&o.id).is_none_or(|&old| old == s)
+            }
+            None => field.iter().any(|battle| {
+                a.defender == Target::Object(battle.id)
+                    && battle.front.types.contains(&Kind::Battle)
+            }),
+        };
+        if !combat.attacking_nothing.contains(&o.id)
+            && defender_valid
+            && (!combat.blocked.contains(&o.id) || has(o, Keyword::Trample))
         {
             source.defender = Some(a.defender.clone());
         }

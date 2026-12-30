@@ -80,15 +80,40 @@ fn remove_owned(tx: &mut Tx, before: &[Object], removed: &BTreeSet<Id>) -> Resul
     tx.game.waiting.retain(|f| live(f.controller));
     tx.game.extra_turns.retain(|&s| live(s));
     tx.game.combat.block_seats.retain(|&s| live(s));
+    let departed: Vec<_> = players.iter().map(|p| p.lost).collect();
     for object in &mut tx.game.objects {
         if object
             .status
-            .attached_to
-            .is_some_and(|id| removed.contains(&id))
+            .protector
+            .is_some_and(|s| departed[usize::from(s)])
         {
-            object.status.attached_to = None;
+            object.status.protector = None;
         }
     }
+    for object in before
+        .iter()
+        .filter(|o| o.front.types.contains(&Kind::Battle))
+    {
+        if removed.contains(&object.id) {
+            defenders::remove_battle(&mut tx.game.combat, object)?;
+        } else if let Some(seat) = object.status.protector {
+            if departed[usize::from(seat)] {
+                for attack in &tx.game.combat.attacks {
+                    if attack.defender == Target::Object(object.id) {
+                        tx.game
+                            .combat
+                            .defenders
+                            .entry(attack.attacker)
+                            .or_insert(seat);
+                    }
+                }
+            }
+        }
+    }
+    attachments::retire(tx, false, |host| match host {
+        attachments::Host::Player { player } => departed[usize::from(player)],
+        attachments::Host::Object(id) => removed.contains(&id),
+    })?;
     for object in before.iter().filter(|o| removed.contains(&o.id)) {
         tx.spend()?;
         settle::observe(
@@ -145,6 +170,9 @@ fn update_control(tx: &mut Tx, before: &[Object], mut retired: BTreeSet<Id>) -> 
         }
         if let Some(old) = before.iter().find(|o| o.id == object.id) {
             if old.controller != object.controller {
+                if old.front.types.contains(&Kind::Battle) {
+                    defenders::remove_battle(&mut tx.game.combat, old)?;
+                }
                 retired.insert(object.id);
                 tx.game.object_mut(object.id)?.status.sick = true;
                 tx.emit(

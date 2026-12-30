@@ -75,6 +75,7 @@ fn frame(
     let spell = spell_tax.is_some();
     let mut frame = Frame {
         pending_target: None,
+        battle_trigger: false,
         transform_epoch: (!spell).then_some(origin.status.transforms),
         condition: None,
         resolved_targets: None,
@@ -88,6 +89,7 @@ fn frame(
         target_kind: a.target_kind,
         distribution: p.distribution.clone(),
         related: None,
+        related_components: Vec::new(),
         last_known: Some(Box::new(if spell {
             definitions::inspect(&tx.game, source)?
         } else {
@@ -207,9 +209,40 @@ fn lock(tx: &mut Tx, a: &Ability, p: &Proposal, tax: u64, mode_costs: &[Cost]) -
     Ok(cost)
 }
 
-fn pay(tx: &mut Tx, f: &Frame, cost: &Cost, p: &Proposal) -> Result<()> {
-    let actor = f.controller;
+pub(super) struct Payer<'a> {
+    pub actor: Seat,
+    pub source: Id,
+    pub face: Option<&'a Face>,
+    pub must_remain: bool,
+}
+
+impl<'a> From<&'a Frame> for Payer<'a> {
+    fn from(frame: &'a Frame) -> Self {
+        Self {
+            actor: frame.controller,
+            source: frame.source,
+            face: frame.last_known.as_deref(),
+            must_remain: false,
+        }
+    }
+}
+
+pub(super) fn pay(tx: &mut Tx, payer: Payer<'_>, cost: &Cost, p: &Proposal) -> Result<()> {
+    let actor = payer.actor;
     let plan = payments::plan(tx, cost, p)?;
+    if payer.must_remain {
+        let sacrifices: Vec<_> = plan
+            .iter()
+            .filter_map(|part| match part {
+                payments::Component::Sacrifice => Some(payer.source),
+                payments::Component::Selected(SpecialCost::Sacrifice { .. }, id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        if !crate::judge_turnup21::preserves_source(payer.source, &sacrifices) {
+            return Err(illegal("702.37e", "sacrificedMorphSource"));
+        }
+    }
     if !p.mana_sources.is_empty() && cost.generic == 0 && cost.required == [0; 6] {
         return Err(illegal("601.2g", "noManaPayment"));
     }
@@ -225,7 +258,7 @@ fn pay(tx: &mut Tx, f: &Frame, cost: &Cost, p: &Proposal) -> Result<()> {
         return Err(illegal("601.2h", "discardCount"));
     }
     for component in plan {
-        payments::apply(tx, f, cost, p, component)?;
+        payments::apply(tx, &payer, cost, p, component)?;
     }
     tx.emit(
         &["601.2h"],
@@ -248,7 +281,8 @@ fn move_card(tx: &mut Tx, id: Id, zone: Zone, player: Seat) -> Result<Id> {
 }
 
 pub(super) fn cast(tx: &mut Tx, actor: Seat, id: Id, proposal: Proposal) -> Result<()> {
-    let card = tx.game.object(id)?.clone();
+    let mut card = tx.game.object(id)?.clone();
+    objects21::select(&mut card, proposal.half)?;
     let command =
         card.zone == Zone::Command && card.commander && tx.game.variant == Variant::Commander;
     let flash = modes::casting_window(tx, actor, &card, &proposal, command)?;
@@ -260,6 +294,11 @@ pub(super) fn cast(tx: &mut Tx, actor: Seat, id: Id, proposal: Proposal) -> Resu
     if a.selection.is_some() && proposal.alternative.is_some() && a.variable && proposal.x != 0 {
         return Err(illegal("107.3b", "alternativeWithoutX"));
     }
+    let a = if proposal.mutate {
+        objects21::mutation(&card, a, &proposal)?
+    } else {
+        a
+    };
     let instant = flash
         || card.front.types.contains(&Kind::Instant)
         || card.front.keywords.contains(&Keyword::Flash);
@@ -271,11 +310,23 @@ pub(super) fn cast(tx: &mut Tx, actor: Seat, id: Id, proposal: Proposal) -> Resu
         0
     };
     let source = move_card(tx, id, Zone::Stack, actor)?;
+    tx.game.object_mut(source)?.status.mutating = proposal.mutate;
+    if let Some(half) = proposal.half {
+        tx.game.object_mut(source)?.status.half = Some(half);
+        tx.emit(
+            &["709.3", "709.3a", "709.3b"],
+            "splitCast",
+            json!({"source":source,"half":half}),
+        );
+    }
     let (f, costs) = frame(tx, actor, source, &card, Some(tax), &a, &proposal)?;
+    if proposal.mutate && objects21::host(&tx.game, &f)?.is_none() {
+        return Err(illegal("702.140a", "mutateTarget"));
+    }
     attachments::aura_cast(&tx.game, &card.front, &f)?;
     tx.game.stack.insert(0, f.clone());
     let cost = lock(tx, &a, &proposal, tax, &costs)?;
-    pay(tx, &f, &cost, &proposal)?;
+    pay(tx, (&f).into(), &cost, &proposal)?;
     if command {
         tx.game
             .player_mut(actor)?
@@ -307,7 +358,18 @@ pub(super) fn activate(
     index: usize,
     proposal: Proposal,
 ) -> Result<()> {
+    if proposal.mutate {
+        return Err(illegal("702.140a", "notCasting"));
+    }
+    if proposal.half.is_some() {
+        return Err(illegal("709.3", "notCasting"));
+    }
     let origin = match tx.game.objects.iter().find(|o| o.id == source) {
+        Some(o) if o.split.is_some() && o.owner == actor && o.controller.is_none() => {
+            let mut origin = o.clone();
+            origin.front = objects21::printed(o)?.into_owned();
+            origin
+        }
         Some(o)
             if o.controller.is_none()
                 && o.owner == actor
@@ -341,7 +403,7 @@ pub(super) fn activate(
     let (f, costs) = frame(tx, actor, source, &origin, None, a, &proposal)?;
     tx.game.stack.insert(0, f.clone());
     let cost = lock(tx, a, &proposal, 0, &costs)?;
-    pay(tx, &f, &cost, &proposal)?;
+    pay(tx, (&f).into(), &cost, &proposal)?;
     tx.emit(
         &["602.2b"],
         "activate",
@@ -376,6 +438,9 @@ pub(super) fn resolve_top(tx: &mut Tx) -> Result<()> {
     }
     let resolves = check_targets(&tx.game, &f)?;
     tx.game.stack.remove(0);
+    if f.spell && tx.game.object(f.source)?.status.mutating {
+        return objects21::resolve(tx, &f, resolves);
+    }
     if f.spell && tx.game.object(f.source)?.status.face_down {
         if !f.targets.is_empty() || !f.effects.is_empty() {
             return Err(unsupported("708.4", "nonMorphFaceDownSpell"));
@@ -401,10 +466,10 @@ pub(super) fn resolve_top(tx: &mut Tx) -> Result<()> {
                 (Zone::Graveyard, card.owner)
             };
             if zone == Zone::Battlefield && card.front.enchant.is_some() {
-                let [Target::Object(target)] = f.targets.as_slice() else {
+                let [target] = f.targets.as_slice() else {
                     return Err(unsupported("608.3c", "auraTarget"));
                 };
-                tx.aura_target = Some(*target);
+                tx.aura_target = Some(target.into());
             }
             move_card(tx, f.source, zone, player)?;
         }

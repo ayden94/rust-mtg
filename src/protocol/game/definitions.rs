@@ -154,10 +154,11 @@ impl Cards {
                 }
                 continue;
             }
-            if self.card_type.is_none_or(|k| card.front.types.contains(&k)) {
+            let face = objects21::printed(card)?;
+            if self.card_type.is_none_or(|k| face.types.contains(&k)) {
                 count += 1;
                 if distinct {
-                    kinds.extend(card.front.types.iter().copied());
+                    kinds.extend(face.types.iter().copied());
                 }
             }
         }
@@ -307,7 +308,12 @@ pub(super) fn inspect(game: &Game, id: Id) -> Result<Face> {
         return layers::evaluate(game)?
             .into_iter()
             .find(|o| o.id == id)
-            .map(|o| o.front)
+            .map(|mut o| {
+                if o.front.types.contains(&Kind::Battle) {
+                    o.front.defense = o.status.defense;
+                }
+                o.front
+            })
             .ok_or(Stop::InvalidState {
                 reason: "missingPermanent",
             });
@@ -341,6 +347,9 @@ pub(super) fn inspect(game: &Game, id: Id) -> Result<Face> {
             return Err(unsupported("604.3", "nonbattlefieldProfile"));
         }
         _ => {}
+    }
+    if card.split.is_some() {
+        card.front = objects21::printed(&card)?.into_owned();
     }
     if card.front.definitions.is_empty() {
         return Ok(card.front);

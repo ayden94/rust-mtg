@@ -490,6 +490,9 @@ fn damage_results(
                 s.loyalty = remaining(s.loyalty, c.amount);
             }
             if o.front.types.contains(&Kind::Battle) {
+                if s.defense > 0 && c.amount >= s.defense && defenders::siege(o) {
+                    return Err(unsupported("310.12b", "siegeTransformedCast"));
+                }
                 s.defense = remaining(s.defense, c.amount);
             }
             s.deathtouch |= has(Keyword::Deathtouch);

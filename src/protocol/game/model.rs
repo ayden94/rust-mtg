@@ -66,6 +66,10 @@ pub struct Face {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub protection: Vec<super::attachments::Quality>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub grants_protection: Option<super::attachments::Grant>,
+    #[serde(skip)]
+    pub aura_grants: Vec<super::attachments::ActiveGrant>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub enchant: Option<super::attachments::Enchant>,
     pub name: String,
     pub types: Vec<Kind>,
@@ -81,6 +85,10 @@ pub struct Face {
     pub mana_value: u64,
     pub mana_lane: Option<u8>,
     pub morph: Option<super::program::Cost>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mutate: Option<super::program::Cost>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub additional_mutate: Vec<super::program::Cost>,
     pub spell: Option<Ability>,
     pub abilities: Vec<Ability>,
     pub triggers: Vec<Trigger>,
@@ -96,6 +104,8 @@ pub struct Object {
     #[serde(default)]
     pub controller: Option<Seat>,
     pub front: Face,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<Box<Face>>,
     #[serde(default)]
     pub back: Option<Face>,
     #[serde(default)]
@@ -111,6 +121,12 @@ pub struct Object {
 pub struct Permanent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exile_link: Option<super::triggers::ExileLink>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub mutating: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub merged: Option<super::objects21::Merge>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub half: Option<super::objects21::Half>,
     #[serde(skip_serializing_if = "super::attachments::zero")]
     pub transforms: u64,
     pub tapped: bool,
@@ -123,7 +139,11 @@ pub struct Permanent {
     pub minus: u64,
     pub loyalty: u64,
     pub defense: u64,
-    pub attached_to: Option<Id>,
+    pub attached_to: Option<super::attachments::Host>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exempt_attachments: Option<Vec<Id>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub protector: Option<Seat>,
     #[serde(serialize_with = "copy_snapshot")]
     pub copy: Option<Box<Face>>,
     pub timestamp: u64,
@@ -149,6 +169,8 @@ fn copy_snapshot<S: serde::Serializer>(
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Player {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub protection: Vec<super::attachments::Quality>,
     pub life: i64,
     pub mana: Mana,
     pub team: Option<Seat>,
@@ -208,6 +230,8 @@ pub enum Target {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Frame {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub battle_trigger: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_target: Option<TargetKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -236,11 +260,15 @@ pub struct Frame {
     pub last_controller: Option<Seat>,
     #[serde(default)]
     pub related: Option<Id>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub related_components: Vec<Id>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Combat {
+    #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub attacking_nothing: std::collections::BTreeSet<Id>,
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub defenders: std::collections::BTreeMap<Id, Seat>,
     pub had_attackers: bool,

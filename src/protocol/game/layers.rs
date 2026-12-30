@@ -2,8 +2,10 @@ use super::*;
 use crate::judge_definitions::stat;
 use crate::judge_layers::first_eligible;
 
+mod copy;
 mod defining;
 mod subtypes;
+pub use copy::CopyExceptions;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Layer {
@@ -81,7 +83,7 @@ fn rewrite(value: &mut Value, from: &str, to: &str, marks: &mut Vec<bool>) {
                             word(&mut child[field], from, to, marks);
                         }
                     }
-                    "subtypes" => {
+                    "subtypes" | "addSubtypes" => {
                         if let Some(list) = child.as_array_mut() {
                             let mut unique = Vec::new();
                             for mut name in list.drain(..) {
@@ -203,15 +205,7 @@ impl Field {
                     Modification::Grant(k) => insert(&mut face.keywords, *k),
                     Modification::Remove(k) => face.keywords.retain(|x| x != k),
                     Modification::LoseAbilities => {
-                        face.keywords.clear();
-                        face.definitions.clear();
-                        face.protection.clear();
-                        face.enchant = None;
-                        face.abilities.clear();
-                        face.triggers.clear();
-                        face.spell = None;
-                        face.mana_lane = None;
-                        face.morph = None;
+                        copy::clear_abilities(face);
                         self.silenced[j] = true;
                     }
                     Modification::Define { power, toughness } => {
@@ -334,6 +328,16 @@ fn project(game: &Game, copy_only: bool, inspect: Option<Object>) -> Result<Vec<
                 until_end: false,
             });
         }
+        if let Some(merge) = &o.status.merged {
+            effects.push(LayerEffect {
+                id: o.id,
+                timestamp: merge.timestamp,
+                source: None,
+                selector: Selector::Object(o.id),
+                changes: vec![Modification::Copy(Box::new(merge.face(&o.front)?))],
+                until_end: false,
+            });
+        }
     }
     objects.extend(inspect);
     for object in &objects {
@@ -423,7 +427,18 @@ fn project(game: &Game, copy_only: bool, inspect: Option<Object>) -> Result<Vec<
 }
 
 pub(super) fn evaluate(game: &Game) -> Result<Vec<Object>> {
-    project(game, false, None)
+    let mut field = project(game, false, None)?;
+    for o in &field {
+        if o.front.types.contains(&Kind::Battle) {
+            for subtype in &o.front.subtypes {
+                if !subtypes::can_have(&o.front.types, subtype)? {
+                    return Err(unsupported("205.3q", "battleSubtype"));
+                }
+            }
+        }
+    }
+    attachments::project(&mut field)?;
+    Ok(field)
 }
 
 pub(super) fn inspect_card(game: &Game, card: Object) -> Result<Face> {

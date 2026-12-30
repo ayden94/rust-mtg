@@ -2,6 +2,31 @@ use super::*;
 use crate::judge_attachments::{allowed, reattach, Attachment, Link};
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum Host {
+    Object(Id),
+    Player { player: Seat },
+}
+
+impl From<&Target> for Host {
+    fn from(target: &Target) -> Self {
+        match *target {
+            Target::Object(id) => Self::Object(id),
+            Target::Player(player) => Self::Player { player },
+        }
+    }
+}
+
+impl Host {
+    fn key(self) -> u128 {
+        match self {
+            Self::Object(id) => crate::judge_modes::target_key(false, id),
+            Self::Player { player } => crate::judge_modes::target_key(true, u64::from(player)),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Quality {
@@ -12,9 +37,128 @@ pub enum Quality {
     Everything,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Exception {
+    ThisAura,
+    AllAuras,
+    AlreadyAttached,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Grant {
+    quality: Quality,
+    except: Option<Exception>,
+}
+
+#[derive(Clone, Debug)]
+pub struct ActiveGrant {
+    source: Id,
+    grant: Grant,
+    snapshot: Vec<Id>,
+}
+
+fn snapshot(item: &Object, host: Host, field: &[Object]) -> Option<Vec<Id>> {
+    let grant = item.front.grants_protection.as_ref()?;
+    if grant.except != Some(Exception::AlreadyAttached) {
+        return None;
+    }
+    Some(
+        field
+            .iter()
+            .filter(|o| {
+                (o.id == item.id || o.status.attached_to == Some(host))
+                    && matches_quality(&o.front, &grant.quality)
+            })
+            .map(|o| o.id)
+            .collect(),
+    )
+}
+
+fn forget(game: &mut Game, id: Id) {
+    for o in &mut game.objects {
+        if let Some(ids) = &mut o.status.exempt_attachments {
+            ids.retain(|&i| i != id);
+        }
+    }
+}
+
+// Project grants after ability removal, never into copiable values. An imported
+// already-attached exception needs its actual historical set, not today's links.
+pub fn project(field: &mut [Object]) -> Result<()> {
+    for i in 0..field.len() {
+        let aura = &field[i];
+        let Some(grant) = &aura.front.grants_protection else {
+            if aura.status.exempt_attachments.is_some() {
+                return Err(unsupported("702.16p", "changedProtectionGrant"));
+            }
+            continue;
+        };
+        let Some(host) = aura.status.attached_to else {
+            continue;
+        };
+        if !matches!(kind(&aura.front), Attachment::Aura) {
+            return Err(unsupported("702.16n", "nonAuraGrant"));
+        }
+        let Host::Object(id) = host else {
+            return Err(unsupported("702.16n", "nonCreatureGrant"));
+        };
+        let Some(recipient) = field.iter().position(|o| o.id == id) else {
+            if matches!(
+                aura.front.enchant,
+                Some(Enchant::GraveyardCard | Enchant::GraveyardCreature | Enchant::Spell)
+            ) {
+                return Err(unsupported("702.16n", "nonCreatureGrant"));
+            }
+            continue;
+        };
+        if !field[recipient].front.types.contains(&Kind::Creature) {
+            continue;
+        }
+        let snapshot = match (&aura.status.exempt_attachments, grant.except) {
+            (Some(ids), Some(Exception::AlreadyAttached)) => ids.clone(),
+            (None, Some(Exception::AlreadyAttached)) | (Some(_), _) => {
+                return Err(unsupported("702.16p", "protectionHistory"))
+            }
+            _ => Vec::new(),
+        };
+        let active = ActiveGrant {
+            source: aura.id,
+            grant: grant.clone(),
+            snapshot,
+        };
+        field[recipient].front.aura_grants.push(active);
+    }
+    Ok(())
+}
+
+fn attachment_blocked(host: &Object, item: &Object) -> bool {
+    host.front
+        .protection
+        .iter()
+        .any(|q| matches_quality(&item.front, q))
+        || host.front.aura_grants.iter().any(|active| {
+            let exception = active.grant.except;
+            crate::judge_link21::bars_attachment(
+                matches_quality(&item.front, &active.grant.quality),
+                item.status.attached_to == Some(Host::Object(host.id)),
+                exception == Some(Exception::ThisAura) && active.source == item.id,
+                exception == Some(Exception::AllAuras)
+                    && matches!(kind(&item.front), Attachment::Aura),
+                exception == Some(Exception::AlreadyAttached) && active.snapshot.contains(&item.id),
+            )
+        })
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Enchant {
+    Player,
+    Opponent,
+    GraveyardCard,
+    GraveyardCreature,
+    Spell,
     Permanent,
     Creature,
     Land,
@@ -52,6 +196,10 @@ fn matches_quality(source: &Face, q: &Quality) -> bool {
 
 fn protected(host: &Face, source: &Face) -> bool {
     host.protection.iter().any(|q| matches_quality(source, q))
+        || host
+            .aura_grants
+            .iter()
+            .any(|g| matches_quality(source, &g.grant.quality))
 }
 
 pub fn equipment(face: &Face) -> bool {
@@ -62,23 +210,32 @@ pub fn can_block(attacker: &Face, blocker: &Face) -> bool {
     !protected(attacker, blocker)
 }
 
-pub fn prevents(game: &Game, adjustment: &Adjustment) -> Result<bool> {
-    let Target::Object(id) = adjustment.target else {
-        return Ok(false);
-    };
+pub fn prevents(game: &Game, field: &[Object], adjustment: &Adjustment) -> Result<bool> {
     if adjustment.kind != Change::Damage {
         return Ok(false);
     }
-    let field = layers::evaluate(game)?;
-    let Some(host) = field.iter().find(|o| o.id == id) else {
-        return Ok(false);
+    let (qualities, grants) = match adjustment.target {
+        Target::Player(seat) => (&game.player(seat)?.protection, &[][..]),
+        Target::Object(id) => {
+            let Some(host) = field.iter().find(|o| o.id == id) else {
+                return Ok(false);
+            };
+            (&host.front.protection, host.front.aura_grants.as_slice())
+        }
     };
+    if qualities.is_empty() && grants.is_empty() {
+        return Ok(false);
+    }
     let source = field
         .iter()
         .find(|o| Some(o.id) == adjustment.source)
         .map(|o| &o.front)
-        .or(adjustment.face.as_ref());
-    Ok(source.is_some_and(|face| protected(&host.front, face)))
+        .or(adjustment.face.as_ref())
+        .ok_or_else(|| unsupported("702.16e", "missingSourceQuality"))?;
+    Ok(qualities.iter().any(|q| matches_quality(source, q))
+        || grants
+            .iter()
+            .any(|g| matches_quality(source, &g.grant.quality)))
 }
 
 pub fn targetable(game: &Game, frame: &Frame, object: &Object) -> Result<bool> {
@@ -101,7 +258,7 @@ pub fn targetable(game: &Game, frame: &Frame, object: &Object) -> Result<bool> {
             return Ok(false);
         }
     }
-    if object.front.protection.is_empty() {
+    if object.front.protection.is_empty() && object.front.aura_grants.is_empty() {
         return Ok(true);
     }
     let field = layers::evaluate(game)?;
@@ -125,11 +282,12 @@ fn restriction(face: &Face, owner: Seat, host: &Object) -> Result<bool> {
         Some(Enchant::Artifact) => host.front.types.contains(&Kind::Artifact),
         Some(Enchant::OwnCreature) => creature && host.controller == Some(owner),
         Some(Enchant::OpposingCreature) => creature && host.controller != Some(owner),
+        Some(_) => false,
         None => return Err(unsupported("303.4", "missingEnchantRestriction")),
     })
 }
 
-fn legal(item: &Object, host: &Object) -> Result<bool> {
+fn permanent_link(item: &Object, host: &Object) -> Result<bool> {
     let attachment = kind(&item.front);
     let enchanted = matches!(attachment, Attachment::Aura)
         && restriction(&item.front, item.controller.unwrap_or(item.owner), host)?;
@@ -140,35 +298,125 @@ fn legal(item: &Object, host: &Object) -> Result<bool> {
         host_creature: host.front.types.contains(&Kind::Creature),
         host_land: host.front.types.contains(&Kind::Land),
         enchanted,
-        protected: protected(&host.front, &item.front),
+        protected: attachment_blocked(host, item),
     }))
+}
+
+fn other_host(game: &Game, face: &Face, actor: Seat, host: Host) -> Result<bool> {
+    let enchant = face
+        .enchant
+        .ok_or_else(|| unsupported("303.4", "missingEnchantRestriction"))?;
+    match host {
+        Host::Player { player } => {
+            let legal = match enchant {
+                Enchant::Player => game.live(player),
+                Enchant::Opponent => game.opponents(actor, player),
+                _ => false,
+            };
+            Ok(legal)
+        }
+        Host::Object(id) => {
+            let Some(o) = game.objects.iter().find(|o| o.id == id) else {
+                return Ok(false);
+            };
+            Ok(match enchant {
+                Enchant::Spell => o.zone == Zone::Stack,
+                Enchant::GraveyardCard => o.zone == Zone::Graveyard && !o.token,
+                Enchant::GraveyardCreature => {
+                    o.zone == Zone::Graveyard
+                        && !o.token
+                        && definitions::inspect(game, id)?
+                            .types
+                            .contains(&Kind::Creature)
+                }
+                _ => false,
+            })
+        }
+    }
+}
+
+pub fn nonpermanent_target(game: &Game, frame: &Frame, target: &Target) -> Result<bool> {
+    if let Target::Player(seat) = *target {
+        let qualities = &game.player(seat)?.protection;
+        if !qualities.is_empty() {
+            let field = layers::evaluate(game)?;
+            let source = field
+                .iter()
+                .find(|o| o.id == frame.source)
+                .map(|o| &o.front)
+                .or(frame.last_known.as_deref())
+                .ok_or_else(|| unsupported("702.16b", "missingSourceQuality"))?;
+            if qualities.iter().any(|q| matches_quality(source, q)) {
+                return Ok(false);
+            }
+        }
+    }
+    if frame.spell {
+        let source = &game.object(frame.source)?.front;
+        if matches!(kind(source), Attachment::Aura) {
+            return other_host(game, source, frame.controller, target.into());
+        }
+    }
+    Ok(true)
+}
+
+fn legal(game: &Game, field: &[Object], item: &Object, host: Host) -> Result<bool> {
+    if host == Host::Object(item.id) {
+        return Ok(false);
+    }
+    if let Host::Object(id) = host {
+        if let Some(o) = field.iter().find(|o| o.id == id) {
+            return Ok(!item.front.types.contains(&Kind::Battle) && permanent_link(item, o)?);
+        }
+    }
+    let aura = matches!(kind(&item.front), Attachment::Aura);
+    let protected = match host {
+        Host::Player { player } => game
+            .player(player)?
+            .protection
+            .iter()
+            .any(|q| matches_quality(&item.front, q)),
+        Host::Object(_) => false,
+    };
+    Ok(crate::judge_link21::nonpermanent_link(
+        aura,
+        item.front.types.contains(&Kind::Creature),
+        item.front.types.contains(&Kind::Battle),
+        aura && other_host(
+            game,
+            &item.front,
+            item.controller.unwrap_or(item.owner),
+            host,
+        )?,
+        protected,
+    ))
 }
 
 pub fn aura_cast(game: &Game, face: &Face, frame: &Frame) -> Result<()> {
     if !matches!(kind(face), Attachment::Aura) {
         return Ok(());
     }
-    let [Target::Object(id)] = frame.targets.as_slice() else {
+    let [target] = frame.targets.as_slice() else {
         return Err(illegal("303.4a", "auraTarget"));
     };
     let field = layers::evaluate(game)?;
-    let host = field
-        .iter()
-        .find(|o| o.id == *id)
-        .ok_or_else(|| illegal("303.4a", "host"))?;
-    if !restriction(face, frame.controller, host)? {
+    let host = Host::from(target);
+    let valid = match field.iter().find(|o| host == Host::Object(o.id)) {
+        Some(o) => restriction(face, frame.controller, o)?,
+        None => other_host(game, face, frame.controller, host)?,
+    };
+    if !valid {
         return Err(illegal("303.4a", "enchantRestriction"));
     }
     Ok(())
 }
 
-pub fn attach(tx: &mut Tx, id: Id, host: Id) -> Result<()> {
+pub fn attach(tx: &mut Tx, id: Id, host: Host) -> Result<()> {
     let field = layers::evaluate(&tx.game)?;
-    let get = |key| field.iter().find(|o| o.id == key);
-    let (Some(item), Some(recipient)) = (get(id), get(host)) else {
+    let Some(item) = field.iter().find(|o| o.id == id) else {
         return Ok(());
     };
-    if !legal(item, recipient)? || item.status.attached_to == Some(host) {
+    if item.status.attached_to == Some(host) || !legal(&tx.game, &field, item, host)? {
         return Ok(());
     }
     let latest = field
@@ -177,11 +425,19 @@ pub fn attach(tx: &mut Tx, id: Id, host: Id) -> Result<()> {
         .chain(tx.game.layers.iter().map(|e| e.timestamp))
         .max()
         .unwrap_or(0);
+    forget(&mut tx.game, id);
     let status = &mut tx.game.object_mut(id)?.status;
     let old = status.attached_to;
-    if !reattach(&mut status.attached_to, host, &mut status.timestamp, latest) {
+    if !reattach(
+        &mut old.map(Host::key),
+        host.key(),
+        &mut status.timestamp,
+        latest,
+    ) {
         return Err(capacity());
     }
+    status.attached_to = Some(host);
+    status.exempt_attachments = snapshot(item, host, &field);
     tx.emit(
         &["701.3a", "701.3b"],
         "attached",
@@ -192,7 +448,29 @@ pub fn attach(tx: &mut Tx, id: Id, host: Id) -> Result<()> {
 
 pub fn detach(tx: &mut Tx, id: Id, rule: &'static str) -> Result<()> {
     if let Some(host) = tx.game.object_mut(id)?.status.attached_to.take() {
+        tx.game.object_mut(id)?.status.exempt_attachments = None;
+        forget(&mut tx.game, id);
         tx.emit(&[rule], "detached", json!({"object":id,"host":host}));
+    }
+    Ok(())
+}
+
+pub fn retire(tx: &mut Tx, battlefield_exit: bool, removed: impl Fn(Host) -> bool) -> Result<()> {
+    let mut detached = Vec::new();
+    for index in 0..tx.game.objects.len() {
+        if battlefield_exit {
+            tx.spend()?;
+        }
+        let o = &mut tx.game.objects[index];
+        if o.status.attached_to.is_some_and(&removed) {
+            detached.push(o.id);
+        }
+        if let Some(ids) = &mut o.status.exempt_attachments {
+            ids.retain(|&id| !removed(Host::Object(id)));
+        }
+    }
+    for id in detached {
+        detach(tx, id, "701.3d")?;
     }
     Ok(())
 }
@@ -207,28 +485,53 @@ pub fn on_entry(tx: &mut Tx, id: Id) -> Result<()> {
     if !matches!(kind(&item.front), Attachment::Aura) {
         return Ok(());
     }
+    if let Some(h) = requested {
+        if !legal(&tx.game, &field, item, h)? {
+            return Err(unsupported("303.4i", "auraEntryChanged"));
+        }
+        return attach(tx, id, h);
+    }
+    let seat = item.controller.unwrap_or(item.owner);
+    let options: Vec<_> = match item.front.enchant {
+        Some(Enchant::Player | Enchant::Opponent) => tx
+            .game
+            .apnap()
+            .into_iter()
+            .filter(|&s| range::in_range(&tx.game, seat, s))
+            .map(|player| Host::Player { player })
+            .collect(),
+        Some(Enchant::GraveyardCard | Enchant::GraveyardCreature | Enchant::Spell) => tx
+            .game
+            .objects
+            .iter()
+            .filter(|o| {
+                matches!(o.zone, Zone::Graveyard | Zone::Stack)
+                    && range::reaches_object(&tx.game, seat, o)
+            })
+            .map(|o| Host::Object(o.id))
+            .collect(),
+        _ => field
+            .iter()
+            .filter(|o| range::reaches_object(&tx.game, seat, o))
+            .map(|o| Host::Object(o.id))
+            .collect(),
+    };
     let mut candidates = Vec::new();
-    for host in &field {
+    for host in options {
         tx.spend()?;
-        if legal(item, host)? {
-            candidates.push(host.id);
+        if legal(&tx.game, &field, item, host)? {
+            candidates.push(host);
         }
     }
-    let host = match requested {
-        Some(h) if candidates.contains(&h) => h,
-        Some(_) => return Err(unsupported("303.4i", "auraEntryChanged")),
-        None if candidates.is_empty() => return Err(unsupported("303.4g", "noEnchantableObject")),
-        None => {
-            let seat = item.controller.unwrap_or(item.owner);
-            let i = tx.choose(
-                seat,
-                "303.4f",
-                candidates.iter().map(|x| json!(x)).collect(),
-            )?;
-            candidates[i]
-        }
-    };
-    attach(tx, id, host)
+    if candidates.is_empty() {
+        return Err(unsupported("303.4g", "noEnchantableObject"));
+    }
+    let i = tx.choose(
+        seat,
+        "303.4f",
+        candidates.iter().map(|x| json!(x)).collect(),
+    )?;
+    attach(tx, id, candidates[i])
 }
 
 pub enum Check {
@@ -237,13 +540,14 @@ pub enum Check {
     Bury,
 }
 
-pub fn check(item: &Object, field: &[Object]) -> Result<Check> {
+pub fn check(game: &Game, item: &Object, field: &[Object]) -> Result<Check> {
     let aura = matches!(kind(&item.front), Attachment::Aura);
-    if let Some(id) = item.status.attached_to {
-        if let Some(host) = field.iter().find(|o| o.id == id) {
-            if legal(item, host)? {
-                return Ok(Check::Keep);
-            }
+    if let Some(host) = item.status.attached_to {
+        if item.front.types.contains(&Kind::Battle) || item.front.types.contains(&Kind::Creature) {
+            return Ok(Check::Detach("704.5p"));
+        }
+        if legal(game, field, item, host)? {
+            return Ok(Check::Keep);
         }
         if !aura {
             return Ok(Check::Detach(match kind(&item.front) {

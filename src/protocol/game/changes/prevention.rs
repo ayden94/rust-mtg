@@ -61,20 +61,7 @@ impl Riders {
 }
 
 pub(super) fn protected(game: &Game, field: &[Object], event: &Adjustment) -> Result<bool> {
-    let Target::Object(id) = event.target else {
-        return Ok(false);
-    };
-    if event.kind != Change::Damage
-        || !field
-            .iter()
-            .any(|o| o.id == id && !o.front.protection.is_empty())
-    {
-        return Ok(false);
-    }
-    if event.face.is_none() && !field.iter().any(|o| Some(o.id) == event.source) {
-        return Err(unsupported("702.16e", "missingSourceQuality"));
-    }
-    attachments::prevents(game, event)
+    attachments::prevents(game, field, event)
 }
 
 pub(super) fn protect(tx: &mut Tx, event: &mut Adjustment) {

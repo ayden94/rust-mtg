@@ -99,6 +99,7 @@ impl Delayed {
                     Signal::Enters
                         | Signal::Leaves
                         | Signal::Dies
+                        | Signal::Mutates
                         | Signal::Attacks
                         | Signal::Cast
                         | Signal::Damage
@@ -124,6 +125,10 @@ impl Delayed {
         let related = self.remembered.or(related);
         tx.game.waiting.push(Frame {
             pending_target: trigger.target,
+            battle_trigger: self
+                .last_known
+                .as_ref()
+                .is_some_and(|f| f.types.contains(&Kind::Battle)),
             transform_epoch: self.transform_epoch,
             resolved_targets: None,
             source: self.source,
@@ -138,6 +143,7 @@ impl Delayed {
             last_known: self.last_known.clone(),
             last_controller: self.last_controller,
             related,
+            related_components: Vec::new(),
             condition: trigger.condition.clone(),
         });
         tx.emit(
@@ -410,6 +416,8 @@ pub(super) fn reflexive_sacrifice(
     let departed = tx.departed.get(&frame.source);
     tx.game.waiting.push(Frame {
         target_group_ids: Vec::new(),
+        battle_trigger: false,
+        related_components: Vec::new(),
         source: frame.source,
         controller: frame.controller,
         spell: false,

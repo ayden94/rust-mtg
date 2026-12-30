@@ -28,6 +28,7 @@ struct Deck {
 struct Card {
     #[serde(default)]
     front: Face,
+    split: Option<Box<Face>>,
     back: Option<Face>,
     #[serde(default)]
     basic: bool,
@@ -167,7 +168,10 @@ fn check_identity(card: &Card, commander: &[u8]) -> Result<()> {
     if !identity.iter().all(|c| commander.contains(c)) {
         return Err(illegal("903.5c", "colorIdentity"));
     }
-    for face in std::iter::once(&card.front).chain(&card.back) {
+    for face in std::iter::once(&card.front)
+        .chain(&card.back)
+        .chain(card.split.as_deref())
+    {
         if !face.colors.iter().all(|c| identity.contains(c)) {
             return Err(illegal("903.4", "faceIdentity"));
         }
@@ -234,18 +238,28 @@ fn check_deck(tx: &mut Tx, deck: &Deck, format: Format) -> Result<()> {
         if let Some(colors) = commander {
             check_identity(card, colors)?;
         }
-        let (basic, copies) = names.entry(&face.name).or_insert((card.basic, 0usize));
-        if *basic != card.basic {
-            return Err(Stop::InvalidState {
-                reason: "inconsistentBasic",
-            });
-        }
-        *copies = copies.checked_add(1).ok_or_else(capacity)?;
-        if !card.basic {
-            match format {
-                Format::Constructed if *copies > 4 => return Err(illegal("100.2a", "copies")),
-                Format::Commander if *copies > 1 => return Err(illegal("903.5b", "copies")),
-                _ => {}
+        let right = card
+            .split
+            .as_ref()
+            .map(|f| &f.name)
+            .filter(|n| *n != &face.name);
+        for name in std::iter::once(&face.name).chain(right) {
+            if name.trim().is_empty() {
+                return Err(unsupported("100.2", "missingCardCharacteristics"));
+            }
+            let (basic, copies) = names.entry(name).or_insert((card.basic, 0usize));
+            if *basic != card.basic {
+                return Err(Stop::InvalidState {
+                    reason: "inconsistentBasic",
+                });
+            }
+            *copies = copies.checked_add(1).ok_or_else(capacity)?;
+            if !card.basic {
+                match format {
+                    Format::Constructed if *copies > 4 => return Err(illegal("100.2a", "copies")),
+                    Format::Commander if *copies > 1 => return Err(illegal("903.5b", "copies")),
+                    _ => {}
+                }
             }
         }
     }
@@ -393,6 +407,7 @@ fn place_cards(tx: &mut Tx, owner: Seat, deck: Deck, deal: Deal) -> Result<()> {
             zone,
             controller: None,
             front: card.front,
+            split: card.split,
             back: card.back,
             token: false,
             commander: zone == Zone::Command,
