@@ -279,6 +279,21 @@ fn simultaneous_shuffles_compose_permutations_and_reject_late_bad_witness() {
 }
 
 #[test]
+fn successive_shuffles_apply_noncommuting_swaps_in_supplied_order() {
+    let mut state = game();
+    state["objects"].as_array_mut().unwrap().push(json!({
+        "owner":0,"id":5,"card":15,"zone":"library","front":{"name":"E"}
+    }));
+    let shuffle = json!({"kind":"shuffle","subject":"controller",
+        "permutations":[[1,0,2],[0,2,1]]});
+
+    let out = apply(&state, &shuffle, &[], "applied");
+
+    assert_eq!(cards(&out, 0, "library"), [13, 15, 11]);
+    assert_eq!(cards(&out, 1, "library"), [12, 14]);
+}
+
+#[test]
 fn empty_library_completions_stack_once_per_scry_search_or_shuffle_effect() {
     for (signal, instruction) in [
         ("scried", json!({"kind":"scry","players":[0,1],"count":1})),

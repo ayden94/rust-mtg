@@ -117,7 +117,12 @@ fn remove_owned(tx: &mut Tx, before: &[Object], removed: &BTreeSet<Id>) -> Resul
             }
         }
     }
-    attachments::retire(tx, before, false, |host| match host {
+    for item in before.iter().filter(|o| removed.contains(&o.id)) {
+        if let Some(host) = item.status.attached_to {
+            attachments::unattached(tx, before, item, host, "701.3d")?;
+        }
+    }
+    attachments::retire_hosts(tx, before, false, |host| match host {
         attachments::Host::Player { player } => departed[usize::from(player)],
         attachments::Host::Object(id) => removed.contains(&id),
     })?;

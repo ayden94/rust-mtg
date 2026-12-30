@@ -78,11 +78,6 @@ fn transfer(tx: &mut Tx, player: Seat, field: &[Id], zone: Zone, other: &[Id]) -
             bottom: false,
         },
     )?;
-    staged.emit(
-        &["701.3d", "701.12e"],
-        "detached",
-        json!({"object":outgoing,"host":host}),
-    );
     let next = zones::enter_attached(
         &mut staged,
         Movement {

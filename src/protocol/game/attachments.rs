@@ -449,7 +449,7 @@ pub fn attach(tx: &mut Tx, id: Id, host: Host) -> Result<()> {
     Ok(())
 }
 
-fn unattached(
+pub(super) fn unattached(
     tx: &mut Tx,
     before: &[Object],
     item: &Object,
@@ -489,17 +489,12 @@ pub fn detach(tx: &mut Tx, before: &[Object], id: Id, rule: &'static str) -> Res
     Ok(())
 }
 
-pub fn retire(
+pub(super) fn retire_hosts(
     tx: &mut Tx,
     before: &[Object],
     battlefield_exit: bool,
     removed: impl Fn(Host) -> bool,
 ) -> Result<()> {
-    for item in before.iter().filter(|o| removed(Host::Object(o.id))) {
-        if let Some(host) = item.status.attached_to {
-            unattached(tx, before, item, host, "701.3d")?;
-        }
-    }
     let mut detached = Vec::new();
     for index in 0..tx.game.objects.len() {
         if battlefield_exit {

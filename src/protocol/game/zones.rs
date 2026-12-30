@@ -580,6 +580,9 @@ fn relocate_inner(
         choices22::observe_reveal(tx, owner, id)?;
     }
     let mut object = tx.game.objects.remove(index);
+    // The group snapshot identifies observers, but an earlier host exit
+    // in this group may already have consumed the departing item's link.
+    let attached_to = object.status.attached_to;
     if let Some(key) = object.status.suspected_layer {
         tx.game.layers.retain(|e| e.id != key);
     }
@@ -630,7 +633,10 @@ fn relocate_inner(
         "moved",
         json!({"oldId":id,"newId":new_id,"card":card,"from":from,"to":zone,"player":dest.player}),
     );
-    attachments::retire(tx, before, from == Zone::Battlefield, |host| {
+    if let Some(host) = attached_to {
+        attachments::unattached(tx, before, field_object(before, id)?, host, "701.3d")?;
+    }
+    attachments::retire_hosts(tx, before, from == Zone::Battlefield, |host| {
         host == attachments::Host::Object(id)
     })?;
     if let Some(other) = companion {

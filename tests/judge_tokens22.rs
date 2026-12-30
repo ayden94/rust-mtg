@@ -83,6 +83,52 @@ fn either_side_leaving_triggers_equipment_once_from_old_field() {
 }
 
 #[test]
+fn batch_airbend_observes_one_separation_in_either_departure_order() {
+    for (first, second) in [(2, 3), (3, 2), (1, 2), (2, 1)] {
+        let mut state = equipped();
+        state["batchChoices"] = json!(true);
+        state["objects"][2]["status"]["attachedTo"] = json!(2);
+        state["objects"][2]["front"]["triggers"] = json!([]);
+        state["objects"][0]["front"]["triggers"] = json!([{"event":"becomesUnattached",
+            "effects":[{"type":"change","subject":"controller","kind":"gainLife","amount":1}]}]);
+        let actions = json!([
+            {"actor":0,"action":{"type":"apply","effects":[{"type":"identity22",
+                "instruction":{"kind":"airbend","subjects":[{"object":first},{"object":second}]}}]}},
+            {"actor":0,"action":{"type":"pass"}},{"actor":1,"action":{"type":"pass"}}
+        ]);
+
+        let out = run(state, actions, "applied");
+
+        assert_eq!(events(&out, "detached"), [&json!({"object":3,"host":2})]);
+        let fired = events(&out, "triggered");
+        assert_eq!(fired.len(), 1);
+        assert_eq!(fired[0]["source"], 1);
+        assert_eq!(fired[0]["related"], 2);
+        assert_eq!(out["state"]["players"][0]["life"], 21);
+    }
+}
+
+#[test]
+fn non_batch_airbend_stops_before_losing_a_detach_observer() {
+    for (first, second) in [(1, 2), (2, 1)] {
+        let mut state = equipped();
+        state["objects"][2]["status"]["attachedTo"] = json!(2);
+        state["objects"][2]["front"]["triggers"] = json!([]);
+        state["objects"][0]["front"]["triggers"] =
+            json!([{"event":"becomesUnattached","effects":[]}]);
+        let effects = json!([{"type":"identity22","instruction":{"kind":"airbend",
+            "subjects":[{"object":first},{"object":second}]}}]);
+
+        let out = apply(state, effects, &[], "unsupported");
+
+        assert_eq!(out["reason"], "simultaneousAirbendObservers");
+        assert_eq!(out["events"], json!([]));
+        assert_eq!(out["state"]["nextId"], 100);
+        assert_eq!(out["state"]["objects"][2]["status"]["attachedTo"], 2);
+    }
+}
+
+#[test]
 fn departing_player_detaches_aura_without_aliasing_the_same_object_number() {
     let mut state = equipped();
     state["players"]

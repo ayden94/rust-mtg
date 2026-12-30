@@ -312,20 +312,23 @@ fn airbend(tx: &mut Tx, f: &Frame, subjects: &[Subject]) -> Result<()> {
     if ids.is_empty() {
         return Ok(());
     }
+    let before = layers::evaluate(&tx.game)?;
     if !tx.game.batch_choices
         && ids.len() > 1
         && (!tx.game.delayed.is_empty()
             || !tx.game.layers.is_empty()
-            || layers::evaluate(&tx.game)?.iter().any(|o| {
+            || before.iter().any(|o| {
                 !o.status.earthbent.is_empty()
-                    || o.front.triggers.iter().any(|t| t.event == Signal::Leaves)
+                    || o.front
+                        .triggers
+                        .iter()
+                        .any(|t| matches!(t.event, Signal::Leaves | Signal::BecomesUnattached))
             }))
     {
         return Err(unsupported("701.65a", "simultaneousAirbendObservers"));
     }
     let mut exiled = Vec::new();
     let mut bent = Vec::new();
-    let before = layers::evaluate(&tx.game)?;
     let destinations = destinations(tx, &before, &ids)?;
     let mut spell_kinds = Vec::new();
     let mut departures = Vec::new();

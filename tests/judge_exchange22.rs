@@ -86,6 +86,28 @@ fn zone_exchange_preserves_exact_host_through_entry_trigger_and_reverse_transfer
 }
 
 #[test]
+fn attachment_exchange_reports_and_resolves_one_separation() {
+    let mut before = attachments();
+    before["objects"][0]["front"]["triggers"] = json!([{"event":"becomesUnattached","itself":true,
+        "effects":[{"type":"change","subject":"controller","kind":"gainLife","amount":1}]}]);
+    before["objects"][1]["front"]["triggers"] = json!([]);
+    let actions = json!([apply(json!([transfer()])), pass(0), pass(1)]);
+
+    let out = run(&before, actions, "applied");
+
+    let detached: Vec<_> = out["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["event"] == "detached")
+        .map(|e| &e["details"])
+        .collect();
+    assert_eq!(detached, [&json!({"object":1,"host":3})]);
+    assert_eq!(card(&out, 2)["status"]["attachedTo"], 3);
+    assert_eq!(out["state"]["players"][0]["life"], 21);
+}
+
+#[test]
 fn impossible_or_foreign_transfer_cancels_both_moves_not_sibling_effects() {
     for reason in ["illegalHost", "foreign", "protection"] {
         let mut before = attachments();
