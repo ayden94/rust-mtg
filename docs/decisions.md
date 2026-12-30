@@ -110,7 +110,9 @@ though their combined total is eight.
 Each division runs before its clause's other effects. Targets that become
 illegal lose their shares without redistribution. A legal target change
 preserves amounts by slot (115.7f). Imported `groupDistribution` instructions
-must span exactly one group, including the final slot. See the
+must span exactly one group, including the final slot. The bound instruction
+belongs directly to the stack frame. Nested copies in optional and random
+branches are invalid, even if the branch would not execute. See the
 [combined choice and resolution tests](../tests/judge_groups19.rs).
 
 ### Check costs and permissions

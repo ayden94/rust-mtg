@@ -274,6 +274,8 @@ pub enum Outcome {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Game {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending_commanders: Vec<Id>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub permissions: Vec<super::modes::Permission>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub delayed: Vec<super::triggers::Delayed>,

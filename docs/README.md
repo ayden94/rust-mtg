@@ -80,6 +80,12 @@ can survive reversal even though the command did not commit. Read the
 returned state and events before retrying; see [payment order and reversal](decisions.md#paying-selected-costs-and-reversing-an-illegal-play)
 for the exception and the limits on `indeterminate` results.
 
+If `state.pendingCommanders` is present, the completed mill and retained
+mana are already in the returned checkpoint. Do **not** pay again. Submit a
+`check` command on this state with the corrected 903.9a choice indices
+(`0` to stay, `1` for the command zone). The command that failed to pay
+is still uncommitted.
+
 ## Operations
 
 | Operation | Contract |

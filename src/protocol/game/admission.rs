@@ -5,6 +5,22 @@ fn invalid(reason: &'static str) -> Stop {
     Stop::InvalidState { reason }
 }
 
+// Only announcement can bind a division, and it always binds it at the
+// frame root. A conditional branch cannot carry a second copy of a share.
+pub(super) fn contains_division(program: &[Effect]) -> bool {
+    program
+        .iter()
+        .any(|effect| matches!(effect, Effect::GroupDistribution { .. }) || nested_division(effect))
+}
+
+fn nested_division(effect: &Effect) -> bool {
+    match effect {
+        Effect::Optional { effects } => contains_division(effects),
+        Effect::Random { instruction } => instruction.contains_division(),
+        _ => false,
+    }
+}
+
 impl Frame {
     pub(super) fn validate_division(
         &self,
@@ -51,6 +67,17 @@ impl Game {
         }
         if self.variant == Variant::Teams && self.players.iter().any(|p| p.team.is_none()) {
             return Err(invalid("missingTeam"));
+        }
+        let mut pending = HashSet::new();
+        for &id in &self.pending_commanders {
+            if self.variant != Variant::Commander
+                || !pending.insert(id)
+                || !self.objects.iter().any(|o| {
+                    o.id == id && o.commander && matches!(o.zone, Zone::Graveyard | Zone::Exile)
+                })
+            {
+                return Err(invalid("pendingCommander"));
+            }
         }
         self.player(self.active)?;
         self.player(self.priority)?;
@@ -141,6 +168,9 @@ impl Game {
             }
             let mut divided = HashSet::new();
             for effect in &frame.effects {
+                if nested_division(effect) {
+                    return Err(invalid("nestedGroupDivision"));
+                }
                 if let Effect::GroupDistribution {
                     first,
                     amount,

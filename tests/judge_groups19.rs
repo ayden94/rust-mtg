@@ -241,3 +241,28 @@ fn imported_distribution_must_cover_one_whole_group() {
         assert_eq!(out["reason"], "groupDivision");
     }
 }
+
+#[test]
+fn nested_programs_cannot_reapply_a_bound_division_even_in_an_unselected_branch() {
+    let ready = play(&state(), json!([cast(json!([[1, 3], [3, 1]]))]));
+    let copy = ready["state"]["stack"][0]["effects"][0].clone();
+    let optional = json!({"type":"optional","effects":[copy]});
+    for branch in [
+        optional.clone(),
+        json!({"type":"optional","effects":[optional]}),
+        json!({"type":"random","instruction":{
+            "type":"flip","result":"heads","heads":[],"tails":[optional]
+        }}),
+    ] {
+        let mut game = ready["state"].clone();
+        game["stack"][0]["effects"]
+            .as_array_mut()
+            .unwrap()
+            .push(branch);
+
+        let result = play(&game, json!([]));
+
+        assert_eq!(result["status"], "invalidState");
+        assert_eq!(result["reason"], "nestedGroupDivision");
+    }
+}

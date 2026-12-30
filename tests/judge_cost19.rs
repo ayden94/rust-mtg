@@ -236,3 +236,40 @@ fn mill_order_choice_replays_from_checkpoint_and_preserves_completed_batch_on_fa
     assert_eq!(card(&out, 7)["zone"], "graveyard");
     assert_eq!(events(&out), ["moved", "moved", "millCost", "retainedMill"]);
 }
+
+#[test]
+fn commander_choice_after_failed_payment_resumes_without_unmilling_or_retapping() {
+    let mut state = game(json!({"cost":{"generic":1,"special":[
+        {"type":"mill","count":1},{"type":"mill","count":1}]}}));
+    state["variant"] = json!("commander");
+    state["objects"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|o| o["card"] != 7);
+    state["objects"][4]["commander"] = json!(true);
+    for keep in [false, true] {
+        let mut proposal = cast(json!({"manaSources":[2],"payment":[0,0,1,0,0,0]}));
+        if keep {
+            proposal["keepMana"] = json!([2]);
+        }
+        proposal["choices"] = json!([2]);
+
+        let rejected = perform(&state, &[proposal]);
+
+        assert_eq!(rejected["reason"], "invalidChoice");
+        assert_eq!(rejected["committed"], 0);
+        assert_eq!(card(&rejected, 5)["zone"], "graveyard");
+        assert_eq!(card(&rejected, 2)["status"]["tapped"], keep);
+        assert_eq!(rejected["state"]["players"][0]["mana"][2], u64::from(keep));
+        assert!(events(&rejected).contains(&"retainedMill"));
+        for (choice, zone) in [(0, "graveyard"), (1, "command")] {
+            let check = json!({"actor":0,"choices":[choice],"action":{"type":"check"}});
+            let resumed = perform(&rejected["state"], &[check]);
+            assert_eq!(resumed["status"], "applied", "{resumed}");
+            assert_eq!(card(&resumed, 5)["zone"], zone);
+            assert_eq!(resumed["state"]["players"][0]["mana"][2], u64::from(keep));
+            assert!(!events(&resumed).contains(&"millCost"));
+            assert!(resumed["state"].get("pendingCommanders").is_none());
+        }
+    }
+}
