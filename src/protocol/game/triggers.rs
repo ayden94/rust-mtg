@@ -29,6 +29,10 @@ pub(super) fn matches(game: &Game, condition: &Condition, controller: Seat) -> R
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Instruction {
+    NextDeath {
+        trigger: Trigger,
+        remember: Option<Subject>,
+    },
     Next {
         trigger: Trigger,
         remember: Option<Subject>,
@@ -42,6 +46,8 @@ pub enum Instruction {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Delayed {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    batch_death: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     transform_epoch: Option<u64>,
     pub controller: Seat,
@@ -56,6 +62,9 @@ pub struct Delayed {
 impl Delayed {
     pub(super) fn validate(&self, game: &Game) -> Result<()> {
         game.player(self.controller)?;
+        if game.range.is_some() && (self.batch_death || self.trigger.target.is_some()) {
+            return Err(unsupported("801.7", "triggerEventParticipants"));
+        }
         if let Some(last) = self.last_controller {
             game.player(last)?;
         }
@@ -71,7 +80,11 @@ impl Delayed {
         // These packets can arrive one at a time even for a simultaneous
         // event. Picking the first packet would substitute engine order for
         // the controller's decision. Attack declarations expose the batch.
+        if self.batch_death && (self.each_this_turn || self.trigger.event != Signal::Dies) {
+            return Err(unsupported("603.7b", "expectedOneShotDeath"));
+        }
         if !self.each_this_turn
+            && !self.batch_death
             && matches!(
                 self.trigger.event,
                 Signal::Enters | Signal::Leaves | Signal::Dies | Signal::Damage
@@ -110,6 +123,7 @@ impl Delayed {
         }
         let related = self.remembered.or(related);
         tx.game.waiting.push(Frame {
+            pending_target: trigger.target,
             transform_epoch: self.transform_epoch,
             resolved_targets: None,
             source: self.source,
@@ -138,6 +152,7 @@ impl Delayed {
 
 pub(super) fn schedule(tx: &mut Tx, frame: &Frame, instruction: &Instruction) -> Result<()> {
     let (trigger, remember, each_this_turn) = match instruction {
+        Instruction::NextDeath { trigger, remember } => (trigger, remember, false),
         Instruction::Next { trigger, remember } => (trigger, remember, false),
         Instruction::EachThisTurn { trigger, remember } => (trigger, remember, true),
     };
@@ -152,6 +167,7 @@ pub(super) fn schedule(tx: &mut Tx, frame: &Frame, instruction: &Instruction) ->
     };
     let departed = tx.departed.get(&frame.source);
     let delayed = Delayed {
+        batch_death: matches!(instruction, Instruction::NextDeath { .. }),
         transform_epoch: tx
             .game
             .objects
@@ -199,8 +215,13 @@ pub(super) fn schedule(tx: &mut Tx, frame: &Frame, instruction: &Instruction) ->
     Ok(())
 }
 
-pub(super) fn observe(tx: &mut Tx, field: &[Object], occurrence: &Occurrence) -> Result<()> {
-    for mut delayed in std::mem::take(&mut tx.game.delayed) {
+pub(super) fn observe(tx: &mut Tx, field: &[Object], events: &[Occurrence]) -> Result<()> {
+    let mut listeners = std::mem::take(&mut tx.game.delayed);
+    if events.len() > 1 && listeners.iter().any(|d| d.batch_death) {
+        let order = tx.game.apnap();
+        listeners.sort_by_key(|d| order.iter().position(|&seat| seat == d.controller));
+    }
+    for mut delayed in listeners {
         tx.spend()?;
         delayed.validate(&tx.game)?;
         let controller = delayed.controller;
@@ -209,7 +230,10 @@ pub(super) fn observe(tx: &mut Tx, field: &[Object], occurrence: &Occurrence) ->
         }
         // Preserve the last evaluated source, not the controller of the
         // delayed ability, when the two diverge before a zone change.
-        if occurrence.event == Signal::Leaves && occurrence.object == Some(delayed.source) {
+        if events
+            .iter()
+            .any(|e| e.event == Signal::Leaves && e.object == Some(delayed.source))
+        {
             let last = field
                 .iter()
                 .find(|o| o.id == delayed.source)
@@ -220,16 +244,37 @@ pub(super) fn observe(tx: &mut Tx, field: &[Object], occurrence: &Occurrence) ->
             delayed.last_controller = last.controller;
         }
         let trigger = &delayed.trigger;
-        let event_matches = trigger.event == occurrence.event
-            && (!trigger.controlled || occurrence.actor == controller)
-            && (!trigger.itself || occurrence.object == Some(delayed.source));
+        let mut candidates = Vec::new();
+        for event in events {
+            tx.spend()?;
+            if trigger.event == event.event
+                && (!trigger.controlled || event.actor == controller)
+                && (!trigger.itself || event.object == Some(delayed.source))
+            {
+                candidates.push(event);
+            }
+        }
+        let event_matches = !candidates.is_empty();
         let condition = match &trigger.condition {
             Some(predicate) if event_matches => matches(&tx.game, predicate, controller)?,
             _ => true,
         };
         let decision = transition(delayed.each_this_turn, false, event_matches, condition);
         if decision.enqueue {
-            delayed.enqueue(tx, occurrence)?;
+            let count =
+                crate::judge_trigger20::match_count(delayed.each_this_turn, candidates.len());
+            if count < candidates.len() {
+                let choice = tx.choose(
+                    controller,
+                    "603.7b",
+                    candidates.iter().map(|e| json!(e.object)).collect(),
+                )?;
+                delayed.enqueue(tx, candidates[choice])?;
+            } else {
+                for event in candidates {
+                    delayed.enqueue(tx, event)?;
+                }
+            }
         }
         if decision.retain {
             tx.game.delayed.push(delayed);
@@ -241,4 +286,188 @@ pub(super) fn observe(tx: &mut Tx, field: &[Object], occurrence: &Occurrence) ->
 pub(super) fn expire(game: &mut Game) {
     game.delayed
         .retain(|d| transition(d.each_this_turn, true, false, false).retain);
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExileLink {
+    pub source: Id,
+    slot: u8,
+}
+
+fn require_source(frame: &Frame) -> Result<()> {
+    if frame.source == 0 || frame.spell {
+        return Err(unsupported("607.2a", "linkedAbilitySource"));
+    }
+    Ok(())
+}
+
+pub(super) fn linked_exile(tx: &mut Tx, frame: &Frame, slot: u8, id: Option<Id>) -> Result<()> {
+    require_source(frame)?;
+    let Some(id) = id else {
+        return Ok(());
+    };
+    let card = tx.game.object(id)?;
+    if card.zone == Zone::Stack {
+        return Err(unsupported("607.2a", "linkedExileStack"));
+    }
+    let player = card.owner;
+    if tx.game.range.is_some() {
+        return Err(unsupported("801.10", "linkedExileRange"));
+    }
+    let new = zones::relocate(
+        tx,
+        Movement {
+            id,
+            zone: Zone::Exile,
+            player,
+            bottom: false,
+        },
+    )?;
+    if new != id && tx.game.object(new)?.zone == Zone::Exile {
+        tx.game.object_mut(new)?.status.exile_link = Some(ExileLink {
+            source: frame.source,
+            slot,
+        });
+        tx.emit(
+            &["607.2a"],
+            "linkedExile",
+            json!({"source":frame.source,"slot":slot,"object":new}),
+        );
+    }
+    Ok(())
+}
+
+pub(super) fn linked_return(tx: &mut Tx, frame: &Frame, slot: u8) -> Result<()> {
+    require_source(frame)?;
+    if tx.game.range.is_some() {
+        return Err(unsupported("801.10", "linkedExileRange"));
+    }
+    let mut matches = Vec::new();
+    for i in 0..tx.game.objects.len() {
+        tx.spend()?;
+        let o = &tx.game.objects[i];
+        if o.status.exile_link.as_ref().is_some_and(|l| {
+            crate::judge_trigger20::linked(
+                frame.source,
+                slot,
+                l.source,
+                l.slot,
+                o.zone == Zone::Exile,
+            )
+        }) {
+            matches.push((o.id, o.owner));
+        }
+    }
+    if matches.len() > 1 {
+        return Err(unsupported("607.3", "multipleLinkedReturns"));
+    }
+    if let Some((id, player)) = matches.pop() {
+        zones::relocate(
+            tx,
+            Movement {
+                id,
+                zone: Zone::Hand,
+                player,
+                bottom: false,
+            },
+        )?;
+    }
+    Ok(())
+}
+
+pub(super) fn reflexive_sacrifice(
+    tx: &mut Tx,
+    frame: &Frame,
+    id: Option<Id>,
+    target: Option<TargetKind>,
+    effects: &[Effect],
+) -> Result<()> {
+    let Some(id) = id else {
+        return Ok(());
+    };
+    let Some(object) = layers::evaluate(&tx.game)?.into_iter().find(|o| o.id == id) else {
+        return Ok(());
+    };
+    if object.controller != Some(frame.controller)
+        || tx.choose(frame.controller, "608.2d", vec![json!(false), json!(true)])? == 0
+    {
+        return Ok(());
+    }
+    tx.emit(&["701.21a"], "sacrificed", json!({"object":id}));
+    let new = zones::relocate(
+        tx,
+        Movement {
+            id,
+            zone: Zone::Graveyard,
+            player: object.owner,
+            bottom: false,
+        },
+    )?;
+    if new == id {
+        return Ok(());
+    }
+    let departed = tx.departed.get(&frame.source);
+    tx.game.waiting.push(Frame {
+        target_group_ids: Vec::new(),
+        source: frame.source,
+        controller: frame.controller,
+        spell: false,
+        pending_target: target,
+        target_groups: Vec::new(),
+        targets: Vec::new(),
+        resolved_targets: None,
+        target_kind: TargetKind::Any,
+        distribution: Vec::new(),
+        condition: None,
+        effects: effects.to_vec(),
+        transform_epoch: frame.transform_epoch,
+        last_known: departed
+            .map(|(face, _)| Box::new(face.clone()))
+            .or_else(|| frame.last_known.clone()),
+        last_controller: departed.map(|(_, seat)| *seat).or(frame.last_controller),
+        related: Some(new),
+    });
+    tx.emit(
+        &["603.12"],
+        "triggered",
+        json!({"source":frame.source,"controller":frame.controller,"related":new,"reflexive":true}),
+    );
+    Ok(())
+}
+
+pub(super) fn choose_target(tx: &mut Tx, frame: &mut Frame) -> Result<bool> {
+    let Some(kind) = frame.pending_target.take() else {
+        return Ok(true);
+    };
+    let mut options = Vec::new();
+    let candidates: Vec<_> = tx
+        .game
+        .apnap()
+        .into_iter()
+        .map(Target::Player)
+        .chain(tx.game.objects.iter().map(|o| Target::Object(o.id)))
+        .collect();
+    for target in candidates {
+        tx.spend()?;
+        if effects::legal(&tx.game, frame, &target, kind)? {
+            options.push(target);
+        }
+    }
+    if options.is_empty() {
+        tx.emit(
+            &["603.3d"],
+            "triggerRemoved",
+            json!({"source":frame.source,"controller":frame.controller}),
+        );
+        return Ok(false);
+    }
+    let which = tx.choose(
+        frame.controller,
+        "603.3d",
+        options.iter().map(|t| json!(t)).collect(),
+    )?;
+    frame.target_kind = kind;
+    frame.targets.push(options.swap_remove(which));
+    Ok(true)
 }

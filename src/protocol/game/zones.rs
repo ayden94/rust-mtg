@@ -62,12 +62,34 @@ fn entry_counters(tx: &mut Tx, entrant: &Object) -> Result<()> {
 }
 
 fn enter(tx: &mut Tx, ids: &[Id]) -> Result<()> {
-    if ids.len() > 1 && !tx.game.entry.is_empty() {
+    if ids.len() > 1 && !tx.game.entry.is_empty() && !tx.game.batch_choices {
         return Err(unsupported("614.12", "simultaneousEntryReplacements"));
     }
-    for &id in ids {
-        entry::replace(tx, id)?;
-        attachments::on_entry(tx, id)?;
+    if ids.len() > 1 && tx.game.batch_choices {
+        // Token creation inserts the batch at the front in reverse allocation
+        // order. Project only the current entrant over the unchanged old field.
+        let arrivals: Vec<_> = tx.game.objects.drain(..ids.len()).collect();
+        let mut ready = Vec::with_capacity(ids.len());
+        for (entrant, &id) in arrivals.into_iter().rev().zip(ids) {
+            if entrant.id != id {
+                return Err(Stop::InvalidState { reason: "entrant" });
+            }
+            tx.game.objects.push(entrant);
+            entry::replace(tx, id)?;
+            attachments::on_entry(tx, id)?;
+            let entrant = tx
+                .game
+                .objects
+                .pop()
+                .ok_or(Stop::InvalidState { reason: "entrant" })?;
+            ready.push(entrant);
+        }
+        tx.game.objects.splice(..0, ready.into_iter().rev());
+    } else {
+        for &id in ids {
+            entry::replace(tx, id)?;
+            attachments::on_entry(tx, id)?;
+        }
     }
     let field = layers::evaluate(&tx.game)?;
     for &id in ids {

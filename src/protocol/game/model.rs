@@ -109,6 +109,8 @@ pub struct Object {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Permanent {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exile_link: Option<super::triggers::ExileLink>,
     #[serde(skip_serializing_if = "super::attachments::zero")]
     pub transforms: u64,
     pub tapped: bool,
@@ -207,6 +209,8 @@ pub enum Target {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Frame {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_target: Option<TargetKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transform_epoch: Option<u64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub target_groups: Vec<TargetKind>,
@@ -273,6 +277,8 @@ pub enum Outcome {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Game {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub batch_choices: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pending_commanders: Vec<Id>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

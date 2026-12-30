@@ -32,7 +32,9 @@ fn layer(change: &Modification) -> Layer {
             Layer::Abilities
         }
         Modification::Define { .. } => Layer::Define,
-        Modification::Set { .. } => Layer::Set,
+        Modification::Set { .. } | Modification::SetPower(_) | Modification::SetToughness(_) => {
+            Layer::Set
+        }
         Modification::Adjust { .. } => Layer::Adjust,
         Modification::Switch => Layer::Switch,
     }
@@ -43,6 +45,8 @@ pub(super) fn selects(selector: &Selector, object: &Object) -> bool {
         Selector::All => true,
         Selector::Object(id) => *id == object.id,
         Selector::Controller(seat) => Some(*seat) == object.controller,
+        Selector::Tapped(tapped) => object.status.tapped == *tapped,
+        Selector::Token(token) => object.token == *token,
         Selector::Type(kind) => object.front.types.contains(kind),
         Selector::Subtype(name) => object.front.subtypes.contains(name),
         Selector::Color(color) => object.front.colors.contains(color),
@@ -225,6 +229,8 @@ impl Field {
                             .checked_add(*toughness)
                             .ok_or_else(capacity)?;
                     }
+                    Modification::SetPower(value) => face.power = *value,
+                    Modification::SetToughness(value) => face.toughness = *value,
                     Modification::Switch => std::mem::swap(&mut face.power, &mut face.toughness),
                 }
             }

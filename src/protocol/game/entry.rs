@@ -5,6 +5,8 @@ use std::collections::BTreeSet;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Rule {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) duration: Option<shields::Duration>,
     id: Id,
     source: Option<Id>,
     own_face: Option<String>,

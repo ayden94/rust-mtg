@@ -7,6 +7,7 @@ pub enum TargetKind {
     #[default]
     Any,
     Creature,
+    CreaturePowerAtMost(i64),
     Permanent,
     Player,
     Opponent,
@@ -140,6 +141,18 @@ pub enum Effect {
         #[serde(default, rename = "thisTurn")]
         this_turn: bool,
     },
+    LinkedExile {
+        slot: u8,
+        subject: Subject,
+    },
+    LinkedReturnToHand {
+        slot: u8,
+    },
+    ReflexiveSacrifice {
+        subject: Subject,
+        target: Option<TargetKind>,
+        effects: Vec<Effect>,
+    },
     Schedule {
         instruction: Box<super::triggers::Instruction>,
     },
@@ -268,6 +281,8 @@ pub enum Selector {
     All,
     Object(Id),
     Controller(Seat),
+    Tapped(bool),
+    Token(bool),
     Type(Kind),
     Subtype(String),
     Color(u8),
@@ -290,6 +305,8 @@ pub enum Modification {
     LoseAbilities,
     Define { power: i64, toughness: i64 },
     Set { power: i64, toughness: i64 },
+    SetPower(i64),
+    SetToughness(i64),
     Adjust { power: i64, toughness: i64 },
     Switch,
 }
@@ -320,6 +337,8 @@ pub enum Rewrite {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Replacement {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration: Option<super::shields::Duration>,
     pub id: Id,
     pub source: Option<Id>,
     pub kind: Change,
@@ -354,6 +373,8 @@ pub enum Signal {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Trigger {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<TargetKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub condition: Option<super::triggers::Condition>,
     pub event: Signal,

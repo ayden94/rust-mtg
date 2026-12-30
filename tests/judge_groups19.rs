@@ -266,3 +266,47 @@ fn nested_programs_cannot_reapply_a_bound_division_even_in_an_unselected_branch(
         assert_eq!(result["reason"], "nestedGroupDivision");
     }
 }
+
+#[test]
+fn generated_group_splits_compare_native_damage_with_capped_prevention_and_trigger() {
+    for total in 2..=5 {
+        for first in 1..total {
+            for balance in [1, 2, 4] {
+                let mut game = state();
+                game["batchChoices"] = json!(true);
+                game["objects"][0]["front"]["spell"]["selection"] = json!({"groups":[
+                    {"kind":"player","min":2,"max":2,"divide":{"kind":"damage","amount":total}}
+                ]});
+                game["objects"].as_array_mut().unwrap().push(json!({"id":2,"card":2,"zone":"battlefield",
+                    "owner":0,"controller":0,"front":{"types":["artifact"],"triggers":[{
+                        "event":"gainLife","condition":{"kind":"lifeAtLeast","amount":20},
+                        "effects":[{"type":"change","subject":"controller","kind":"gainLife","amount":1}]
+                    }]}}));
+                let protect = json!({"actor":0,"action":{"type":"apply","effects":[
+                    {"type":"shield","instruction":{"kind":"next","subject":{"player":1},"amount":balance,
+                        "terms":{"rider":{"kind":"gainPrevented"}}}}
+                ]}});
+                let mut announce = cast(json!([]));
+                announce["action"]["proposal"] = json!({"targets":[{"player":0},{"player":1}],
+                    "selection":{"divisions":[[first,total-first]]}});
+                let ready = play(&game, json!([protect, announce]));
+                assert_eq!(ready["status"], "applied", "{ready}");
+
+                let out = play(&ready["state"], resolve());
+
+                let prevented = balance.min(total - first);
+                let life = 20 - first + prevented;
+                assert_eq!(out["state"]["players"][0]["life"], life, "{out}");
+                assert_eq!(
+                    out["state"]["players"][1]["life"],
+                    20 - (total - first) + prevented
+                );
+                assert_eq!(
+                    out["state"]["stack"].as_array().unwrap().len(),
+                    usize::from(life >= 20),
+                    "{out}"
+                );
+            }
+        }
+    }
+}

@@ -1,6 +1,6 @@
 # Rust adjudicator delivery plan
 
-**Next: M20.** Start with interacting replacements and triggers. Use the
+**Next: M21.** Start with special objects and their identity. Use the
 [M18 execution baseline](rules/README.md#m18-execution-baseline) to find
 existing cases before adding new ones. An unconfirmed clause is a question
 to investigate, not a known implementation gap.
@@ -27,11 +27,12 @@ shows which cases already have implementations and regression tests.
   retains completed mill batches. Arbitrary card-text permissions, external
   special-cost search and general shuffle or reveal reversal stay outside
   these contracts.
-- [ ] **M20 — Interacting effects and triggers (highest).** Extend
-  characteristic formulas and test layer dependencies with linked,
-  reflexive, targeted delayed and simultaneous one-shot triggers. Cover
-  simultaneous entrants, competing replacement and prevention effects,
-  shared shields, redirection chains, prevention riders and durations.
+- [x] **M20 — Interacting effects and triggers (highest).** Added layer-aware
+  characteristic reads, targeted and linked triggers, reflexive sacrifices
+  and one-shot death choices. [Event programs](docs/events.md) cover
+  simultaneous token entry, competing redirects and shared prevention with
+  riders and durations. General simultaneous entry and arbitrary linked
+  abilities are not implied.
 - [ ] **M21 — Special objects (high).** Handle copy exceptions, attachments
   to non-permanents, protection exceptions, battle protectors, split cards,
   merged objects and nonmana costs to turn a permanent face up.

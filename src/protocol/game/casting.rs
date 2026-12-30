@@ -75,6 +75,7 @@ fn frame(
 ) -> Result<(Frame, Vec<Cost>)> {
     let spell = spell_tax.is_some();
     let mut frame = Frame {
+        pending_target: None,
         transform_epoch: (!spell).then_some(origin.status.transforms),
         condition: None,
         resolved_targets: None,

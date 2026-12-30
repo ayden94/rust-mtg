@@ -110,6 +110,7 @@ fn run(tx: &mut Tx, frame: &Frame, branch: &[Effect]) -> Result<()> {
         depth.set(previous + 1);
         // Repeated rounds must not clone the parent (including all future rolls).
         let nested = Frame {
+            pending_target: None,
             transform_epoch: frame.transform_epoch,
             target_groups: Vec::new(),
             target_group_ids: Vec::new(),

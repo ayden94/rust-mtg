@@ -52,6 +52,15 @@ CR 604.3 and 604.3a cover subtypes, not arbitrary card types.
   (distinct colors), `{"cards":cards}` or `{"cardTypes":cards}` (distinct
   card types). Only a genuinely unavailable operand is `"unknown"`; it
   contributes zero before arithmetic (CR 208.2a). Overflow suspends.
+* `{"greatestOtherPower":query}` and `{"greatestOtherToughness":query}`
+  take the highest signed stat among **other battlefield creatures** matching
+  the query. For example, `{"base":{"greatestOtherPower":{"scope":"you"}},"offset":1}`
+  gives one more than the greatest eligible power, or one if none qualify.
+  A negative maximum stays negative. These operands read the current layer
+  7a, including earlier layers and prerequisite definitions, **not** later
+  setters, counters, switches or a departed creature’s last known stats.
+  The same rule applies when inspecting a card in exile or copying a formula
+  as a permanent enters.
 * `colors` sets `colors` to a list of lanes 0–4; `[]` models devoid
   (CR 702.114a). `colorsOf` sets the union of colors from `permanents:query`.
 * `subtypes` adds compatible `subtypes`; `changeling` adds every creature
@@ -59,7 +68,9 @@ CR 604.3 and 604.3a cover subtypes, not arbitrary card types.
   `permanents:query`. Use canonical subtype spellings.
 * A `query` is e.g. `{"scope":"you","other":true,"selector":{"subtype":"Cat"}}`.
   It reads the current battlefield layer. `selector` uses the existing
-  layer vocabulary and defaults to `"all"`. A `cards` query has `zone`
+  layer vocabulary and defaults to `"all"`. `{"tapped":true}` selects tapped
+  permanents and `{"token":false}` selects nontokens; combine them with `both`.
+  Neither status is inherited from a copy's original. A `cards` query has `zone`
   (`graveyard`, `command`, `exile`) and optional `type` instead of a selector.
   Hand and library support counts only, never characteristic filters.
   Tokens are not cards. Both query forms default to `other:false` and
@@ -86,15 +97,29 @@ Supply zero for an otherwise valueless printed stat. Formulas precede
 legacy numeric `define`, then `set`, adjustments/counters and switching
 (CR 613.4a–d). Overlapping face definitions are unsupported.
 
+A `{"setPower":4}` or `{"setToughness":2}` change sets just one stat in
+layer 7b. By contrast, `targetKind: {"creaturePowerAtMost":4}` tests a
+battlefield creature’s **final** evaluated power, including setters, counters
+and switches, at announcement and again when resolution starts (CR 601.2c,
+608.2b). It does not relax shroud, hexproof, protection or range restrictions.
+
 ### Limits of the query
 
 Registered layers remain battlefield-only. Inspection rejects layers
 explicitly naming the inspected nonbattlefield card rather than pretending
 to apply them. The model does not infer outside-game objects, parse rules
-text, model conditional setters as CDAs, or consult other objects’ P/T.
+text, or model conditional setters as CDAs. The greatest-stat operands do
+not model arbitrary stat references, last known values, or simultaneous
+algebraic equations. Dependencies use actual changes to a definition's output
+in the existing bounded scheduler; cycles use timestamp order, not iteration
+to a fixed point (CR 613.8a–c).
 The Verus kernels in `src/judge_definitions.rs` check arithmetic, per-stat
 precedence and joint ability exclusion. The Rust scheduler, query selection,
 serialization and authenticity of supplied faces are outside those proofs.
+[`judge_formulas20::greatest`](../src/judge_formulas20.rs) proves the maximum
+is an element of the selected layer-stat slice, bounds every element, and
+is absent exactly for an empty slice. The Rust-to-slice selection is exercised
+through the [M20 CLI tests](../tests/judge_formulas20.rs), not formally proved.
 
 ## Morph actions
 

@@ -67,6 +67,7 @@ impl Tx {
             mill_log: Vec::new(),
             aura_target: None,
             simultaneous_gains: None,
+            deferred_departure: None,
             irreversible: false,
         }
     }
