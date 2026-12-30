@@ -4,16 +4,52 @@ fn timestamp(game: &Game) -> Result<u64> {
     zones::timestamp(game, 0)
 }
 
+pub(in crate::protocol::game) fn change_orientation(
+    tx: &mut Tx,
+    before: &Object,
+    tapped: bool,
+) -> Result<bool> {
+    let status = &mut tx.game.object_mut(before.id)?.status;
+    if status.tapped == tapped {
+        return Ok(false);
+    }
+    status.tapped = tapped;
+    if !tx.game.layers.is_empty() {
+        update_combat(tx, before)?;
+    }
+    Ok(true)
+}
+
 pub(in crate::protocol::game) fn set_tapped(
     tx: &mut Tx,
     before: &Object,
     tapped: bool,
 ) -> Result<()> {
-    tx.game.object_mut(before.id)?.status.tapped = tapped;
-    if !tx.game.layers.is_empty() {
-        update_combat(tx, before)?;
+    if !change_orientation(tx, before, tapped)? {
+        return Ok(());
     }
-    Ok(())
+    let field = layers::evaluate(&tx.game)?;
+    let actor = field
+        .iter()
+        .find(|o| o.id == before.id)
+        .and_then(|o| o.controller)
+        .ok_or(Stop::InvalidState {
+            reason: "tapController",
+        })?;
+    settle::observe(
+        tx,
+        &field,
+        Occurrence {
+            event: if tapped {
+                Signal::BecomesTapped
+            } else {
+                Signal::BecomesUntapped
+            },
+            actor,
+            object: Some(before.id),
+            related: Some(before.id),
+        },
+    )
 }
 
 pub(in crate::protocol::game) fn update_combat(tx: &mut Tx, before: &Object) -> Result<()> {
@@ -155,6 +191,29 @@ pub(in crate::protocol::game) fn turn_face(
     status.transformed = !status.transformed;
     status.transforms = next_epoch;
     status.timestamp = time;
+    // Read the projected face once, before combat updates or trigger observation.
+    // In particular a copy or ability-loss layer can replace the printed text.
+    if let Some(next) = permanent(&tx.game, id)? {
+        if let Some(program) = &next.front.as_transforms {
+            changes::apply(
+                tx,
+                Adjustment {
+                    source: Some(id),
+                    face: Some(next.front.clone()),
+                    controller: next.controller.unwrap_or(next.owner),
+                    target: Target::Object(id),
+                    kind: Change::Plus,
+                    amount: program.plus,
+                    combat: false,
+                },
+            )?;
+            tx.emit(
+                &["701.27i"],
+                "asTransforms",
+                json!({"object":id,"plus":program.plus}),
+            );
+        }
+    }
     update_combat(tx, &before)?;
     if convert {
         tx.emit(
@@ -193,26 +252,11 @@ pub(in crate::protocol::game) fn uncover(tx: &mut Tx, id: Id) -> Result<()> {
     if !raw.status.face_down {
         return Ok(());
     }
-    let Some(origin) = raw.status.concealed else {
+    if raw.status.concealed.is_none() {
         return Err(unsupported("708.8", "otherFaceDownOrigin"));
-    };
-    if raw
-        .front
-        .types
-        .iter()
-        .any(|k| matches!(k, Kind::Instant | Kind::Sorcery))
-    {
-        tx.emit(
-            &[if origin == hidden22::Origin::Cloak {
-                "701.58g"
-            } else {
-                "701.40g"
-            }],
-            "revealed",
-            json!({"object":id,"front":raw.front}),
-        );
-        let player = before.controller.unwrap_or(before.owner);
-        return choices22::observe_reveal(tx, player, id);
+    }
+    if faces::reveal_instead(tx, id)? {
+        return Ok(());
     }
     let time = timestamp(&tx.game)?;
     let status = &mut tx.game.object_mut(id)?.status;
@@ -257,18 +301,38 @@ pub(super) fn apply(tx: &mut Tx, frame: &Frame, id: Id, effect: &Effect) -> Resu
                     tx.emit(&["702.12b"], "indestructible", json!({"object":id}));
                     return Ok(());
                 }
-                if status22::regenerate(tx, &o)? {
-                    return Ok(());
+                match status22::destruction(tx, &o)? {
+                    status22::Destruction::Graveyard => {
+                        tx.emit(&["701.8a"], "destroyed", json!({"object":id}));
+                        (Zone::Graveyard, owner)
+                    }
+                    status22::Destruction::Exile => {
+                        tx.emit(
+                            &["614.6"],
+                            "destructionReplaced",
+                            json!({"object":id,"to":"exile"}),
+                        );
+                        (Zone::Exile, owner)
+                    }
+                    outcome => {
+                        let regeneration = status22::regenerate(
+                            tx,
+                            &o,
+                            matches!(outcome, status22::Destruction::Shield),
+                        )?;
+                        return status22::observe_regenerations(tx, &[regeneration]);
+                    }
                 }
-                tx.emit(&["701.8a"], "destroyed", json!({"object":id}));
-            } else if let Sacrifice { player, .. } = effect {
+            } else {
+                let Sacrifice { player, .. } = effect else {
+                    unreachable!()
+                };
                 if o.controller != Some(player.unwrap_or(frame.controller)) {
                     return Ok(());
                 }
                 tx.emit(&["701.21a"], "sacrificed", json!({"object":id}));
                 return zones::sacrifice(tx, id).map(|_| ());
             }
-            (Zone::Graveyard, owner)
         }
         Tap { .. } | Untap { .. } => {
             let tapped = matches!(effect, Tap { .. });
@@ -333,5 +397,17 @@ pub(super) fn fight(tx: &mut Tx, a: Id, b: Id) -> Result<()> {
         "fight",
         json!({"first":a,"second":b}),
     );
-    changes::simultaneous(tx, batch)
+    changes::simultaneous(tx, batch)?;
+    let after = layers::evaluate(&tx.game)?;
+    let participants: Vec<_> = after
+        .iter()
+        .filter(|o| o.id == a || o.id == b)
+        .map(|o| Occurrence {
+            event: Signal::Fights,
+            actor: o.controller.unwrap_or(o.owner),
+            object: Some(o.id),
+            related: Some(o.id),
+        })
+        .collect();
+    settle::observe_batch(tx, &after, &participants)
 }

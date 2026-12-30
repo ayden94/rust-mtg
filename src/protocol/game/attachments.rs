@@ -438,24 +438,63 @@ pub fn attach(tx: &mut Tx, id: Id, host: Host) -> Result<()> {
     }
     status.attached_to = Some(host);
     status.exempt_attachments = snapshot(item, host, &field);
+    if let Some(previous) = old {
+        unattached(tx, &field, item, previous, "701.3d")?;
+    }
     tx.emit(
-        &["701.3a", "701.3b"],
+        &["701.3a", "701.3b", "701.3c"],
         "attached",
         json!({"object":id,"previous":old,"host":host}),
     );
     Ok(())
 }
 
-pub fn detach(tx: &mut Tx, id: Id, rule: &'static str) -> Result<()> {
-    if let Some(host) = tx.game.object_mut(id)?.status.attached_to.take() {
-        tx.game.object_mut(id)?.status.exempt_attachments = None;
-        forget(&mut tx.game, id);
-        tx.emit(&[rule], "detached", json!({"object":id,"host":host}));
+pub(super) fn unattached(
+    tx: &mut Tx,
+    before: &[Object],
+    item: &Object,
+    host: Host,
+    rule: &'static str,
+) -> Result<()> {
+    let id = item.id;
+    tx.emit(
+        &[rule, "603.10c"],
+        "detached",
+        json!({"object":id,"host":host}),
+    );
+    let event = Occurrence {
+        event: Signal::BecomesUnattached,
+        object: Some(id),
+        actor: item.controller.unwrap_or(item.owner),
+        related: match host {
+            Host::Object(old) => Some(old),
+            Host::Player { .. } => None,
+        },
+    };
+    if tx.deferred_departure.is_some() {
+        tx.deferred_detach.push(event);
+        return Ok(());
+    }
+    settle::observe(tx, before, event)
+}
+
+pub fn detach(tx: &mut Tx, before: &[Object], id: Id, rule: &'static str) -> Result<()> {
+    if let Some(item) = before.iter().find(|o| o.id == id) {
+        if let Some(host) = tx.game.object_mut(id)?.status.attached_to.take() {
+            tx.game.object_mut(id)?.status.exempt_attachments = None;
+            forget(&mut tx.game, id);
+            unattached(tx, before, item, host, rule)?;
+        }
     }
     Ok(())
 }
 
-pub fn retire(tx: &mut Tx, battlefield_exit: bool, removed: impl Fn(Host) -> bool) -> Result<()> {
+pub(super) fn retire_hosts(
+    tx: &mut Tx,
+    before: &[Object],
+    battlefield_exit: bool,
+    removed: impl Fn(Host) -> bool,
+) -> Result<()> {
     let mut detached = Vec::new();
     for index in 0..tx.game.objects.len() {
         if battlefield_exit {
@@ -470,7 +509,7 @@ pub fn retire(tx: &mut Tx, battlefield_exit: bool, removed: impl Fn(Host) -> boo
         }
     }
     for id in detached {
-        detach(tx, id, "701.3d")?;
+        detach(tx, before, id, "701.3d")?;
     }
     Ok(())
 }

@@ -20,6 +20,7 @@ mod hidden22;
 mod identity22;
 mod keywords;
 mod layers;
+mod lib22;
 mod mechanics;
 mod model;
 mod modes;
@@ -70,11 +71,13 @@ impl Tx {
             fuel,
             commander_checked: Default::default(),
             departed: Default::default(),
+            departed_monstrous: Default::default(),
             mana_log: Vec::new(),
             mill_log: Vec::new(),
             aura_target: None,
             simultaneous_gains: None,
             deferred_departure: None,
+            deferred_detach: Vec::new(),
             irreversible: false,
             disclosures: Vec::new(),
         }

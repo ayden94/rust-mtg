@@ -57,6 +57,10 @@ a specific clause to its code and tests, [inspect its v8 record](../rules/README
 | objects21 | Half selection, host identity, ordered new IDs and successor matching. | Characteristic derivation and related-card event delivery. |
 | link21 | Host, protection exception, protector and zero-defense predicates. | Attachment history, layering and actual battle trigger scheduling. |
 | turnup21 | A special payment preserves its source; per-stat copy selection. | Ability filtering, payment order and replay use the shared Rust paths. |
+| stage22: `take_ability` | The supplied slot and source match and removal preserves the exact ordered suffix and prefix. A mismatch leaves the whole vector unchanged. | Rust obtains the nonspell source ID. Slots denote positions at execution, not permanent handles. |
+| lib22, exchange22 | Checked mill-value addition, permitted land windows and simultaneous numeric swaps. | The adapter collects public successors and applies the chosen zone and replacement policy. |
+| faces22, identity22 | Transformed status and commander routing predicates, count of spells exiled by Airbend. | The Rust adapter chooses physical card identities, resolves batch events and applies entry effects. |
+| tokens22, status22 | Token creation count, supplied discard facts, eligible regeneration alternatives and remaining shields. | Source filters, APNAP decisions, substitutions and end-of-turn cleanup. |
 | keywords, mechanics | Bounded search size, colored credit, eligibility for Blight payments, selection and Lesson ownership. | Search information, replacement application, identity and outside cards. |
 | resource22, choices22 | Evidence shortfall, substitution limits, time counter eligibility and loyalty payment. | Which resources are available, payment order and the full choice transcript. |
 | identity22, hidden22, stage22 | Meld eligibility, Airbend casting permission, Discover threshold, printed turn-up predicate and exclusive alternative costs. | Supplied identities, printed faces and permutations; the zone and stack adapters. |

@@ -2,6 +2,7 @@ use super::*;
 use crate::judge_effects::{fight_damage, permanent_target};
 
 mod cards;
+pub(super) use cards::{order, position};
 pub(super) mod permanents;
 pub(super) use permanents::{modify_many, turn_face, uncover};
 mod retarget;
@@ -271,12 +272,44 @@ impl Resolution<'_> {
             tx.spend()?;
             let actor = self.frame.controller;
             match effect {
+                Lib22 { instruction } => lib22::apply(tx, self.frame, instruction)?,
+                Mill { subject, count } => {
+                    if let Some(Target::Player(p)) = self.get(&tx.game, subject)? {
+                        let change = self.adjustment(
+                            tx,
+                            Target::Player(p),
+                            super::Change::Mill,
+                            u64::from(*count),
+                        );
+                        changes::apply(tx, change)?;
+                    }
+                }
                 Status22 { instruction } => status22::apply(tx, self.frame, instruction)?,
                 Identity22 { instruction } => identity22::apply(tx, self.frame, instruction)?,
                 Choices22 { instruction } => {
                     choices22::apply(tx, self.frame, instruction, |tx, branch| {
                         self.run(tx, branch)
                     })?
+                }
+                CounterAbility { index, source } => {
+                    let ability = tx
+                        .game
+                        .stack
+                        .get(*index)
+                        .filter(|f| !f.spell)
+                        .map(|f| f.source);
+                    let removed = crate::judge_stage22::take_ability(
+                        &mut tx.game.stack,
+                        *index,
+                        *source,
+                        ability,
+                    )
+                    .ok_or_else(|| illegal("701.6a", "missingAbility"))?;
+                    tx.emit(
+                        &["701.6a", "701.6b"],
+                        "counteredAbility",
+                        json!({"index":index,"source":source,"controller":removed.controller}),
+                    );
                 }
                 Retarget { instruction } => retarget::apply(tx, self.frame, instruction)?,
                 PermitCast {
@@ -380,7 +413,6 @@ impl Resolution<'_> {
                 }
                 Mana { subject, .. }
                 | Token { subject, .. }
-                | Mill { subject, .. }
                 | Discard { subject, .. }
                 | Scry { subject, .. }
                 | Surveil { subject, .. }
@@ -396,6 +428,14 @@ impl Resolution<'_> {
                     tx.emit(&["614.10"], "skipScheduled", json!({"step":step}));
                 }
                 Optional { effects } => {
+                    if let [Mill { subject, count }] = effects.as_slice() {
+                        let Some(Target::Player(p)) = self.get(&tx.game, subject)? else {
+                            continue;
+                        };
+                        if !lib22::can_choose(&tx.game, p, *count) {
+                            continue;
+                        }
+                    }
                     if tx.choose(actor, "608.2d", vec![json!(false), json!(true)])? == 1 {
                         self.run(tx, effects)?;
                     }
@@ -423,7 +463,8 @@ impl Resolution<'_> {
                 }
                 Detach { item } => {
                     if let Some(id) = self.object(&tx.game, item)? {
-                        attachments::detach(tx, id, "701.3d")?;
+                        let before = layers::evaluate(&tx.game)?;
+                        attachments::detach(tx, &before, id, "701.3d")?;
                     }
                 }
                 Special { instruction } => keywords::apply(tx, self.frame, instruction)?,
@@ -476,7 +517,7 @@ fn player_effect(tx: &mut Tx, p: Seat, effect: &Effect) -> Result<()> {
             );
         }
         Token { face, count, .. } => zones::create_batch(tx, p, face.as_ref().clone(), *count)?,
-        Mill { count, .. } | Discard { count, .. } | Scry { count, .. } | Surveil { count, .. } => {
+        Discard { count, .. } | Scry { count, .. } | Surveil { count, .. } => {
             cards::apply(tx, p, usize::from(*count), effect)?;
         }
         ExtraTurn { .. } => {

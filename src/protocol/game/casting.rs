@@ -127,6 +127,7 @@ fn frame(
             origin.front.clone()
         })),
         last_controller: Some(actor),
+        last_monstrous_x: origin.status.monstrous_count,
     };
     let announcement = modes::announce(tx, &frame, origin.zone, spell_tax.unwrap_or(0), a, p)?;
     frame.effects = announcement.effects;
@@ -248,7 +249,7 @@ pub(super) struct Payer<'a> {
     pub actor: Seat,
     pub source: Id,
     pub face: Option<&'a Face>,
-    pub must_remain: bool,
+    pub turn_up: Option<faces::Route>,
 }
 
 impl<'a> From<&'a Frame> for Payer<'a> {
@@ -257,7 +258,7 @@ impl<'a> From<&'a Frame> for Payer<'a> {
             actor: frame.controller,
             source: frame.source,
             face: frame.last_known.as_deref(),
-            must_remain: false,
+            turn_up: None,
         }
     }
 }
@@ -265,7 +266,7 @@ impl<'a> From<&'a Frame> for Payer<'a> {
 pub(super) fn pay(tx: &mut Tx, payer: Payer<'_>, cost: &Cost, p: &Proposal) -> Result<()> {
     let actor = payer.actor;
     let plan = payments::plan(tx, cost, p)?;
-    if payer.must_remain {
+    if let Some(route) = payer.turn_up {
         let sacrifices: Vec<_> = plan
             .iter()
             .filter_map(|part| match part {
@@ -279,7 +280,10 @@ pub(super) fn pay(tx: &mut Tx, payer: Payer<'_>, cost: &Cost, p: &Proposal) -> R
             })
             .collect();
         if !crate::judge_turnup21::preserves_source(payer.source, &sacrifices) {
-            return Err(illegal("702.37e", "sacrificedMorphSource"));
+            return Err(match route {
+                faces::Route::Disguise => illegal("702.168d", "sacrificedDisguiseSource"),
+                _ => illegal("702.37e", "sacrificedMorphSource"),
+            });
         }
     }
     if !p.mana_sources.is_empty() && cost.generic == 0 && cost.required == [0; 6] {
@@ -342,7 +346,14 @@ fn move_card(tx: &mut Tx, id: Id, zone: Zone, player: Seat) -> Result<Id> {
 }
 
 pub(super) fn cast(tx: &mut Tx, actor: Seat, id: Id, proposal: Proposal) -> Result<()> {
-    cast_in_window(tx, actor, id, proposal, None)
+    cast_in_window(tx, actor, id, proposal, Window::Priority)
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Window {
+    Priority,
+    Discover(u64),
+    Instruction(priority::Instruction),
 }
 
 pub(super) fn cast_in_window(
@@ -350,12 +361,17 @@ pub(super) fn cast_in_window(
     actor: Seat,
     id: Id,
     proposal: Proposal,
-    discover: Option<u64>,
+    window: Window,
 ) -> Result<()> {
     let mut card = tx.game.object(id)?.clone();
+    let free = match window {
+        Window::Priority => false,
+        Window::Discover(_) => true,
+        Window::Instruction(order) => order.free,
+    };
     if !crate::judge_stage22::compatible_costs(
         proposal.alternative.is_some(),
-        discover.is_some(),
+        free,
         proposal.airbend,
         proposal.mutate,
     ) {
@@ -372,8 +388,13 @@ pub(super) fn cast_in_window(
     }
     let command =
         card.zone == Zone::Command && card.commander && tx.game.variant == Variant::Commander;
-    let flash = modes::casting_window(tx, actor, &card, &proposal, command, discover.is_some())?;
-    let player = tx.game.player(actor)?;
+    let flash = match modes::casting_window(tx, actor, &card, &proposal, command, window) {
+        Err(Stop::Illegal {
+            reason: "cannotCast",
+            ..
+        }) if matches!(window, Window::Instruction(_)) => return Ok(()),
+        decision => decision?,
+    };
     if card.front.types.contains(&Kind::Land) {
         return Err(illegal("305.9", "landSpell"));
     }
@@ -403,14 +424,37 @@ pub(super) fn cast_in_window(
     let instant = flash
         || card.front.types.contains(&Kind::Instant)
         || card.front.keywords.contains(&Keyword::Flash);
-    if discover.is_some() {
-        if card.zone != Zone::Exile || card.owner != actor || proposal.x != 0 || a.sorcery_only {
-            return Err(illegal("701.57a", "discoverCastWindow"));
+    match window {
+        Window::Priority => priority(&tx.game, actor, !instant || a.sorcery_only)?,
+        Window::Discover(_) => {
+            if card.zone != Zone::Exile || card.owner != actor || proposal.x != 0 || a.sorcery_only
+            {
+                return Err(illegal("701.57a", "discoverCastWindow"));
+            }
         }
-        a.cost = Some(Cost::default());
-    } else {
-        priority(&tx.game, actor, !instant || a.sorcery_only)?;
+        Window::Instruction(order) => {
+            if a.sorcery_only {
+                return Ok(());
+            }
+            if order.optional
+                && tx.choose(actor, "608.2d", vec![json!("decline"), json!({"cast":id})])? == 0
+            {
+                return Ok(());
+            }
+            if free && proposal.x != 0 {
+                return Err(illegal("107.3b", "alternativeWithoutX"));
+            }
+            tx.emit(
+                &["701.18b", "608.2g"],
+                "play",
+                json!({"card":id,"land":false}),
+            );
+        }
     }
+    if free {
+        a.cost = Some(Cost::default());
+    }
+    let player = tx.game.player(actor)?;
     let count = player.commander_casts.get(&card.card).copied().unwrap_or(0);
     let tax = if command {
         count.checked_mul(2).ok_or_else(capacity)?
@@ -428,7 +472,7 @@ pub(super) fn cast_in_window(
         );
     }
     tx.game.object_mut(source)?.status.transformed = proposal.back_face;
-    if let Some(limit) = discover {
+    if let Window::Discover(limit) = window {
         let face = definitions::inspect(&tx.game, source)?;
         if !crate::judge_hidden22::discover_hit(
             face.types.contains(&Kind::Land),

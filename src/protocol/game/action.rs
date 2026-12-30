@@ -100,7 +100,7 @@ pub struct Adjustment {
     pub combat: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Event {
     pub rules: Vec<&'static str>,
     pub event: &'static str,

@@ -117,20 +117,30 @@ fn remove_owned(tx: &mut Tx, before: &[Object], removed: &BTreeSet<Id>) -> Resul
             }
         }
     }
-    attachments::retire(tx, false, |host| match host {
+    for item in before.iter().filter(|o| removed.contains(&o.id)) {
+        if let Some(host) = item.status.attached_to {
+            attachments::unattached(tx, before, item, host, "701.3d")?;
+        }
+    }
+    attachments::retire_hosts(tx, before, false, |host| match host {
         attachments::Host::Player { player } => departed[usize::from(player)],
         attachments::Host::Object(id) => removed.contains(&id),
     })?;
     for object in before.iter().filter(|o| removed.contains(&o.id)) {
         tx.spend()?;
+        if let Some(key) = object.status.suspected_layer {
+            tx.game.layers.retain(|e| e.id != key);
+        }
+        let actor = object.controller.ok_or(Stop::InvalidState {
+            reason: "departureController",
+        })?;
+        zones::remember_departure(tx, object, actor);
         settle::observe(
             tx,
             before,
             Occurrence {
                 event: Signal::Leaves,
-                actor: object.controller.ok_or(Stop::InvalidState {
-                    reason: "departureController",
-                })?,
+                actor,
                 object: Some(object.id),
                 related: None,
             },

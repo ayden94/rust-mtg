@@ -75,6 +75,7 @@ fn prepare(request: &Setup, decks: &[Deck]) -> Result<Tx> {
         outside_cards: None,
         pending_commanders: vec![],
         batch_choices: false,
+        airbend_replacements: vec![],
         permissions: vec![],
         delayed: vec![],
         shields: vec![],

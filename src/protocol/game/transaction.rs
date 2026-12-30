@@ -123,6 +123,7 @@ impl Game {
     }
 }
 
+#[derive(Clone)]
 pub struct Tx {
     pub disclosures: Vec<(Id, Option<Seat>)>,
     pub game: Game,
@@ -133,12 +134,14 @@ pub struct Tx {
     // Resolving frames have already left the stack. Only the current
     // transaction may consult these retired battlefield identities.
     pub departed: std::collections::BTreeMap<Id, (super::model::Face, Seat)>,
+    pub departed_monstrous: std::collections::BTreeMap<Id, u64>,
     pub mana_log: Vec<Id>,
     pub mill_log: Vec<Vec<Id>>,
     pub irreversible: bool,
     pub aura_target: Option<super::attachments::Host>,
     pub simultaneous_gains: Option<Vec<super::action::Occurrence>>,
     pub deferred_departure: Option<Id>,
+    pub deferred_detach: Vec<super::action::Occurrence>,
 }
 
 impl Tx {

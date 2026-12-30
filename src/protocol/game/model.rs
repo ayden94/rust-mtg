@@ -37,6 +37,7 @@ pub enum Keyword {
     SacrificeForColor,
     ExertOnAttack,
     StaticRegeneration,
+    ExileInsteadOfDestruction,
     CantRegenerate,
     Flying,
     Reach,
@@ -67,6 +68,8 @@ pub enum Keyword {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Face {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub as_transforms: Option<super::identity22::AsTransforms>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lights: Option<Vec<u8>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -144,6 +147,8 @@ impl Object {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Permanent {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub spell_copy: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub cant_receive_minus: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -228,6 +233,10 @@ fn copy_snapshot<S: serde::Serializer>(
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Player {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub double_tokens_of_type: Option<Kind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub discard_to_library: Option<super::program::DiscardToLibrary>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub protection: Vec<super::attachments::Quality>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -341,6 +350,8 @@ pub struct Frame {
     pub last_known: Option<Box<Face>>,
     #[serde(default)]
     pub last_controller: Option<Seat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_monstrous_x: Option<u64>,
     #[serde(default)]
     pub related: Option<Id>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -403,6 +414,8 @@ pub struct Game {
     pub outside_cards: Option<Vec<OutsideCard>>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub batch_choices: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub airbend_replacements: Vec<super::identity22::ExileReplacement>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pending_commanders: Vec<Id>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

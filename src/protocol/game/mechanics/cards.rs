@@ -184,16 +184,16 @@ fn connive(tx: &mut Tx, frame: &Frame, id: Id, player: Seat, count: u16) -> Resu
         let options = hand.iter().map(|card| json!(card)).collect();
         let pick = tx.choose(player, "701.9b", options)?;
         let card = hand.remove(pick);
-        discarded.push(card);
-        if !definitions::inspect(&tx.game, card)?
+        let nonland = !definitions::inspect(&tx.game, card)?
             .types
-            .contains(&Kind::Land)
-        {
+            .contains(&Kind::Land);
+        discarded.push((card, nonland));
+    }
+    for &(old, nonland) in discarded.iter().rev() {
+        let (new, defined) = zones::discard(tx, player, old, None)?;
+        if defined && nonland {
             nonlands = nonlands.checked_add(1).ok_or_else(capacity)?;
         }
-    }
-    for &old in discarded.iter().rev() {
-        let new = move_card(tx, player, old, Zone::Graveyard)?;
         tx.emit(
             &["701.9a", "701.9b", "404.3"],
             "discard",

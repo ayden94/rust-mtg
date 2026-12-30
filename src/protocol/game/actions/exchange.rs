@@ -6,23 +6,36 @@ use std::collections::HashSet;
 pub struct Side {
     zone: Zone,
     cards: Option<Vec<Id>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) card: Option<Subject>,
 }
 
 impl Side {
-    fn members(&self, game: &Game, owner: Seat) -> Result<Option<Vec<Id>>> {
+    fn members(&self, game: &Game, frame: &Frame, owner: Seat) -> Result<Option<Vec<Id>>> {
         if !matches!(
             self.zone,
-            Zone::Graveyard | Zone::Library | Zone::Hand | Zone::Exile
+            Zone::Graveyard | Zone::Library | Zone::Hand | Zone::Exile | Zone::Battlefield
         ) {
             return Err(unsupported("701.12e", "exchangeZone"));
         }
-        let ids = self.cards.clone().unwrap_or_else(|| {
-            game.objects
+        let ids = match (&self.card, &self.cards) {
+            (Some(_), Some(_)) => {
+                return Err(Stop::InvalidRequest {
+                    reason: "exchangeSelection",
+                })
+            }
+            (Some(subject), None) => match effects::subject(game, frame, subject)? {
+                Some(Target::Object(id)) => vec![id],
+                _ => return Ok(None),
+            },
+            (None, Some(ids)) => ids.clone(),
+            (None, None) => game
+                .objects
                 .iter()
                 .filter(|o| o.zone == self.zone && o.owner == owner)
                 .map(|o| o.id)
-                .collect()
-        });
+                .collect(),
+        };
         let mut seen = HashSet::new();
         for &id in &ids {
             if !seen.insert(id) {
@@ -42,18 +55,78 @@ impl Side {
     }
 }
 
-pub(super) fn zones(tx: &mut Tx, player: Seat, first: &Side, second: &Side) -> Result<()> {
+fn transfer(tx: &mut Tx, player: Seat, field: &[Id], zone: Zone, other: &[Id]) -> Result<()> {
+    let ([outgoing], [incoming]) = (field, other) else {
+        return Err(unsupported("701.12e", "exchangeAttachmentPair"));
+    };
+    let item = tx.game.object(*outgoing)?;
+    let Some(host @ attachments::Host::Object(_)) = item.status.attached_to else {
+        return Err(unsupported("701.12e", "exchangeObjectHost"));
+    };
+    if item.status.merged.is_some() || item.status.melded.is_some() {
+        return Err(unsupported("701.12e", "exchangeComposite"));
+    }
+    // A failed attachment cancels just this instruction, not earlier
+    // instructions, and must not leak departure triggers or fresh IDs.
+    let mut staged = tx.clone();
+    zones::relocate(
+        &mut staged,
+        Movement {
+            id: *outgoing,
+            player,
+            zone,
+            bottom: false,
+        },
+    )?;
+    let next = zones::enter_attached(
+        &mut staged,
+        Movement {
+            id: *incoming,
+            player,
+            zone: Zone::Battlefield,
+            bottom: false,
+        },
+        host,
+    )?;
+    tx.fuel = staged.fuel;
+    if let Some(id) = next {
+        staged.emit(
+            &["701.12a", "701.12d", "701.12e"],
+            "exchangeZones",
+            json!({"player":player,"outgoing":outgoing,"incoming":incoming,"object":id,"host":host}),
+        );
+        *tx = staged;
+    } else {
+        // A replacement decision may itself have made the new link illegal.
+        // Its answer cannot be recycled for a subsequent instruction.
+        tx.choices = staged.choices;
+    }
+    Ok(())
+}
+
+pub(super) fn zones(
+    tx: &mut Tx,
+    frame: &Frame,
+    player: Seat,
+    first: &Side,
+    second: &Side,
+) -> Result<()> {
     if first.zone == second.zone {
         return Err(illegal("701.12d", "sameExchangeZone"));
     }
-    // Freeze both sets before any moves. No battlefield/stack departures,
-    // entry triggers or replacement decisions are interleaved on this path.
+    // Freeze both sets before any moves.
     let (Some(a), Some(b)) = (
-        first.members(&tx.game, player)?,
-        second.members(&tx.game, player)?,
+        first.members(&tx.game, frame, player)?,
+        second.members(&tx.game, frame, player)?,
     ) else {
         return Ok(());
     };
+    if first.zone == Zone::Battlefield {
+        return transfer(tx, player, &a, second.zone, &b);
+    }
+    if second.zone == Zone::Battlefield {
+        return transfer(tx, player, &b, first.zone, &a);
+    }
     for (zone, mut ids) in [(first.zone, b), (second.zone, a)] {
         let mut order = Vec::new();
         if matches!(zone, Zone::Library | Zone::Graveyard) {
@@ -90,11 +163,106 @@ pub(super) fn zones(tx: &mut Tx, player: Seat, first: &Side, second: &Side) -> R
     Ok(())
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Stat {
     Power,
     Toughness,
+}
+
+impl Stat {
+    fn read(self, face: &Face) -> i64 {
+        match self {
+            Self::Power => face.power,
+            Self::Toughness => face.toughness,
+        }
+    }
+
+    fn set(self, n: i64) -> Modification {
+        match self {
+            Self::Power => Modification::SetPower(n),
+            Self::Toughness => Modification::SetToughness(n),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Number {
+    Life(Subject),
+    Power(Subject),
+    Toughness(Subject),
+}
+
+enum Endpoint {
+    Life(Seat),
+    Creature(Id, Stat),
+}
+
+impl Number {
+    pub(super) fn subject_mut(&mut self) -> &mut Subject {
+        match self {
+            Self::Life(s) | Self::Power(s) | Self::Toughness(s) => s,
+        }
+    }
+
+    fn resolve(&self, game: &Game, frame: &Frame) -> Result<Option<Endpoint>> {
+        let (subject, stat) = match self {
+            Self::Life(s) => (s, None),
+            Self::Power(s) => (s, Some(Stat::Power)),
+            Self::Toughness(s) => (s, Some(Stat::Toughness)),
+        };
+        Ok(match (effects::subject(game, frame, subject)?, stat) {
+            (Some(Target::Player(seat)), None) => Some(Endpoint::Life(seat)),
+            (Some(Target::Object(id)), Some(stat)) => Some(Endpoint::Creature(id, stat)),
+            _ => None,
+        })
+    }
+}
+
+pub(super) fn numbers(tx: &mut Tx, frame: &Frame, first: &Number, second: &Number) -> Result<()> {
+    use Endpoint::*;
+    let (Some(a), Some(b)) = (
+        first.resolve(&tx.game, frame)?,
+        second.resolve(&tx.game, frame)?,
+    ) else {
+        return Ok(());
+    };
+    match (a, b) {
+        (Life(a), Life(b)) => exchange_life(tx, frame, a, b),
+        (Life(player), Creature(id, stat)) | (Creature(id, stat), Life(player)) => {
+            life_stat(tx, frame, player, id, stat)
+        }
+        (Creature(a, left), Creature(b, right)) => {
+            let field = layers::evaluate(&tx.game)?;
+            let read = |id, stat: Stat| {
+                field
+                    .iter()
+                    .find(|o| o.id == id && o.front.types.contains(&Kind::Creature))
+                    .map(|o| stat.read(&o.front))
+            };
+            let Some((new_left, new_right)) = crate::judge_exchange22::exchange_stats(
+                read(a, left),
+                read(b, right),
+                a == b && left == right,
+            ) else {
+                return Ok(());
+            };
+            if a == b {
+                effects::modify_many(tx, a, vec![left.set(new_left), right.set(new_right)])?;
+            } else {
+                effects::modify(tx, a, left.set(new_left))?;
+                effects::modify(tx, b, right.set(new_right))?;
+            }
+            tx.emit(
+                &["701.12a", "701.12g", "613.4b"],
+                "exchangeNumbers",
+                json!({"first":a,"second":b,"left":left,"right":right,
+                       "newLeft":new_left,"newRight":new_right}),
+            );
+            Ok(())
+        }
+    }
 }
 
 pub(super) fn life_stat(
@@ -112,10 +280,7 @@ pub(super) fn life_stat(
     };
     let p = tx.game.player(player)?;
     let old = p.life;
-    let (value, change) = match stat {
-        Stat::Power => (o.front.power, Modification::SetPower(old)),
-        Stat::Toughness => (o.front.toughness, Modification::SetToughness(old)),
-    };
+    let value = stat.read(&o.front);
     let (kind, delta) = if value > old {
         (
             Change::GainLife,
@@ -130,7 +295,7 @@ pub(super) fn life_stat(
     if delta == 0 && old != value {
         return Ok(());
     }
-    effects::modify(tx, id, change)?;
+    effects::modify(tx, id, stat.set(old))?;
     if delta > 0 {
         changes::apply(tx, adjustment(tx, frame, player, kind, delta))?;
     }

@@ -1,6 +1,95 @@
 use super::*;
 use crate::judge_identity22::{can_meld, HalfIdentity};
 use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExileReplacement {
+    id: Id,
+    source: Option<Id>,
+    target: Id,
+    zone: Zone,
+    #[serde(default)]
+    optional: bool,
+}
+
+pub(super) fn validate_replacements(game: &Game) -> Result<()> {
+    if game.airbend_replacements.is_empty() {
+        return Ok(());
+    }
+    if !game.batch_choices || game.range.is_some() {
+        return Err(unsupported("616.1", "airbendReplacementScope"));
+    }
+    if game.airbend_replacements.len() > 128 {
+        return Err(capacity());
+    }
+    let mut ids = BTreeSet::new();
+    for r in &game.airbend_replacements {
+        if r.id == 0
+            || !ids.insert(r.id)
+            || r.target == 0
+            || r.target >= game.next_id
+            || r.source.is_some_and(|s| s == 0 || s >= game.next_id)
+            || !matches!(r.zone, Zone::Graveyard | Zone::Hand)
+        {
+            return Err(Stop::InvalidState {
+                reason: "airbendReplacement",
+            });
+        }
+    }
+    Ok(())
+}
+
+fn destinations(tx: &mut Tx, field: &[Object], ids: &[Id]) -> Result<BTreeMap<Id, Zone>> {
+    let mut dest = BTreeMap::new();
+    if tx.game.airbend_replacements.is_empty() {
+        return Ok(dest);
+    }
+    for actor in tx.game.apnap() {
+        for &id in ids {
+            tx.spend()?;
+            let o = field
+                .iter()
+                .find(|o| o.id == id)
+                .unwrap_or(tx.game.object(id)?);
+            if o.controller.unwrap_or(o.owner) != actor {
+                continue;
+            }
+            let mut rules: Vec<_> = tx
+                .game
+                .airbend_replacements
+                .iter()
+                .filter(|r| {
+                    r.target == id && r.source.is_none_or(|s| field.iter().any(|o| o.id == s))
+                })
+                .cloned()
+                .collect();
+            while !rules.is_empty() {
+                tx.spend()?;
+                let i = tx.choose(actor, "616.1", rules.iter().map(|r| json!(r.id)).collect())?;
+                let r = rules.remove(i);
+                if r.optional && tx.choose(actor, "616.1e", vec![json!(false), json!(true)])? == 0 {
+                    continue;
+                }
+                tx.emit(
+                    &["614.6", "616.1f"],
+                    "airbendReplaced",
+                    json!({"object":id,"replacement":r.id,"zone":r.zone}),
+                );
+                dest.insert(id, r.zone);
+                break;
+            }
+        }
+    }
+    Ok(dest)
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AsTransforms {
+    pub plus: u64,
+}
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -14,6 +103,8 @@ pub struct Half {
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Instruction {
     Convert { subject: Subject },
+    CopyFrontSpell { subject: Subject },
+    EnterTransformed {},
     EnterConverted {},
     Meld { first: Subject, second: Subject },
     Incubate { count: u64 },
@@ -43,6 +134,7 @@ impl Instruction {
     pub(super) fn bind(&mut self, slot: impl Fn(&mut Subject) -> Result<bool>) -> Result<bool> {
         match self {
             Self::Convert { subject }
+            | Self::CopyFrontSpell { subject }
             | Self::Earthbend { subject, .. }
             | Self::Assimilate { subject, .. } => slot(subject),
             Self::Meld { first, second } => Ok(slot(first)? & slot(second)?),
@@ -56,7 +148,10 @@ impl Instruction {
                 *subjects = kept;
                 Ok(!subjects.is_empty())
             }
-            Self::EnterConverted {} | Self::Incubate { .. } | Self::ReturnEarthbent {} => Ok(true),
+            Self::EnterConverted {}
+            | Self::EnterTransformed {}
+            | Self::Incubate { .. }
+            | Self::ReturnEarthbent {} => Ok(true),
         }
     }
 }
@@ -124,6 +219,52 @@ fn permanent_card(face: &Face) -> bool {
         .any(|k| matches!(k, Kind::Instant | Kind::Sorcery))
 }
 
+fn copy_front_spell(tx: &mut Tx, actor: Seat, original: Id) -> Result<()> {
+    let Some(mut frame) = tx
+        .game
+        .stack
+        .iter()
+        .find(|f| f.spell && f.source == original)
+        .cloned()
+    else {
+        return Ok(());
+    };
+    let mut copy = tx.game.object(original)?.clone();
+    if copy.back.is_none()
+        || !permanent_card(&copy.front)
+        || copy.status.copy.is_some()
+        || copy.status.face_down
+        || copy.status.transformed
+        || copy.token
+        || !frame.targets.is_empty()
+        || !frame.revealed.is_empty()
+    {
+        return Err(unsupported("707.10g", "frontSpellCopyProfile"));
+    }
+    let id = zones::synthetic_id(tx)?;
+    copy.id = id;
+    copy.card = id;
+    copy.owner = actor;
+    copy.controller = Some(actor);
+    copy.commander = false;
+    copy.status = Permanent {
+        spell_copy: true,
+        timestamp: zones::timestamp(&tx.game, id)?,
+        ..Permanent::default()
+    };
+    frame.source = id;
+    frame.controller = actor;
+    frame.last_controller = Some(actor);
+    tx.game.objects.insert(0, copy);
+    tx.game.stack.insert(0, frame);
+    tx.emit(
+        &["707.10", "707.10g"],
+        "copiedFrontSpell",
+        json!({"original":original,"source":id,"controller":actor}),
+    );
+    Ok(())
+}
+
 fn incubate(tx: &mut Tx, f: &Frame, count: u64) -> Result<()> {
     let front = Face {
         name: "Incubator Token".into(),
@@ -171,49 +312,145 @@ fn airbend(tx: &mut Tx, f: &Frame, subjects: &[Subject]) -> Result<()> {
     if ids.is_empty() {
         return Ok(());
     }
-    if ids.len() > 1
+    let before = layers::evaluate(&tx.game)?;
+    if !tx.game.batch_choices
+        && ids.len() > 1
         && (!tx.game.delayed.is_empty()
             || !tx.game.layers.is_empty()
-            || layers::evaluate(&tx.game)?.iter().any(|o| {
+            || before.iter().any(|o| {
                 !o.status.earthbent.is_empty()
-                    || o.front.triggers.iter().any(|t| t.event == Signal::Leaves)
+                    || o.front
+                        .triggers
+                        .iter()
+                        .any(|t| matches!(t.event, Signal::Leaves | Signal::BecomesUnattached))
             }))
     {
         return Err(unsupported("701.65a", "simultaneousAirbendObservers"));
     }
     let mut exiled = Vec::new();
+    let mut bent = Vec::new();
+    let destinations = destinations(tx, &before, &ids)?;
+    let mut spell_kinds = Vec::new();
+    let mut departures = Vec::new();
+    let mut components = BTreeMap::new();
+    let mut graves = BTreeMap::<Seat, Vec<Id>>::new();
+    let mut grave_groups = BTreeSet::new();
     for &id in &ids {
         let o = tx.game.object(id)?;
         let token = o.token;
-        if token && o.zone == Zone::Stack {
+        if (token || o.status.spell_copy) && o.zone == Zone::Stack {
             return Err(unsupported("701.65a", "copiedSpellIdentity"));
         }
-        let other = o.status.melded.as_ref().map(|x| x.card);
-        let fresh = zones::relocate(tx, movement(id, Zone::Exile, f.controller))?;
+        let stack = o.zone == Zone::Stack;
+        let zone = destinations.get(&id).copied().unwrap_or(Zone::Exile);
+        let moved = if tx.game.batch_choices {
+            zones::group_move(tx, movement(id, zone, f.controller), &before)?
+        } else {
+            zones::relocate_many(tx, movement(id, zone, f.controller))?
+        };
+        let fresh = moved[0];
+        let actual = tx.game.object(fresh)?.zone;
+        if actual == Zone::Graveyard {
+            let owner = tx.game.object(fresh)?.owner;
+            let ids = graves.entry(owner).or_default();
+            let previous = ids.len();
+            for &next in &moved {
+                if !tx.game.object(next)?.token {
+                    ids.push(next);
+                }
+            }
+            if previous > 0 && ids.len() > previous {
+                grave_groups.insert(owner);
+            }
+        }
+        if tx.game.batch_choices && !stack {
+            let actor = before
+                .iter()
+                .find(|o| o.id == id)
+                .and_then(|o| o.controller)
+                .ok_or(Stop::InvalidState {
+                    reason: "departingController",
+                })?;
+            let related = (!zones::split_hidden(&tx.game, &moved)).then_some(fresh);
+            for event in [Signal::Leaves, Signal::Dies] {
+                if event == Signal::Dies && actual != Zone::Graveyard {
+                    continue;
+                }
+                departures.push(Occurrence {
+                    event,
+                    actor,
+                    object: Some(id),
+                    related,
+                });
+            }
+            if moved.len() > 1 && related.is_some() {
+                components.insert(fresh, moved[1..].to_vec());
+            }
+        }
         tx.game
             .stack
             .retain(|entry| !entry.spell || entry.source != id);
-        if !token {
-            tx.game.object_mut(fresh)?.status.airbent = true;
+        if actual != Zone::Exile {
+            continue;
         }
-        exiled.push(fresh);
-        if let Some(card) = other {
-            let second = tx
-                .game
-                .objects
-                .iter_mut()
-                .find(|x| x.card == card && x.zone == Zone::Exile)
-                .ok_or(Stop::InvalidState {
-                    reason: "splitIdentity",
-                })?;
-            second.status.airbent = true;
-            exiled.push(second.id);
+        bent.push(id);
+        spell_kinds.push(stack);
+        for new in moved {
+            let piece = tx.game.object_mut(new)?;
+            piece.status.airbent = !piece.token;
+            exiled.push(new);
         }
     }
+    for owner in tx
+        .game
+        .apnap()
+        .into_iter()
+        .filter(|p| grave_groups.contains(p))
+    {
+        let Some(mut ids) = graves.remove(&owner) else {
+            continue;
+        };
+        // Slots, not moves: these cards already have their new identities.
+        let slots: Vec<_> = tx
+            .game
+            .objects
+            .iter()
+            .enumerate()
+            .filter_map(|(i, o)| ids.contains(&o.id).then_some(i))
+            .collect();
+        for slot in slots {
+            tx.spend()?;
+            let pick = tx.choose(owner, "404.3", ids.iter().map(|id| json!(id)).collect())?;
+            let chosen = ids.remove(pick);
+            let i =
+                tx.game
+                    .objects
+                    .iter()
+                    .position(|o| o.id == chosen)
+                    .ok_or(Stop::InvalidState {
+                        reason: "graveyardOrder",
+                    })?;
+            tx.game.objects.swap(slot, i);
+        }
+    }
+    if tx.game.batch_choices && !departures.is_empty() {
+        zones::reconcile_control(tx, &before)?;
+        let start = tx.game.waiting.len();
+        settle::observe_batch(tx, &before, &departures)?;
+        for frame in &mut tx.game.waiting[start..] {
+            if let Some(rest) = frame.related.and_then(|id| components.get(&id)) {
+                frame.related_components.clone_from(rest);
+            }
+        }
+    }
+    if exiled.is_empty() {
+        return Ok(());
+    }
+    let spells = crate::judge_identity22::airbent_spells(&spell_kinds);
     tx.emit(
         &["701.65a", "701.65b"],
         "airbent",
-        json!({"actor":f.controller,"objects":ids,"exiled":exiled}),
+        json!({"actor":f.controller,"objects":bent,"exiled":exiled,"spells":spells}),
     );
     signal(tx, Signal::Airbends, f.controller)
 }
@@ -253,12 +490,18 @@ fn earthbend(tx: &mut Tx, f: &Frame, id: Id, count: u64) -> Result<()> {
 pub(super) fn earth_returns(
     tx: &mut Tx,
     id: Id,
-    new_id: Id,
+    successors: &[Id],
     zone: Zone,
     marks: &[(Id, Seat)],
 ) -> Result<()> {
-    if !matches!(zone, Zone::Exile | Zone::Graveyard) {
+    if marks.is_empty() || !matches!(zone, Zone::Exile | Zone::Graveyard) {
         return Ok(());
+    }
+    let (&new_id, rest) = successors.split_first().ok_or(Stop::InvalidState {
+        reason: "missingSuccessor",
+    })?;
+    if !rest.is_empty() && !tx.game.batch_choices {
+        return Err(unsupported("731.3c", "earthbendReturnComponents"));
     }
     for &(source, controller) in marks {
         tx.spend()?;
@@ -272,7 +515,7 @@ pub(super) fn earth_returns(
             announced_x: None,
             ward_key: None,
             revealed: Vec::new(),
-            related_components: Vec::new(),
+            related_components: rest.to_vec(),
             condition: None,
             transform_epoch: None,
             target_groups: vec![],
@@ -286,6 +529,7 @@ pub(super) fn earth_returns(
             distribution: vec![],
             last_known: None,
             last_controller: Some(controller),
+            last_monstrous_x: None,
             related: Some(new_id),
             effects: vec![Effect::Identity22 {
                 instruction: Box::new(Instruction::ReturnEarthbent {}),
@@ -384,8 +628,8 @@ fn meld(tx: &mut Tx, actor: Seat, a: Id, b: Id) -> Result<()> {
     if actor != first.owner {
         return Err(unsupported("713.1a", "meldController"));
     }
-    if first.commander || second.commander {
-        return Err(unsupported("713.8d", "meldedCommander"));
+    if first.commander && second.commander {
+        return Err(unsupported("903.9c", "twoCommanderHalves"));
     }
     let (primary, mate) = if first.meld.as_ref().is_some_and(|m| m.combined.is_some()) {
         (a, b)
@@ -419,10 +663,11 @@ pub(super) fn split(
     zone: Zone,
     actor: Seat,
     bottom: bool,
-) -> Result<()> {
+) -> Result<Id> {
+    let primary_zone = tx.game.object(primary)?.zone;
     if !matches!(
         zone,
-        Zone::Hand | Zone::Exile | Zone::Graveyard | Zone::Library
+        Zone::Hand | Zone::Exile | Zone::Graveyard | Zone::Library | Zone::Command
     ) {
         return Err(unsupported("713.8", "meldDestination"));
     }
@@ -435,24 +680,25 @@ pub(super) fn split(
             reason: "meldPrimary",
         })?;
     let first = tx.game.objects[i].card;
-    let order = if matches!(zone, Zone::Exile | Zone::Library | Zone::Graveyard) {
-        let chooser = if zone == Zone::Exile {
-            actor
-        } else {
-            mate.owner
-        };
-        tx.choose(
-            chooser,
-            if zone == Zone::Exile {
-                "713.8b"
+    let order =
+        if primary_zone == zone && matches!(zone, Zone::Exile | Zone::Library | Zone::Graveyard) {
+            let chooser = if zone == Zone::Exile {
+                actor
             } else {
-                "713.8a"
-            },
-            vec![json!([first, mate.card]), json!([mate.card, first])],
-        )?
-    } else {
-        0
-    };
+                mate.owner
+            };
+            tx.choose(
+                chooser,
+                if zone == Zone::Exile {
+                    "713.8b"
+                } else {
+                    "713.8a"
+                },
+                vec![json!([first, mate.card]), json!([mate.card, first])],
+            )?
+        } else {
+            0
+        };
     mate.id = tx.game.allocate()?;
     mate.zone = zone;
     mate.controller = None;
@@ -463,9 +709,10 @@ pub(super) fn split(
     if order != 0 {
         tx.game.object_mut(primary)?.status.timestamp = later;
     }
-    tx.emit(&["713.8","713.8e"],"splitMeld",json!({"first":primary,"second":mate.id,"cards":[first,mate.card],"zone":zone,"bottom":bottom}));
+    let second = mate.id;
+    tx.emit(&["713.8","713.8e"],"splitMeld",json!({"first":primary,"second":second,"cards":[first,mate.card],"zone":primary_zone,"secondZone":zone,"bottom":bottom}));
     tx.game.objects.insert(i + usize::from(order == 0), mate);
-    Ok(())
+    Ok(second)
 }
 
 pub(super) fn apply(tx: &mut Tx, f: &Frame, i: &Instruction) -> Result<()> {
@@ -478,34 +725,46 @@ pub(super) fn apply(tx: &mut Tx, f: &Frame, i: &Instruction) -> Result<()> {
                 effects::turn_face(tx, f, id, true)?
             }
         }
-        Instruction::EnterConverted {} => {
+        Instruction::CopyFrontSpell { subject } => {
+            if let Some(id) = object(&tx.game, f, subject)? {
+                copy_front_spell(tx, f.controller, id)?;
+            }
+        }
+        Instruction::EnterConverted {} | Instruction::EnterTransformed {} => {
+            let (rule, event) = if matches!(i, Instruction::EnterConverted {}) {
+                ("701.28h", "enterConverted")
+            } else {
+                ("701.27j", "enterTransformed")
+            };
             if !f.spell || tx.game.object(f.source)?.zone != Zone::Stack {
-                return Err(illegal("701.28h", "notResolvingSpell"));
+                return Err(illegal(rule, "notResolvingSpell"));
             }
             let o = tx.game.object(f.source)?;
-            if !permanent_card(&o.front) || o.token {
-                return Err(unsupported("701.28h", "convertedEntrySource"));
+            if !permanent_card(&o.front) || o.token || o.status.copy.is_some() {
+                return Err(unsupported(rule, "convertedEntrySource"));
             }
             let Some(back) = &o.back else {
-                return Err(illegal("701.28h", "notDoubleFacedSpell"));
+                return Err(illegal(rule, "notDoubleFacedSpell"));
             };
             if o.status.transformed || o.status.face_down || o.meld.is_some() {
-                return Err(illegal("701.28h", "notFrontFace"));
+                return Err(illegal(rule, "notFrontFace"));
             }
             let zone = if permanent_card(back) {
                 Zone::Battlefield
-            } else {
+            } else if back
+                .types
+                .iter()
+                .any(|k| matches!(k, Kind::Instant | Kind::Sorcery))
+            {
                 Zone::Graveyard
+            } else {
+                return Err(unsupported(rule, "unknownBackType"));
             };
             zones::relocate_with(tx, movement(f.source, zone, f.controller), |tx, id| {
                 tx.game.object_mut(id)?.status.transformed = true;
                 Ok(())
             })?;
-            tx.emit(
-                &["701.28h"],
-                "enterConverted",
-                json!({"spell":f.source,"zone":zone}),
-            );
+            tx.emit(&[rule], event, json!({"spell":f.source,"zone":zone}));
         }
         Instruction::Meld { first, second } => {
             if let (Some(a), Some(b)) = (object(&tx.game, f, first)?, object(&tx.game, f, second)?)
@@ -521,18 +780,10 @@ pub(super) fn apply(tx: &mut Tx, f: &Frame, i: &Instruction) -> Result<()> {
             }
         }
         Instruction::ReturnEarthbent {} => {
-            if let Some(id) = object(&tx.game, f, &Subject::Related)? {
-                let o = tx.game.object(id)?;
-                if !o.token && matches!(o.zone, Zone::Exile | Zone::Graveyard) {
-                    zones::relocate_with(
-                        tx,
-                        movement(id, Zone::Battlefield, f.controller),
-                        |tx, new| {
-                            tx.game.object_mut(new)?.status.tapped = true;
-                            Ok(())
-                        },
-                    )?;
-                }
+            if let Some(id) = f.related {
+                let mut ids = vec![id];
+                ids.extend_from_slice(&f.related_components);
+                zones::return_earthbent(tx, &ids, f.controller)?;
             }
         }
         Instruction::Assimilate { subject, link } => {

@@ -97,7 +97,7 @@ pub enum Filter {
 }
 
 impl Filter {
-    fn accepts(&self, face: &Face) -> bool {
+    pub(super) fn accepts(&self, face: &Face) -> bool {
         match self {
             Self::Any => true,
             Self::Undefined => false,
@@ -249,7 +249,7 @@ pub fn apply(tx: &mut Tx, frame: &Frame, instruction: &Instruction) -> Result<()
     }
 }
 
-fn place(tx: &mut Tx, slot: usize, id: Id) -> Result<()> {
+pub(super) fn place(tx: &mut Tx, slot: usize, id: Id) -> Result<()> {
     let source = tx
         .game
         .objects
@@ -332,7 +332,11 @@ fn library_action(
     Ok(())
 }
 
-fn shuffled_order(tx: &mut Tx, slots: &[usize], permutation: &[usize]) -> Result<Vec<Id>> {
+pub(super) fn shuffled_order(
+    tx: &mut Tx,
+    slots: &[usize],
+    permutation: &[usize],
+) -> Result<Vec<Id>> {
     let malformed = || illegal("701.24a", "shufflePermutation");
     if permutation.len() != slots.len() {
         return Err(malformed());
@@ -352,9 +356,25 @@ fn shuffled_order(tx: &mut Tx, slots: &[usize], permutation: &[usize]) -> Result
 }
 
 fn find(tx: &mut Tx, player: Seat, slots: &[usize], plan: &SearchPlan<'_>) -> Result<Vec<Id>> {
-    let filter = plan.filter;
-    let mut options = Vec::new();
     let mark = tx.disclosures.len();
+    for &slot in slots {
+        tx.disclosures
+            .push((tx.game.objects[slot].id, Some(player)));
+    }
+    let (found, rule) = select(tx, player, slots, plan.filter, plan.count)?;
+    tx.disclosures.truncate(mark);
+    complete_search(tx, player, &found, rule, plan.reveal)?;
+    Ok(found)
+}
+
+pub(super) fn select(
+    tx: &mut Tx,
+    player: Seat,
+    slots: &[usize],
+    filter: &Filter,
+    count: u16,
+) -> Result<(Vec<Id>, &'static str)> {
+    let mut options = Vec::new();
     let rule = if matches!(filter, Filter::Any) {
         "701.23d"
     } else if matches!(filter, Filter::Undefined) {
@@ -369,7 +389,6 @@ fn find(tx: &mut Tx, player: Seat, slots: &[usize], plan: &SearchPlan<'_>) -> Re
         if card.token {
             return Err(unsupported("111.8", "tokenInLibrary"));
         }
-        tx.disclosures.push((card.id, Some(player)));
         if filter.accepts(objects21::printed(card)?.as_ref())
             || (matches!(filter, Filter::Name(_))
                 && card
@@ -381,27 +400,36 @@ fn find(tx: &mut Tx, player: Seat, slots: &[usize], plan: &SearchPlan<'_>) -> Re
         }
     }
     let mut found = Vec::new();
-    let limit = crate::judge_keywords::search_limit(slots.len(), plan.count);
+    let limit = crate::judge_keywords::search_limit(slots.len(), count);
     while !options.is_empty() && found.len() < limit {
         tx.spend()?;
         let i = tx.choose(player, rule, options.iter().map(|id| json!(id)).collect())?;
         let Some(id) = options.remove(i) else { break };
         found.push(id);
     }
-    tx.disclosures.truncate(mark);
+    Ok((found, rule))
+}
+
+pub(super) fn complete_search(
+    tx: &mut Tx,
+    player: Seat,
+    found: &[Id],
+    rule: &'static str,
+    show: bool,
+) -> Result<()> {
     tx.emit(
         &["701.23a", rule, "712.6a"],
         "search",
         json!({"player":player,"found":!found.is_empty()}),
     );
     hidden22::observe(tx, Signal::Searched, player, None)?;
-    if plan.reveal {
-        reveal(tx, player, &found)?;
+    if show {
+        reveal(tx, player, found)?;
     }
-    Ok(found)
+    Ok(())
 }
 
-fn library(game: &Game, player: Seat, count: usize) -> Vec<usize> {
+pub(super) fn library(game: &Game, player: Seat, count: usize) -> Vec<usize> {
     game.objects
         .iter()
         .enumerate()
@@ -411,7 +439,7 @@ fn library(game: &Game, player: Seat, count: usize) -> Vec<usize> {
         .collect()
 }
 
-fn reveal(tx: &mut Tx, player: Seat, ids: &[Id]) -> Result<()> {
+pub(super) fn reveal(tx: &mut Tx, player: Seat, ids: &[Id]) -> Result<()> {
     if !ids.is_empty() {
         tx.emit(
             &["701.20a", "701.20b"],

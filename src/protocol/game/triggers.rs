@@ -54,6 +54,8 @@ pub struct Delayed {
     pub source: Id,
     pub last_known: Option<Box<Face>>,
     pub last_controller: Option<Seat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_monstrous_x: Option<u64>,
     trigger: Trigger,
     each_this_turn: bool,
     remembered: Option<Id>,
@@ -87,7 +89,13 @@ impl Delayed {
             && !self.batch_death
             && matches!(
                 self.trigger.event,
-                Signal::Enters | Signal::Leaves | Signal::Dies | Signal::Damage
+                Signal::Enters
+                    | Signal::Leaves
+                    | Signal::Dies
+                    | Signal::Damage
+                    | Signal::BecomesUnattached
+                    | Signal::BecomesTapped
+                    | Signal::BecomesUntapped
             )
         {
             return Err(unsupported("603.7b", "delayedEventBatch"));
@@ -97,6 +105,10 @@ impl Delayed {
                 || !matches!(
                     self.trigger.event,
                     Signal::Enters
+                        | Signal::BecomesUnattached
+                        | Signal::BecomesTapped
+                        | Signal::BecomesUntapped
+                        | Signal::Fights
                         | Signal::Leaves
                         | Signal::Dies
                         | Signal::Mutates
@@ -105,6 +117,10 @@ impl Delayed {
                         | Signal::Damage
                         | Signal::ChangesFace
                         | Signal::SacrificedClue
+                        | Signal::Regenerated
+                        | Signal::BecameMonstrous
+                        | Signal::BecameSuspected
+                        | Signal::SuspicionCleared
                 ))
         {
             return Err(unsupported("603.7", "delayedSelfEvent"));
@@ -148,6 +164,7 @@ impl Delayed {
             distribution: Vec::new(),
             last_known: self.last_known.clone(),
             last_controller: self.last_controller,
+            last_monstrous_x: self.last_monstrous_x,
             related,
             related_components: Vec::new(),
             condition: trigger.condition.clone(),
@@ -203,6 +220,7 @@ pub(super) fn schedule(tx: &mut Tx, frame: &Frame, instruction: &Instruction) ->
             .or(frame.last_controller)
             .or(Some(frame.controller)),
         trigger: trigger.clone(),
+        last_monstrous_x: status22::monstrous_x(tx, frame),
         each_this_turn,
         remembered,
     };
@@ -254,6 +272,7 @@ pub(super) fn observe(tx: &mut Tx, field: &[Object], events: &[Occurrence]) -> R
                 })?;
             delayed.last_known = Some(Box::new(last.front.clone()));
             delayed.last_controller = last.controller;
+            delayed.last_monstrous_x = last.status.monstrous_count;
         }
         let trigger = &delayed.trigger;
         let mut candidates = Vec::new();
@@ -451,6 +470,7 @@ pub(super) fn reflexive_sacrifice(
             .map(|(face, _)| Box::new(face.clone()))
             .or_else(|| frame.last_known.clone()),
         last_controller: departed.map(|(_, seat)| *seat).or(frame.last_controller),
+        last_monstrous_x: status22::monstrous_x(tx, frame),
         related: Some(new),
     });
     tx.emit(

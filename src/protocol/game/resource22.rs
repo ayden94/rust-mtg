@@ -373,7 +373,7 @@ fn waterbend(tx: &mut Tx, actor: Seat, generic: u64, taps: &[Id]) -> Result<()> 
     for &id in taps {
         tx.spend()?;
         let field = layers::evaluate(&tx.game)?;
-        if !field.iter().any(|o| {
+        let Some(permanent) = field.iter().find(|o| {
             o.id == id
                 && kernel::eligible(
                     o.controller == Some(actor),
@@ -381,10 +381,10 @@ fn waterbend(tx: &mut Tx, actor: Seat, generic: u64, taps: &[Id]) -> Result<()> 
                     o.front.types.contains(&Kind::Artifact),
                     o.front.types.contains(&Kind::Creature),
                 )
-        }) {
+        }) else {
             return Err(illegal("701.67a", "waterbendPermanent"));
-        }
-        tx.game.object_mut(id)?.status.tapped = true;
+        };
+        effects::set_tapped(tx, permanent, true)?;
     }
     tx.emit(
         &["701.67a", "701.67b"],
@@ -451,7 +451,7 @@ pub(super) fn pay(
     taps: &[Id],
 ) -> Result<()> {
     let actor = f.actor;
-    if f.must_remain
+    if f.turn_up.is_some()
         && matches!(
             payment,
             Payment::Behold { .. } | Payment::CollectEvidence { .. }

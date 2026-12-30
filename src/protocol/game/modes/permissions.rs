@@ -20,6 +20,8 @@ pub struct Permission {
     flash: bool,
     #[serde(default)]
     timing_only: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    play: bool,
     turn: Option<u64>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     prohibit: bool,
@@ -75,6 +77,7 @@ pub(in crate::protocol::game) fn grant(
         flash,
         condition: Condition::default(),
         timing_only: false,
+        play: false,
         prohibit: false,
         may_look: false,
         spell_type: None,
@@ -95,7 +98,7 @@ pub(in crate::protocol::game) fn casting_window(
     card: &Object,
     proposal: &Proposal,
     command: bool,
-    discovered: bool,
+    window: casting::Window,
 ) -> Result<bool> {
     if tx.game.player(actor)?.cant_cast {
         return Err(illegal("601.3", "cannotCast"));
@@ -111,8 +114,11 @@ pub(in crate::protocol::game) fn casting_window(
             reason: "activationZonesOnSpell",
         });
     }
-    let mut allowed = card.owner == actor
-        && (command || card.zone == Zone::Hand || discovered && card.zone == Zone::Exile);
+    let mut allowed = matches!(window, casting::Window::Instruction(_))
+        || card.owner == actor
+            && (command
+                || card.zone == Zone::Hand
+                || matches!(window, casting::Window::Discover(_)) && card.zone == Zone::Exile);
     if proposal.airbend {
         if !crate::judge_identity22::may_cast(
             card.status.airbent,
@@ -127,6 +133,31 @@ pub(in crate::protocol::game) fn casting_window(
         }
         allowed = true;
     }
+    let (access, flash) = access(tx, actor, card, proposal, allowed, false)?;
+    if !access {
+        return Err(illegal("601.3", "cannotCast"));
+    }
+    Ok(flash)
+}
+
+pub(in crate::protocol::game) fn land_access(
+    tx: &mut Tx,
+    actor: Seat,
+    card: &Object,
+    instructed: bool,
+) -> Result<bool> {
+    let allowed = instructed || card.owner == actor && card.zone == Zone::Hand;
+    Ok(access(tx, actor, card, &Proposal::default(), allowed, true)?.0)
+}
+
+fn access(
+    tx: &mut Tx,
+    actor: Seat,
+    card: &Object,
+    proposal: &Proposal,
+    mut allowed: bool,
+    land: bool,
+) -> Result<(bool, bool)> {
     let mut flash = false;
     let mut prohibited = false;
     let mut visible = !card.status.face_down;
@@ -155,7 +186,7 @@ pub(in crate::protocol::game) fn casting_window(
         if grant.may_look && card.zone == Zone::Exile && !grant.prohibit {
             visible = true;
         }
-        if !grant.matches(card, proposal) {
+        if (land && !grant.play) || !grant.matches(card, proposal) {
             continue;
         }
         if grant.prohibit {
@@ -176,8 +207,5 @@ pub(in crate::protocol::game) fn casting_window(
         allowed |= !grant.timing_only;
         flash |= grant.flash;
     }
-    if !cast_access(allowed, prohibited, visible) {
-        return Err(illegal("601.3", "cannotCast"));
-    }
-    Ok(flash)
+    Ok((cast_access(allowed, prohibited, visible), flash))
 }

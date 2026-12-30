@@ -217,6 +217,7 @@ fn queue(tx: &mut Tx, actor: Seat, source: Id, effects: Vec<Effect>, rule: &'sta
         related: None,
         last_known: None,
         last_controller: Some(actor),
+        last_monstrous_x: None,
         transform_epoch: None,
     });
     tx.emit(
@@ -491,6 +492,7 @@ pub(super) fn attack(tx: &mut Tx, seat: Seat, o: &Object) {
                 Effect::Discard {
                     subject: Subject::Controller,
                     count: 1,
+                    selection: None,
                 },
             ],
             "701.54c",
