@@ -4,6 +4,7 @@ use crate::judge_effects::{fight_damage, permanent_target};
 mod cards;
 mod permanents;
 mod retarget;
+pub(super) use permanents::set_tapped;
 
 pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKind) -> Result<bool> {
     use TargetKind::*;

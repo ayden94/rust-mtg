@@ -85,6 +85,7 @@ pub(super) fn apply(tx: &mut Tx, change: Adjustment) -> Result<()> {
 #[derive(Default)]
 struct Lifelink {
     packets: Vec<Pending>,
+    hits: Vec<(Adjustment, BTreeSet<Id>)>,
     by_source: BTreeMap<(Seat, Id), usize>,
     riders: prevention::Riders,
 }
@@ -132,6 +133,16 @@ pub(super) fn simultaneous(tx: &mut Tx, mut events: Vec<Adjustment>) -> Result<(
         let mut work = Vec::new();
         queue(&mut work, change, used);
         process(tx, work, Some(&mut lifelink))?;
+    }
+    // 120.4b precedes 120.4c for the whole event. Each hit was observed
+    // with its final amount, before any of the hits changed life or counters.
+    if !lifelink.hits.is_empty() {
+        let field = layers::evaluate(&tx.game)?;
+        for (hit, used) in std::mem::take(&mut lifelink.hits) {
+            let mut work = Vec::new();
+            damage_results(tx, &field, &hit, &used, &mut work, Some(&mut lifelink))?;
+            process(tx, work, None)?;
+        }
     }
     // CR 119.9–10: only now do we have one actual gain per damage source.
     lifelink.packets.reverse();
@@ -387,8 +398,6 @@ fn damage(
 ) -> Result<()> {
     let source = field.iter().find(|o| Some(o.id) == c.source);
     let controller = source.and_then(|o| o.controller).unwrap_or(c.controller);
-    let face = source.map(|o| &o.front).or(c.face.as_ref());
-    let has = |keyword| face.is_some_and(|f| f.keywords.contains(&keyword));
     let related = match c.target {
         Target::Object(id) => Some(id),
         Target::Player(_) => None,
@@ -399,7 +408,25 @@ fn damage(
         "damage",
         json!({"source":c.source,"target":c.target,"amount":c.amount,"combat":c.combat}),
     );
+    if let Some(batch) = lifelink {
+        batch.hits.push((c.clone(), used.clone()));
+        return Ok(());
+    }
+    damage_results(tx, field, c, used, work, None)
+}
 
+fn damage_results(
+    tx: &mut Tx,
+    field: &[Object],
+    c: &Adjustment,
+    used: &BTreeSet<Id>,
+    work: &mut Vec<Pending>,
+    lifelink: Option<&mut Lifelink>,
+) -> Result<()> {
+    let source = field.iter().find(|o| Some(o.id) == c.source);
+    let controller = source.and_then(|o| o.controller).unwrap_or(c.controller);
+    let face = source.map(|o| &o.front).or(c.face.as_ref());
+    let has = |keyword| face.is_some_and(|f| f.keywords.contains(&keyword));
     let mut consequence = |target, kind| {
         queue(
             work,

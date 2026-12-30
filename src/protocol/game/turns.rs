@@ -35,7 +35,7 @@ fn untap(tx: &mut Tx) -> Result<()> {
     for permanent in layers::evaluate(&tx.game)? {
         tx.spend()?;
         if permanent.controller == Some(tx.game.active) && permanent.status.tapped {
-            tx.game.object_mut(permanent.id)?.status.tapped = false;
+            effects::set_tapped(tx, &permanent, false)?;
             untapped.push(permanent.id);
         }
     }

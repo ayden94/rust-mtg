@@ -206,3 +206,36 @@ fn typed_death_opt_in_rejects_wrong_signal_and_missing_range_participants() {
     assert_eq!(denied["rule"], "801.7");
     assert_eq!(denied["committed"], 0);
 }
+
+#[test]
+fn a_reflexive_ability_checks_transform_history_from_its_own_creation() {
+    let mut s = state();
+    let mut source = creature(1, 0);
+    source["back"] = json!({"types":["creature"],"toughness":4,"name":"back"});
+    s["objects"] = json!([source, creature(2, 0)]);
+    let transform = json!({"type":"transform","subject":"source"});
+    let mut frame = ability(
+        1,
+        json!([transform,{"type":"reflexiveSacrifice","subject":{"object":2},"effects":[transform]}]),
+    );
+    frame["transformEpoch"] = json!(0);
+    s["stack"] = json!([frame]);
+    let mut accept = pass(1);
+    accept["choices"] = json!([1]);
+    let pending = run(&s, json!([pass(0), accept]));
+    assert_eq!(
+        pending["state"]["stack"][0]["transformEpoch"], 1,
+        "{pending}"
+    );
+
+    let resolved = run(&pending["state"], json!([pass(0), pass(1)]));
+
+    let card = resolved["state"]["objects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["id"] == 1)
+        .unwrap();
+    assert_eq!(card["status"]["transforms"], 2);
+    assert_eq!(card["status"]["transformed"], false);
+}

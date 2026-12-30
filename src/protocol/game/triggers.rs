@@ -421,7 +421,12 @@ pub(super) fn reflexive_sacrifice(
         distribution: Vec::new(),
         condition: None,
         effects: effects.to_vec(),
-        transform_epoch: frame.transform_epoch,
+        transform_epoch: tx
+            .game
+            .objects
+            .iter()
+            .find(|o| o.id == frame.source)
+            .map(|o| o.status.transforms),
         last_known: departed
             .map(|(face, _)| Box::new(face.clone()))
             .or_else(|| frame.last_known.clone()),

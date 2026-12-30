@@ -11,6 +11,18 @@ fn timestamp(game: &Game) -> Result<u64> {
         .ok_or_else(capacity)
 }
 
+pub(in crate::protocol::game) fn set_tapped(
+    tx: &mut Tx,
+    before: &Object,
+    tapped: bool,
+) -> Result<()> {
+    tx.game.object_mut(before.id)?.status.tapped = tapped;
+    if !tx.game.layers.is_empty() {
+        update_combat(tx, before)?;
+    }
+    Ok(())
+}
+
 fn update_combat(tx: &mut Tx, before: &Object) -> Result<()> {
     let id = before.id;
     let Some(after) = permanent(&tx.game, id)? else {
@@ -169,7 +181,10 @@ pub(super) fn apply(tx: &mut Tx, frame: &Frame, id: Id, effect: &Effect) -> Resu
         Tap { .. } | Untap { .. } => {
             let tapped = matches!(effect, Tap { .. });
             if object.status.tapped != tapped {
-                tx.game.object_mut(id)?.status.tapped = tapped;
+                let before = permanent(&tx.game, id)?.ok_or(Stop::InvalidState {
+                    reason: "tapSource",
+                })?;
+                set_tapped(tx, &before, tapped)?;
                 let rule = if tapped { "701.26a" } else { "701.26b" };
                 tx.emit(&[rule], "tapStatus", json!({"object":id,"tapped":tapped}));
             }

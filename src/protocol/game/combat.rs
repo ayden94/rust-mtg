@@ -98,7 +98,7 @@ pub(super) fn attack(tx: &mut Tx, actor: Seat, attacks: Vec<Attack>) -> Result<(
             }
         }
         if seen.contains(&o.id) && !has(o, Keyword::Vigilance) {
-            tx.game.object_mut(o.id)?.status.tapped = true;
+            effects::set_tapped(tx, o, true)?;
         }
     }
     if satisfied < required_attacks(eligible.min(limit), required, solo_required) {
@@ -119,6 +119,12 @@ pub(super) fn attack(tx: &mut Tx, actor: Seat, attacks: Vec<Attack>) -> Result<(
     let post = layers::evaluate(&tx.game)?;
     for id in seen {
         tx.spend()?;
+        if !post
+            .iter()
+            .any(|o| o.id == id && o.controller == Some(actor) && creature(o))
+        {
+            return Err(unsupported("508.1k", "attackerChangedDuringDeclaration"));
+        }
         settle::observe(
             tx,
             &post,

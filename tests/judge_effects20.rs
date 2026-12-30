@@ -325,3 +325,54 @@ fn cross_kind_batch_rewrite_stops_without_consuming_the_pool() {
     assert_eq!(stop["state"]["shields"][0]["remaining"], 3);
     assert_eq!(stop["state"]["combat"]["assigned"], false);
 }
+
+#[test]
+fn simultaneous_hits_check_intervening_if_before_either_life_result() {
+    for reverse in [false, true] {
+        let mut state = combat();
+        state["shields"] = json!([]);
+        state["objects"].as_array_mut().unwrap().push(json!({
+            "id":4,"card":4,"zone":"battlefield","owner":1,"controller":1,
+            "front":{"types":["artifact"],"triggers":[{"event":"damage",
+                "condition":{"kind":"lifeAtMost","amount":19},"target":"opponent","effects":[]}]}
+        }));
+        let mut command = assign(&[]);
+        if reverse {
+            command["action"]["hits"].as_array_mut().unwrap().reverse();
+        }
+
+        let out = run(&state, json!([command]), 4096);
+
+        assert_eq!(out["state"]["players"][1]["life"], 18);
+        assert_eq!(out["state"]["players"][1]["poison"], 2);
+        assert_eq!(out["state"]["stack"], json!([]), "{out}");
+    }
+}
+
+#[test]
+fn gaining_control_on_untap_restarts_sickness_but_haste_still_works() {
+    for keyword in ["flying", "haste"] {
+        let mut state = game();
+        let mut card = creature(1, 1, keyword);
+        card["status"] = json!({"tapped":true});
+        card["front"]["manaLane"] = json!(0);
+        state["objects"] = json!([card]);
+        state["layers"] =
+            json!([{"id":2,"timestamp":2,"selector":{"tapped":false},"changes":[{"control":0}]}]);
+        let untap = json!({"actor":0,"action":{"type":"apply","effects":[{"type":"untap","subject":{"object":1}}]}});
+        let mana = json!({"actor":0,"action":{"type":"mana","source":1}});
+
+        let out = run(&state, json!([untap, mana]), 4096);
+
+        assert_eq!(
+            out["committed"],
+            if keyword == "haste" { 2 } else { 1 },
+            "{out}"
+        );
+        assert_eq!(out["state"]["objects"][0]["status"]["sick"], true);
+        assert_eq!(
+            out["state"]["players"][0]["mana"][0],
+            u64::from(keyword == "haste")
+        );
+    }
+}
