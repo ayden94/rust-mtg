@@ -374,8 +374,9 @@ For an existing Siege controlled by seat 0 and protected by seat 1:
 
 `front.defense` is printed; `status.defense` counts current counters.
 Entry chooses an opponent for a Siege and the controller for an untyped
-battle. A missing or invalid protector is repaired when not attacked;
-without an eligible choice the battle goes to the graveyard. Protector
+battle. A missing protector waits until the attack ends. A live protector
+who becomes ineligible is replaced immediately, removing the battle from
+combat. Without an eligible choice the battle goes to the graveyard. Protector
 identity is not copied. Attack `{"object":2}` even as its controller,
 but never as its protector. `combat.defenders` records the defending
 seat per attacker; its abilities can use `"defendingPlayer"`. The seat

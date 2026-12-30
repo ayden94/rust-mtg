@@ -286,7 +286,7 @@ impl Resolution<'_> {
                         self.object(&tx.game, subject)?,
                         self.object(&tx.game, from)?,
                     ) {
-                        if id != original
+                        if (id != original || exceptions.is_some())
                             && tx.game.object(original)?.zone == Zone::Battlefield
                             && tx.game.object(id)?.zone == Zone::Battlefield
                         {

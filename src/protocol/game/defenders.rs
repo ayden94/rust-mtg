@@ -50,12 +50,16 @@ pub(super) fn enter(tx: &mut Tx, battle: &Object) -> Result<()> {
 }
 
 pub(super) fn needs_protector(game: &Game, o: &Object) -> bool {
-    o.front.types.contains(&Kind::Battle)
-        && !o.status.protector.is_some_and(|s| eligible(game, o, s))
-        && !game.combat.attacks.iter().any(|a| {
-            a.defender == Target::Object(o.id)
-                && !game.combat.attacking_nothing.contains(&a.attacker)
-        })
+    if !o.front.types.contains(&Kind::Battle) {
+        return false;
+    }
+    if let Some(player) = o.status.protector.filter(|&s| game.live(s)) {
+        // 704.5y is immediate. Only a missing protector waits for combat.
+        return !eligible(game, o, player);
+    }
+    !game.combat.attacks.iter().any(|a| {
+        a.defender == Target::Object(o.id) && !game.combat.attacking_nothing.contains(&a.attacker)
+    })
 }
 
 pub(super) fn repair(tx: &mut Tx, battle: &Object) -> Result<Option<&'static str>> {
@@ -64,7 +68,11 @@ pub(super) fn repair(tx: &mut Tx, battle: &Object) -> Result<Option<&'static str
     } else {
         "704.5x"
     };
-    Ok((!choose(tx, battle, rule)?).then_some(rule))
+    if !choose(tx, battle, rule)? {
+        return Ok(Some(rule));
+    }
+    remove_battle(&mut tx.game.combat, battle)?;
+    Ok(None)
 }
 
 // The defending player still gets to block after the battle leaves combat.

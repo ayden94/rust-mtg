@@ -36,13 +36,10 @@ fn eligible(game: &Game, frame: &Frame, index: usize, target: &Target) -> Result
     if !legal(game, frame, target, kind)? {
         return Ok(false);
     }
-    if frame.spell && game.object(frame.source)?.front.enchant.is_some() {
-        let Target::Object(id) = target else {
-            return Ok(false);
-        };
-        if game.object(*id)?.zone != Zone::Battlefield {
-            return Ok(false);
-        }
+    // `legal` already checks the enchant restriction for every host kind.
+    // A mutating spell additionally restricts the creature by owner and type.
+    if frame.spell && game.object(frame.source)?.status.mutating {
+        return Ok(objects21::mutation_host(game, frame.source, target)?.is_some());
     }
     if !frame.spell && *target == Target::Object(frame.source) {
         for effect in &frame.effects {

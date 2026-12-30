@@ -253,10 +253,17 @@ pub(super) fn mutation(card: &Object, mut spell: Ability, p: &Proposal) -> Resul
 }
 
 pub(super) fn host(game: &Game, frame: &Frame) -> Result<Option<Object>> {
-    let [Target::Object(announced)] = frame.targets.as_slice() else {
+    let [target] = frame.targets.as_slice() else {
         return Ok(None);
     };
-    let owner = game.object(frame.source)?.owner;
+    mutation_host(game, frame.source, target)
+}
+
+pub(super) fn mutation_host(game: &Game, source: Id, target: &Target) -> Result<Option<Object>> {
+    let Target::Object(announced) = target else {
+        return Ok(None);
+    };
+    let owner = game.object(source)?.owner;
     Ok(layers::evaluate(game)?.into_iter().find(|o| {
         kernel::host(kernel::Candidate {
             announced: *announced,

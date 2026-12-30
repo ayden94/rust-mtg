@@ -73,6 +73,113 @@ fn check() -> Value {
     cmd(0, json!({"type":"check"}))
 }
 
+fn replace_target(target: Value) -> Value {
+    apply(json!({"type":"retarget","instruction":{
+        "kind":"chooseNew","subject":{"spell":{"object":20}},"targets":[target]}}))
+}
+
+#[test]
+fn changed_mutate_target_still_requires_same_owner_and_nonhuman() {
+    let spell = json!({"id":1,"card":1,"owner":0,"zone":"hand","front":{
+        "types":["creature"],"power":2,"toughness":2,"spell":{"cost":{}},"mutate":{}}});
+    let mut announce = cast(json!({"object":2}));
+    announce["action"]["proposal"]["mutate"] = json!(true);
+    for (owner, human, valid) in [(0, true, false), (1, false, false), (0, false, true)] {
+        let mut candidate = permanent(3, 1);
+        candidate["owner"] = json!(owner);
+        if human {
+            candidate["front"]["subtypes"] = json!(["Human"]);
+        }
+        let game = board(vec![spell.clone(), permanent(2, 0), candidate]);
+
+        let out = run(
+            &game,
+            vec![announce.clone(), replace_target(json!({"object":3}))],
+        );
+
+        assert_eq!(out["committed"], if valid { 2 } else { 1 }, "{out}");
+        assert_eq!(
+            out["state"]["stack"][0]["targets"][0]["object"],
+            if valid { 3 } else { 2 }
+        );
+    }
+}
+
+#[test]
+fn changing_aura_hosts_uses_the_same_restriction_as_casting() {
+    let player = board(vec![aura("player", "player")]);
+    let out = run(
+        &player,
+        vec![
+            cast(json!({"player":0})),
+            replace_target(json!({"player":1})),
+            pass(0),
+            pass(1),
+        ],
+    );
+    assert_eq!(card(&out, 1)["status"]["attachedTo"], json!({"player":1}));
+    let grave =
+        |id, kind| json!({"id":id,"card":id,"owner":0,"zone":"graveyard","front":{"types":[kind]}});
+    for (kind, valid) in [("creature", true), ("land", false)] {
+        let game = board(vec![
+            aura("graveyardCreature", "graveyardCard"),
+            grave(2, "creature"),
+            grave(3, kind),
+        ]);
+
+        let out = run(
+            &game,
+            vec![
+                cast(json!({"object":2})),
+                replace_target(json!({"object":3})),
+                pass(0),
+                pass(1),
+            ],
+        );
+
+        if valid {
+            assert_eq!(card(&out, 1)["status"]["attachedTo"], 3);
+        } else {
+            assert_eq!(out["reason"], "illegalNewTarget");
+            assert_eq!(out["committed"], 1);
+        }
+    }
+}
+
+#[test]
+fn an_ineligible_live_protector_is_replaced_even_mid_attack() {
+    let mut ordinary = siege();
+    ordinary["id"] = json!(3);
+    ordinary["card"] = json!(3);
+    ordinary["front"]["subtypes"] = json!([]);
+    ordinary["status"]["protector"] = json!(0);
+    let mut game = board(vec![permanent(1, 0), siege(), ordinary]);
+    game["step"] = json!("declareAttackers");
+    let copy = apply(json!({"type":"copy","subject":{"object":2},"from":{"object":3}}));
+
+    let out = run(&game, vec![attack(), copy]);
+
+    assert_eq!(card(&out, 2)["status"]["protector"], 0, "{out}");
+    assert_eq!(out["state"]["combat"]["attackingNothing"], json!([1]));
+    assert_eq!(out["state"]["combat"]["defenders"]["1"], 1);
+    assert_eq!(card(&out, 2)["status"]["defense"], 4);
+}
+
+#[test]
+fn copying_itself_applies_exceptions_and_retains_the_same_identity() {
+    let game = board(vec![permanent(1, 0)]);
+    let copy = apply(
+        json!({"type":"copy","subject":{"object":1},"from":{"object":1},
+        "exceptions":{"power":7,"grant":["flying"]}}),
+    );
+
+    let out = run(&game, vec![copy]);
+
+    assert_eq!(out["evaluated"][0]["front"]["power"], 7);
+    assert_eq!(out["evaluated"][0]["front"]["keywords"], json!(["flying"]));
+    assert_eq!(card(&out, 1)["id"], 1);
+}
+
 #[test]
 fn player_aura_distinguishes_seat_from_object_and_falls_off_on_exit() {
     let mut game = board(vec![aura("player", "player")]);
