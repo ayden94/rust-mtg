@@ -4,6 +4,7 @@ use crate::judge_effects::{fight_damage, permanent_target};
 mod cards;
 mod permanents;
 mod retarget;
+pub(super) use permanents::set_tapped;
 
 pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKind) -> Result<bool> {
     use TargetKind::*;
@@ -36,7 +37,7 @@ pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKin
         Spell => Ok(object.zone == Zone::Stack && !(frame.spell && frame.source == id)),
         GraveyardCard => Ok(object.zone == Zone::Graveyard && !object.token),
         Player | Opponent => Ok(false),
-        Any | Creature | Permanent => {
+        Any | Creature | CreaturePowerAtMost(_) | Permanent => {
             let Some(o) = permanent(game, id)? else {
                 return Ok(false);
             };
@@ -46,9 +47,12 @@ pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKin
                 return Ok(false);
             }
             let face = &o.front;
+            if matches!(kind, CreaturePowerAtMost(limit) if face.power > limit) {
+                return Ok(false);
+            }
             Ok(permanent_target(
                 kind == Any,
-                kind == Creature,
+                matches!(kind, Creature | CreaturePowerAtMost(_)),
                 face.types.contains(&Kind::Creature),
                 face.types.contains(&Kind::Planeswalker) || face.types.contains(&Kind::Battle),
                 face.keywords.contains(&Keyword::Shroud),
@@ -205,6 +209,19 @@ impl Resolution<'_> {
                     if let Some(id) = self.object(&tx.game, subject)? {
                         modes::grant(tx, actor, id, *flash, *this_turn)?;
                     }
+                }
+                LinkedExile { slot, subject } => {
+                    let id = self.object(&tx.game, subject)?;
+                    triggers::linked_exile(tx, self.frame, *slot, id)?;
+                }
+                LinkedReturnToHand { slot } => triggers::linked_return(tx, self.frame, *slot)?,
+                ReflexiveSacrifice {
+                    subject,
+                    target,
+                    effects,
+                } => {
+                    let id = self.object(&tx.game, subject)?;
+                    triggers::reflexive_sacrifice(tx, self.frame, id, *target, effects)?;
                 }
                 Change {
                     subject,

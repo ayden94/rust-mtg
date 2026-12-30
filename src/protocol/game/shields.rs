@@ -4,12 +4,52 @@ use std::collections::HashSet;
 
 const MAX_SHIELDS: usize = 128;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Duration {
+    EndOfStep,
+    EndOfCombat,
+    EndOfTurn,
+    Game,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Rider {
+    GainPrevented {},
+    GainLife { amount: u64 },
+    Draw { amount: u64 },
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Terms {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration: Option<Duration>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rider: Option<Rider>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Instruction {
-    Next { subject: Subject, amount: u64 },
-    EachCreature { amount: u64 },
-    NextFrom { subject: Subject, source: Subject },
+    Next {
+        subject: Subject,
+        amount: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        terms: Option<Terms>,
+    },
+    EachCreature {
+        amount: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        terms: Option<Terms>,
+    },
+    NextFrom {
+        subject: Subject,
+        source: Subject,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        terms: Option<Terms>,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -22,6 +62,10 @@ pub struct Shield {
     pub(super) remaining: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) source: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) terms: Option<Terms>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) origin: Option<Id>,
 }
 
 pub(super) fn validate(game: &Game) -> Result<()> {
@@ -59,15 +103,29 @@ pub(super) fn validate(game: &Game) -> Result<()> {
             (None, Some(id)) => permanent(id),
             _ => false,
         };
-        if !valid_target || !valid_pool {
+        if !valid_target
+            || !valid_pool
+            || s.origin.is_some_and(|id| {
+                id == 0 || id >= game.next_id || s.terms.and_then(|t| t.rider).is_none()
+            })
+        {
             return Err(Stop::InvalidState { reason: "shield" });
         }
     }
     Ok(())
 }
 
-pub(super) fn expire(game: &mut Game) {
-    game.shields.clear();
+pub(super) fn expire(game: &mut Game, boundary: Duration) {
+    game.shields.retain(|s| {
+        s.terms
+            .and_then(|t| t.duration)
+            .unwrap_or(Duration::EndOfTurn)
+            != boundary
+    });
+    game.replacements.retain(|r| {
+        r.duration != Some(boundary) && !(r.until_end && boundary == Duration::EndOfTurn)
+    });
+    game.entry.retain(|r| r.duration != Some(boundary));
 }
 
 pub(super) fn local(game: &Game, actor: Seat, object: &Object) -> Result<bool> {
@@ -80,10 +138,11 @@ pub(super) fn local(game: &Game, actor: Seat, object: &Object) -> Result<bool> {
 
 fn install(
     tx: &mut Tx,
-    controller: Seat,
+    frame: &Frame,
     target: Target,
     remaining: Option<u64>,
     source: Option<Id>,
+    terms: Option<Terms>,
 ) -> Result<()> {
     if remaining == Some(0) {
         return Ok(());
@@ -100,10 +159,13 @@ fn install(
     };
     let shield = Shield {
         id,
-        controller,
+        controller: frame.controller,
         target,
         remaining,
         source,
+        terms,
+        origin: (frame.source != 0 && terms.and_then(|t| t.rider).is_some())
+            .then_some(frame.source),
     };
     let rule = if source.is_some() { "615.8" } else { "615.7" };
     tx.emit(&["615.3", "615.4", rule], "shieldCreated", json!(shield));
@@ -113,19 +175,27 @@ fn install(
 
 pub(super) fn create(tx: &mut Tx, frame: &Frame, instruction: &Instruction) -> Result<()> {
     let actor = frame.controller;
-    let (subject, remaining, from) = match instruction {
-        Instruction::EachCreature { amount } => {
+    let (subject, remaining, from, terms) = match instruction {
+        Instruction::EachCreature { amount, terms } => {
             tx.emit(&["615.11"], "shieldCreatures", json!({"amount":amount}));
             for o in layers::evaluate(&tx.game)? {
                 tx.spend()?;
                 if o.front.types.contains(&Kind::Creature) && local(&tx.game, actor, &o)? {
-                    install(tx, actor, Target::Object(o.id), Some(*amount), None)?;
+                    install(tx, frame, Target::Object(o.id), Some(*amount), None, *terms)?;
                 }
             }
             return Ok(());
         }
-        Instruction::Next { subject, amount } => (subject, Some(*amount), None),
-        Instruction::NextFrom { subject, source } => (subject, None, Some(source)),
+        Instruction::Next {
+            subject,
+            amount,
+            terms,
+        } => (subject, Some(*amount), None, *terms),
+        Instruction::NextFrom {
+            subject,
+            source,
+            terms,
+        } => (subject, None, Some(source), *terms),
     };
     let Some(target) = effects::subject(&tx.game, frame, subject)? else {
         return Ok(());
@@ -157,5 +227,5 @@ pub(super) fn create(tx: &mut Tx, frame: &Frame, instruction: &Instruction) -> R
     } else {
         None
     };
-    install(tx, actor, target, remaining, source)
+    install(tx, frame, target, remaining, source, terms)
 }

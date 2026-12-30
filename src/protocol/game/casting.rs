@@ -40,8 +40,7 @@ pub(super) fn check_tap(source: &Object) -> Result<()> {
 
 fn tap(tx: &mut Tx, source: &Object) -> Result<()> {
     check_tap(source)?;
-    tx.game.object_mut(source.id)?.status.tapped = true;
-    Ok(())
+    effects::set_tapped(tx, source, true)
 }
 
 pub(super) fn mana(tx: &mut Tx, actor: Seat, source: Id) -> Result<()> {
@@ -75,6 +74,7 @@ fn frame(
 ) -> Result<(Frame, Vec<Cost>)> {
     let spell = spell_tax.is_some();
     let mut frame = Frame {
+        pending_target: None,
         transform_epoch: (!spell).then_some(origin.status.transforms),
         condition: None,
         resolved_targets: None,

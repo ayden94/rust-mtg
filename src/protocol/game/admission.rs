@@ -125,6 +125,11 @@ impl Game {
                 return Err(invalid("controllerOrFace"));
             }
             validate_face(&object.front)?;
+            if let Some(link) = &object.status.exile_link {
+                if object.zone != Zone::Exile || link.source == 0 || link.source >= self.next_id {
+                    return Err(invalid("exileLink"));
+                }
+            }
             if let Some(back) = &object.back {
                 validate_face(back)?;
             }
@@ -134,6 +139,14 @@ impl Game {
             if object.zone == Zone::Stack {
                 spells.insert(object.id);
             }
+        }
+        if self.stack.iter().any(|f| f.pending_target.is_some())
+            || self
+                .waiting
+                .iter()
+                .any(|f| f.pending_target.is_some() && !f.targets.is_empty())
+        {
+            return Err(invalid("pendingTarget"));
         }
         for frame in self.stack.iter().chain(&self.waiting) {
             if !frame.target_groups.is_empty() && frame.target_groups.len() != frame.targets.len() {
@@ -215,6 +228,13 @@ impl Game {
         ids.clear();
         if self.replacements.iter().any(|r| !ids.insert(r.id)) {
             return Err(invalid("replacementIdentity"));
+        }
+        if self
+            .replacements
+            .iter()
+            .any(|r| r.until_end && r.duration.is_some())
+        {
+            return Err(invalid("replacementDuration"));
         }
         range::validate(self)?;
         for listener in &self.delayed {

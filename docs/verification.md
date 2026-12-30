@@ -46,6 +46,9 @@ a specific clause to its code and tests, [inspect its v8 record](../rules/README
 | keywords: `inverse_of` | Check supplied order and inverse relationships. | Fair shuffling, secrecy and correctness of search instructions. |
 | mechanics: `least_toughness`, `proliferate_delta`, `adapt_delta` | An attained least toughness, and proposed additions for specified counters. | Which permanents participate, choices and subsequent replacements. |
 | random: `wins`, `result_of`, `lowest` | Call matching, die range and modified arithmetic, attained minimum. | Distribution, recording and event selection. |
+| formulas20 | A nonempty selection returns a member at least as large as every other stat. Only the empty selection has no maximum. | The adapter selects objects and evaluates layer dependencies. |
+| trigger20 | Multiplicity of the supplied death batch and matching a linked source and slot. | Creation of triggers, APNAP order, targets and last-known information. |
+| effects20 | A bounded sum of damage packets covers exactly the same possible shares up to the shield balance. | Rust orders competing effects, applies shields and dispatches riders. |
 | definitions | Checked characteristic arithmetic and copying exceptions for joint stats. | Characteristic descriptors, layer selection and object enumeration. |
 | triggers | Enqueue/retain decision for a delayed trigger. | Event collection, controller and condition facts. |
 | entry | Earliest applicable class among represented replacements. | Admission, eligibility, ordering within a class and simultaneous cases. |

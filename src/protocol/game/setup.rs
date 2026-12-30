@@ -72,6 +72,7 @@ fn prepare(request: &Setup, decks: &[Deck]) -> Result<Tx> {
     let commander = format == Format::Commander;
     let game = Game {
         pending_commanders: vec![],
+        batch_choices: false,
         permissions: vec![],
         delayed: vec![],
         shields: vec![],

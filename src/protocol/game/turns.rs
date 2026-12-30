@@ -35,7 +35,7 @@ fn untap(tx: &mut Tx) -> Result<()> {
     for permanent in layers::evaluate(&tx.game)? {
         tx.spend()?;
         if permanent.controller == Some(tx.game.active) && permanent.status.tapped {
-            tx.game.object_mut(permanent.id)?.status.tapped = false;
+            effects::set_tapped(tx, &permanent, false)?;
             untapped.push(permanent.id);
         }
     }
@@ -79,6 +79,7 @@ fn draw(tx: &mut Tx) -> Result<()> {
 }
 
 fn end_step(tx: &mut Tx) -> Result<()> {
+    shields::expire(&mut tx.game, shields::Duration::EndOfStep);
     tx.emit(
         &["500.2", "500.3"],
         "stepEnded",
@@ -149,6 +150,7 @@ fn following(tx: &mut Tx, step: Step) -> Result<Step> {
         Step::FirstDamage => Step::CombatDamage,
         Step::CombatDamage => Step::EndCombat,
         Step::EndCombat => {
+            shields::expire(&mut tx.game, shields::Duration::EndOfCombat);
             tx.game.combat = Combat::default();
             tx.emit(&["511.3"], "combatEnded", json!({}));
             Step::PostcombatMain
@@ -325,9 +327,8 @@ fn finish_cleanup(tx: &mut Tx) -> Result<bool> {
         tx.game.object_mut(permanent.id)?.status.damage = 0;
     }
     tx.game.layers.retain(|layer| !layer.until_end);
-    tx.game.replacements.retain(|r| !r.until_end);
     triggers::expire(&mut tx.game);
-    shields::expire(&mut tx.game);
+    shields::expire(&mut tx.game, shields::Duration::EndOfTurn);
     for permanent in layers::evaluate(&tx.game)? {
         tx.spend()?;
         if before

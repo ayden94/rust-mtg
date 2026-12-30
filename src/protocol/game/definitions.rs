@@ -64,6 +64,8 @@ enum Quantity {
     Cards(Cards),
     CardTypes(Cards),
     Colors(Query),
+    GreatestOtherPower(Query),
+    GreatestOtherToughness(Query),
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
@@ -164,6 +166,13 @@ impl Cards {
 }
 
 impl Formula {
+    pub(super) fn reads_stats(&self) -> bool {
+        matches!(
+            self.base,
+            Quantity::GreatestOtherPower(_) | Quantity::GreatestOtherToughness(_)
+        )
+    }
+
     pub(super) fn evaluate(&self, game: &Game, source: &Object, field: &[Object]) -> Result<i64> {
         let you = source.controller.unwrap_or(source.owner);
         let count = |n| i64::try_from(n).map(Some).map_err(|_| capacity());
@@ -171,6 +180,25 @@ impl Formula {
             Quantity::Unknown => None,
             Quantity::Life => Some(game.player(you)?.life),
             Quantity::Constant(n) => Some(*n),
+            Quantity::GreatestOtherPower(query) | Quantity::GreatestOtherToughness(query) => {
+                let power = matches!(self.base, Quantity::GreatestOtherPower(_));
+                let stats: Vec<_> = field
+                    .iter()
+                    .filter(|o| {
+                        o.id != source.id
+                            && o.front.types.contains(&Kind::Creature)
+                            && query.matches(game, source, o)
+                    })
+                    .map(|o| {
+                        if power {
+                            o.front.power
+                        } else {
+                            o.front.toughness
+                        }
+                    })
+                    .collect();
+                crate::judge_formulas20::greatest(&stats)
+            }
             Quantity::Cards(cards) => count(cards.count(game, source, false)?)?,
             Quantity::CardTypes(cards) => count(cards.count(game, source, true)?)?,
             Quantity::Permanents(query) => count(

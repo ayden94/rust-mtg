@@ -153,6 +153,7 @@ pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
         } => effects::resolve(
             tx,
             &Frame {
+                pending_target: None,
                 transform_epoch: None,
                 target_groups: Vec::new(),
                 target_group_ids: Vec::new(),

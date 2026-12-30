@@ -13,10 +13,14 @@ impl Candidate {
     }
 
     fn reads_layer(self, field: &Field) -> bool {
-        matches!(
-            self.definition(field),
-            Definition::ColorsOf { .. } | Definition::CreatureTypesOf { .. }
-        )
+        match self.definition(field) {
+            Definition::ColorsOf { .. } | Definition::CreatureTypesOf { .. } => true,
+            Definition::Stats { power, toughness } => power
+                .iter()
+                .chain(toughness)
+                .any(definitions::Formula::reads_stats),
+            _ => false,
+        }
     }
 
     fn result(self, game: &Game, field: &Field) -> Result<Output> {
@@ -116,9 +120,15 @@ impl Field {
         budget: &mut usize,
     ) -> Result<usize> {
         let n = pending.len();
+        // Numeric formulas may scan cards in zones outside the projected field.
+        let objects = if matches!(pending[0].definition(self), Definition::Stats { .. }) {
+            game.objects.len()
+        } else {
+            self.objects.len()
+        };
         let cost = n
             .checked_mul(n)
-            .and_then(|cost| cost.checked_mul(n.max(self.objects.len())))
+            .and_then(|cost| cost.checked_mul(n.max(objects)))
             .ok_or_else(capacity)?;
         *budget = budget.checked_sub(cost).ok_or_else(capacity)?;
         let before: Vec<_> = pending
@@ -159,8 +169,7 @@ impl Field {
                 }
             }
         }
-        // The supported numeric operands never read another stat. A fixed
-        // definition cannot depend on a selector, but may enable one.
+        // A reader can depend on a later-timestamped definition in this layer.
         pending.sort_by_key(|candidate| self.timestamps[candidate.object]);
         while pending.len() > 1 && pending.iter().any(|c| c.reads_layer(self)) {
             let i = self.next_definition(game, &pending, budget)?;

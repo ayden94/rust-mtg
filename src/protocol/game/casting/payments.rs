@@ -140,7 +140,7 @@ fn selected(tx: &mut Tx, actor: Seat, payment: SpecialCost, id: Id) -> Result<()
                 if permanent.status.tapped {
                     return Err(illegal("701.26a", "alreadyTapped"));
                 }
-                tx.game.object_mut(id)?.status.tapped = true;
+                effects::set_tapped(tx, &permanent, true)?;
                 "701.26a"
             } else {
                 move_card(tx, id, Zone::Graveyard, permanent.owner)?;

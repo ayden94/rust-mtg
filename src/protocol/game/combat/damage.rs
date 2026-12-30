@@ -149,7 +149,13 @@ pub(in crate::protocol::game) fn assign(tx: &mut Tx, actor: Seat, hits: Vec<Hit>
     }
     // A shared one-shot replacement across simultaneous packets needs an
     // affected-player choice; caller list order is not that choice.
-    if hits.len() > 1 && tx.game.replacements.iter().any(|r| r.once) {
+    if hits.len() > 1
+        && tx
+            .game
+            .replacements
+            .iter()
+            .any(|r| r.once && (!tx.game.batch_choices || r.kind != Change::Damage))
+    {
         return Err(unsupported("616.1", "simultaneousOneShotReplacement"));
     }
     tx.emit(

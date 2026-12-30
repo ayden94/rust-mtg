@@ -1,5 +1,64 @@
 use super::*;
 use crate::judge_shields;
+use std::collections::VecDeque;
+
+#[derive(Default)]
+pub(super) struct Riders(VecDeque<(Id, shields::Rider, Adjustment)>);
+
+impl Riders {
+    fn record(&mut self, shield: &shields::Shield, prevented: u64) -> Result<()> {
+        let Some(rider) = shield.terms.and_then(|t| t.rider) else {
+            return Ok(());
+        };
+        if let Some((_, _, total)) = self.0.iter_mut().find(|(id, _, _)| *id == shield.id) {
+            total.amount = total.amount.checked_add(prevented).ok_or_else(capacity)?;
+        } else {
+            self.0.push_back((
+                shield.id,
+                rider,
+                Adjustment {
+                    source: shield.origin,
+                    face: None,
+                    controller: shield.controller,
+                    target: Target::Player(shield.controller),
+                    kind: Change::GainLife,
+                    amount: prevented,
+                    combat: false,
+                },
+            ));
+        }
+        Ok(())
+    }
+
+    pub(super) fn next(&mut self, tx: &mut Tx) -> Option<Pending> {
+        while let Some((id, rider, mut change)) = self.0.pop_front() {
+            tx.emit(&["615.5", "615.6"], "preventionRider", json!({
+                "shield":id, "prevented":change.amount, "rider":rider, "controller":change.controller
+            }));
+            match rider {
+                shields::Rider::GainPrevented {} => {}
+                shields::Rider::GainLife { amount } => change.amount = amount,
+                shields::Rider::Draw { amount } => {
+                    change.kind = Change::Draw;
+                    change.amount = amount;
+                }
+            }
+            let mut work = Vec::new();
+            queue(&mut work, change, BTreeSet::new());
+            if let Some(pending) = work.pop() {
+                return Some(pending);
+            }
+        }
+        None
+    }
+
+    pub(super) fn finish(mut self, tx: &mut Tx) -> Result<()> {
+        while let Some(pending) = self.next(tx) {
+            process(tx, vec![pending], None)?;
+        }
+        Ok(())
+    }
+}
 
 pub(super) fn protected(game: &Game, field: &[Object], event: &Adjustment) -> Result<bool> {
     let Target::Object(id) = event.target else {
@@ -138,6 +197,7 @@ pub(super) fn apply(
     index: usize,
     event: &mut Adjustment,
     later: u64,
+    riders: &mut Riders,
 ) -> Result<()> {
     let shield = &tx.game.shields[index];
     let id = shield.id;
@@ -154,6 +214,7 @@ pub(super) fn apply(
     } else {
         ("615.8", std::mem::take(&mut event.amount), 0)
     };
+    riders.record(&tx.game.shields[index], prevented)?;
     if remaining == 0 {
         tx.game.shields.remove(index);
     } else {
@@ -168,12 +229,146 @@ pub(super) fn apply(
     Ok(())
 }
 
+fn allocate_shield(
+    tx: &mut Tx,
+    actor: Seat,
+    selected: usize,
+    indices: &[usize],
+    events: &mut [Adjustment],
+    riders: &mut Riders,
+) -> Result<()> {
+    let shield = &tx.game.shields[selected];
+    let id = shield.id;
+    let Some(balance) = shield.remaining else {
+        // Redirected portions of a divided hit from the same source are
+        // one instance, not separate uses of a nextFrom shield.
+        for &i in indices {
+            tx.spend()?;
+            let event = &mut events[i];
+            let prevented = std::mem::take(&mut event.amount);
+            riders.record(&tx.game.shields[selected], prevented)?;
+            tx.emit(
+                &["615.8", "615.6", "616.1f"],
+                "damagePrevented",
+                json!({"shield":id,"source":event.source,"target":event.target,
+                    "prevented":prevented,"remaining":0,"damage":0}),
+            );
+        }
+        tx.game.shields.remove(selected);
+        return Ok(());
+    };
+    let mut suffix = Vec::new();
+    let mut total = 0u64;
+    for &i in indices.iter().rev() {
+        tx.spend()?;
+        suffix.push((i, total));
+        total = crate::judge_effects20::absorbable(balance, total, events[i].amount);
+    }
+    for (i, later) in suffix.into_iter().rev() {
+        apply(tx, actor, selected, &mut events[i], later, riders)?;
+        if tx.game.shields.get(selected).is_none_or(|s| s.id != id) {
+            break;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn resolve_batch(
+    tx: &mut Tx,
+    events: &mut [Adjustment],
+    histories: &mut [BTreeSet<Id>],
+    riders: &mut Riders,
+) -> Result<()> {
+    let field = layers::evaluate(&tx.game)?;
+    if tx.game.replacements.iter().any(|r| {
+        (r.kind != Change::Damage
+            && (r.once || matches!(r.rewrite, Rewrite::Replace(Change::Damage))))
+            || (r.kind == Change::Damage
+                && matches!(r.rewrite, Rewrite::Replace(k) if k != Change::Damage))
+    }) {
+        return Err(unsupported("616.2", "simultaneousChangeOfKind"));
+    }
+    // A forced redirect can bring another packet into an existing pool.
+    // Resolve those edges before any allocation, then rebuild all choices
+    // after *each* decision, including when a redirect goes back to AP.
+    let order = tx.game.apnap();
+    'recheck: loop {
+        let mut rewrites = Vec::new();
+        let mut pools = BTreeMap::<usize, Vec<usize>>::new();
+        let mut protection = Vec::new();
+        let mut actors = BTreeSet::new();
+        for (i, event) in events.iter().enumerate() {
+            tx.spend()?;
+            if event.amount == 0 || !damageable(&tx.game, &field, &event.target) {
+                continue;
+            }
+            let actor = recipient(&field, &event.target)
+                .ok_or_else(|| unsupported("616.1", "missingAffectedPlayer"))?;
+            let rules = replacements(tx, &field, event, &histories[i])?;
+            let shields = eligible(tx, &field, event)?;
+            let protects = protected(&tx.game, &field, event)?;
+            if rules.is_empty() && shields.is_empty() && !protects {
+                continue;
+            }
+            if let [index] = rules.as_slice() {
+                let rule = &tx.game.replacements[*index];
+                if shields.is_empty() && !protects && !rule.once && !rule.optional {
+                    rewrite(tx, actor, *index, &mut events[i], &mut histories[i])?;
+                    continue 'recheck;
+                }
+            }
+            actors.insert(actor);
+            rewrites.extend(rules.into_iter().map(|index| (actor, i, index)));
+            for index in shields {
+                pools.entry(index).or_default().push(i);
+            }
+            if protects {
+                protection.push((actor, i));
+            }
+        }
+        if actors.is_empty() {
+            return Ok(());
+        }
+        let actor = *order
+            .iter()
+            .find(|s| actors.contains(s))
+            .ok_or_else(|| unsupported("616.1", "missingAffectedPlayer"))?;
+        rewrites.retain(|&(seat, _, _)| seat == actor);
+        protection.retain(|&(seat, _)| seat == actor);
+        pools.retain(|_, packets| recipient(&field, &events[packets[0]].target) == Some(actor));
+        let choices: Vec<_> = pools.keys().copied().collect();
+        let options = rewrites
+            .iter()
+            .map(|&(_, i, index)| {
+                json!({"replacement":tx.game.replacements[index].id,
+                "source":events[i].source,"target":events[i].target,"packet":i})
+            })
+            .chain(choices.iter().map(|&i| json!(tx.game.shields[i].id)))
+            .chain(
+                protection
+                    .iter()
+                    .map(|&(_, i)| json!({"protection":events[i].source,"packet":i})),
+            )
+            .collect();
+        let choice = tx.choose(actor, "616.1", options)?;
+        if let Some(&(_, i, index)) = rewrites.get(choice) {
+            rewrite(tx, actor, index, &mut events[i], &mut histories[i])?;
+        } else if let Some(&selected) = choices.get(choice - rewrites.len()) {
+            allocate_shield(tx, actor, selected, &pools[&selected], events, riders)?;
+        } else {
+            let (_, i) = protection[choice - rewrites.len() - choices.len()];
+            protect(tx, &mut events[i]);
+        }
+    }
+}
+
 fn allocate_target(
     tx: &mut Tx,
     field: &[Object],
     actor: Seat,
     target: &Target,
     events: &mut [Adjustment],
+    riders: &mut Riders,
 ) -> Result<()> {
     loop {
         let mut packets = BTreeMap::<usize, Vec<usize>>::new();
@@ -213,28 +408,18 @@ fn allocate_target(
             continue;
         }
         let selected = choices[choice];
-        // Saturation is exact for this comparison: no shield can exceed u64::MAX.
-        let mut suffix = Vec::new();
-        let mut total = 0u64;
-        for &i in packets[&selected].iter().rev() {
-            tx.spend()?;
-            suffix.push((i, total));
-            total = total.saturating_add(events[i].amount);
-        }
-        if suffix.len() > 1 && tx.game.shields[selected].source.is_some() {
+        if packets[&selected].len() > 1 && tx.game.shields[selected].source.is_some() {
             return Err(unsupported("615.8", "duplicateSourcePackets"));
         }
-        let id = tx.game.shields[selected].id;
-        for (i, later) in suffix.into_iter().rev() {
-            apply(tx, actor, selected, &mut events[i], later)?;
-            if tx.game.shields.get(selected).is_none_or(|s| s.id != id) {
-                break;
-            }
-        }
+        allocate_shield(tx, actor, selected, &packets[&selected], events, riders)?;
     }
 }
 
-pub(super) fn allocate_batch(tx: &mut Tx, events: &mut [Adjustment]) -> Result<()> {
+pub(super) fn allocate_batch(
+    tx: &mut Tx,
+    events: &mut [Adjustment],
+    riders: &mut Riders,
+) -> Result<()> {
     // A redirect could merge originally disjoint groups. Do not let the
     // incoming packet order decide how a shared balance is consumed.
     if tx.game.replacements.iter().any(|r| {
@@ -289,7 +474,7 @@ pub(super) fn allocate_batch(tx: &mut Tx, events: &mut [Adjustment]) -> Result<(
     for actor in tx.game.apnap() {
         for target in &targets {
             if recipient(&field, target) == Some(actor) {
-                allocate_target(tx, &field, actor, target, events)?;
+                allocate_target(tx, &field, actor, target, events, riders)?;
             }
         }
     }

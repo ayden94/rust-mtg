@@ -135,6 +135,7 @@ pub struct Tx {
     pub irreversible: bool,
     pub aura_target: Option<Id>,
     pub simultaneous_gains: Option<Vec<super::action::Occurrence>>,
+    pub deferred_departure: Option<Id>,
 }
 
 impl Tx {

@@ -3,6 +3,23 @@ use crate::judge_settle::{cancel_pairs, creature_fate, CreatureFate};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn observe(tx: &mut Tx, field: &[Object], occurrence: Occurrence) -> Result<()> {
+    if tx.deferred_departure.is_some()
+        && occurrence.object == tx.deferred_departure
+        && matches!(occurrence.event, Signal::Leaves | Signal::Dies)
+    {
+        return Ok(());
+    }
+    observe_batch(tx, field, std::slice::from_ref(&occurrence))
+}
+
+fn observe_batch(tx: &mut Tx, field: &[Object], occurrences: &[Occurrence]) -> Result<()> {
+    for occurrence in occurrences {
+        ordinary(tx, field, occurrence)?;
+    }
+    triggers::observe(tx, field, occurrences)
+}
+
+fn ordinary(tx: &mut Tx, field: &[Object], occurrence: &Occurrence) -> Result<()> {
     let object = match occurrence.event {
         Signal::Draws | Signal::GainLife | Signal::Upkeep | Signal::EndStep => None,
         _ => occurrence.object,
@@ -25,7 +42,11 @@ pub(super) fn observe(tx: &mut Tx, field: &[Object], occurrence: Occurrence) -> 
                     continue;
                 }
             }
+            if trigger.target.is_some() && tx.game.range.is_some() {
+                return Err(unsupported("801.7", "triggerEventParticipants"));
+            }
             tx.game.waiting.push(Frame {
+                pending_target: trigger.target,
                 transform_epoch: None,
                 target_groups: Vec::new(),
                 target_group_ids: Vec::new(),
@@ -50,7 +71,7 @@ pub(super) fn observe(tx: &mut Tx, field: &[Object], occurrence: Occurrence) -> 
             );
         }
     }
-    triggers::observe(tx, field, &occurrence)
+    Ok(())
 }
 
 fn loss_rule(player: &Player, variant: Variant) -> Option<&'static str> {
@@ -117,6 +138,9 @@ fn push_waiting(tx: &mut Tx) -> Result<()> {
             tx.spend()?;
             let index = tx.choose(seat, "603.3b", frames.iter().map(|f| json!(f)).collect())?;
             let mut frame = frames.remove(index);
+            if !triggers::choose_target(tx, &mut frame)? {
+                continue;
+            }
             if frame.transform_epoch.is_none() {
                 frame.transform_epoch = tx
                     .game
@@ -279,6 +303,7 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
             },
         )?;
     }
+    let mut departures = Vec::new();
     for seat in order {
         let mut objects: Vec<_> = field
             .iter()
@@ -290,8 +315,7 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
             let o = objects.remove(index);
             let rule = burial[&o.id];
             tx.emit(&[rule, "704.3"], "stateBasedMove", json!({"object":o.id}));
-            let waiting = tx.game.waiting.len();
-            let events = tx.events.len();
+            tx.deferred_departure = Some(o.id);
             let new_id = zones::relocate(
                 tx,
                 Movement {
@@ -301,12 +325,10 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
                     bottom: false,
                 },
             )?;
-            // A single movement observes its own field. Replace its registrations
-            // with observations from before *any* member of this batch changed.
-            tx.game.waiting.truncate(waiting);
-            let mut traces = tx.events.split_off(events);
-            traces.retain(|e| e.event != "triggered");
-            tx.events.extend(traces);
+            tx.deferred_departure = None;
+            if new_id == o.id {
+                continue;
+            }
             let actor = o.controller.ok_or(Stop::InvalidState {
                 reason: "departingController",
             })?;
@@ -314,18 +336,24 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
                 if event == Signal::Dies && tx.game.object(new_id)?.zone != Zone::Graveyard {
                     continue;
                 }
-                observe(
-                    tx,
-                    field,
-                    Occurrence {
-                        event,
-                        actor,
-                        object: Some(o.id),
-                        related: Some(new_id),
-                    },
-                )?;
+                departures.push(Occurrence {
+                    event,
+                    actor,
+                    object: Some(o.id),
+                    related: Some(new_id),
+                });
+            }
+            tx.departed.insert(o.id, (o.front.clone(), actor));
+            for frame in tx.game.stack.iter_mut().chain(&mut tx.game.waiting) {
+                if !frame.spell && frame.source == o.id {
+                    frame.last_known = Some(Box::new(o.front.clone()));
+                    frame.last_controller = Some(actor);
+                }
             }
         }
+    }
+    if !departures.is_empty() {
+        observe_batch(tx, field, &departures)?;
     }
     if !losers.is_empty() {
         variants::leave(tx, &losers)?;
