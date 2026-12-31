@@ -11,7 +11,28 @@ pub struct Conditions {
     pub block_life: u16,
     pub additional_blocks: u16,
     pub maximum_blockers: Option<u16>,
+    #[serde(deserialize_with = "permanent_type")]
     pub attack_requires_control: Option<Kind>,
+}
+
+fn permanent_type<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> std::result::Result<Option<Kind>, D::Error> {
+    let kind = Option::<Kind>::deserialize(input)?;
+    match kind {
+        Some(Kind::Instant | Kind::Sorcery | Kind::Kindred | Kind::Conspiracy) => Err(
+            serde::de::Error::custom("attackRequiresControl requires a permanent type"),
+        ),
+        Some(
+            Kind::Artifact
+            | Kind::Battle
+            | Kind::Creature
+            | Kind::Enchantment
+            | Kind::Land
+            | Kind::Planeswalker,
+        )
+        | None => Ok(kind),
+    }
 }
 
 pub(super) fn conditions(o: &Object) -> Conditions {
@@ -25,6 +46,21 @@ pub(super) struct Price {
 }
 
 impl Price {
+    pub(super) fn add_attack(&mut self, field: &[Object], attack: &Attack) -> Result<()> {
+        let attacker = field
+            .iter()
+            .find(|o| o.id == attack.attacker)
+            .ok_or_else(|| unsupported("508.1h", "attackerChangedDuringDeclaration"))?;
+        let cost = conditions(attacker);
+        self.add(cost.attack_tax, cost.attack_life)?;
+        if let Target::Player(seat) = attack.defender {
+            for source in field.iter().filter(|o| o.controller == Some(seat)) {
+                self.add(conditions(source).tax_attacking_controller, 0)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn add(&mut self, mana: u16, life: u16) -> Result<()> {
         self.mana = self
             .mana

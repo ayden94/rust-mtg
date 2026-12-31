@@ -46,16 +46,13 @@ pub(in crate::protocol::game) fn attack(
         .into_iter()
         .filter(|&s| tx.game.opponents(actor, s) && range::in_range(&tx.game, actor, s))
         .collect();
-    let mut player_tax = BTreeMap::<Seat, u64>::new();
+    let mut taxed_players = BTreeSet::new();
     let mut permanent_target = false;
     for permanent in &field {
         if let Some(seat) = permanent.controller {
-            let amount = player_tax.entry(seat).or_default();
-            *amount = amount
-                .checked_add(u64::from(
-                    combat24::conditions(permanent).tax_attacking_controller,
-                ))
-                .ok_or_else(capacity)?;
+            if combat24::conditions(permanent).tax_attacking_controller != 0 {
+                taxed_players.insert(seat);
+            }
         }
         if permanent.front.types.contains(&Kind::Battle) {
             permanent_target |= permanent.status.protector.is_some_and(|s| {
@@ -87,7 +84,6 @@ pub(in crate::protocol::game) fn attack(
     let weighted = field
         .iter()
         .any(|o| !o.status.goaded_by.is_empty() || o.status.active23.encore.is_some());
-    let mut tax = combat24::Price::default();
     for o in &field {
         tx.spend()?;
         let price = combat24::conditions(o);
@@ -96,16 +92,10 @@ pub(in crate::protocol::game) fn attack(
             Target::Player(s) => Some(s),
             Target::Object(_) => None,
         });
-        if chosen.is_some() {
-            tax.add(price.attack_tax, price.attack_life)?;
-            if let Some(amount) = chosen_player.and_then(|s| player_tax.get(&s)) {
-                tax.mana = tax.mana.checked_add(*amount).ok_or_else(capacity)?;
-            }
-        }
         let mut targets = opponents
             .iter()
             .copied()
-            .filter(|s| Some(*s) == chosen_player || player_tax.get(s).copied().unwrap_or(0) == 0);
+            .filter(|s| Some(*s) == chosen_player || !taxed_players.contains(s));
         if (permanent_target || targets.clone().next().is_some())
             && ((price.attack_tax == 0 && price.attack_life == 0) || seen.contains(&o.id))
             && can_attack(o, actor, &field)
@@ -153,6 +143,7 @@ pub(in crate::protocol::game) fn attack(
     } else if satisfied < required_attacks(eligible.min(limit), required, solo_required) {
         return Err(illegal("508.1d", "attackRequirement"));
     }
+    battle23::form_bands(tx, &attacks, &field)?;
     let mut tapped = Vec::new();
     for o in &field {
         if seen.contains(&o.id) && !has(o, Keyword::Vigilance) {
@@ -165,12 +156,19 @@ pub(in crate::protocol::game) fn attack(
             });
         }
     }
+    // 508.1g–h use the battlefield after the declaration taps, before
+    // paying any optional cost or activating a mana ability.
+    let cost_field = layers::evaluate(&tx.game)?;
     if !tapped.is_empty() {
-        settle::observe_batch(tx, &layers::evaluate(&tx.game)?, &tapped)?;
+        settle::observe_batch(tx, &cost_field, &tapped)?;
     }
-    battle23::prepare(tx, &attacks, &field)?;
+    let mut tax = combat24::Price::default();
+    for attack in &attacks {
+        tax.add_attack(&cost_field, attack)?;
+    }
+    battle23::enlist(tx, &attacks, &cost_field)?;
     for attack in attacks.iter().filter(|a| a.exert) {
-        if !field
+        if !cost_field
             .iter()
             .any(|o| o.id == attack.attacker && has(o, Keyword::ExertOnAttack))
         {
@@ -184,7 +182,7 @@ pub(in crate::protocol::game) fn attack(
         );
         settle::observe(
             tx,
-            &field,
+            &cost_field,
             Occurrence {
                 event: Signal::ExertedAttacker,
                 actor,

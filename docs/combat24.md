@@ -24,7 +24,8 @@ permanent. `attackTax`, `blockTax` are generic mana per chosen creature;
 adds generic mana per creature attacking the source's controller directly
 (not their planeswalkers or protected battles); distinct sources stack.
 `attackRequiresControl` names a permanent type the attacker’s controller
-must control. `maximumBlockers` caps blockers on that attacker; zero
+must control. A nonpermanent type is an invalid request, even with no
+declared attacks. `maximumBlockers` caps blockers on that attacker; zero
 prohibits all blocks. `additionalBlocks` increases a blocker's normal
 one-attacker capacity. Duplicate edges are never valid.
 
@@ -52,7 +53,10 @@ replacement. A merged or combined face with two such profiles stops at
 Optional `action.combat24.manaSources` lists mana activations in declaration
 order. `mana` specifies the exact six-lane debit. Without it, choices select
 among available lanes until the rest is forced. Life and mana amounts are
-locked; SBAs wait until declaration finishes. A failed or incomplete command
+locked; SBAs wait until declaration finishes. Band formation uses the
+pre-tap battlefield (508.1e). Optional enlist and exert choices and the
+price use the battlefield after attackers tap, before any mana activation
+(508.1f–i). A failed or incomplete command
 does not commit blocks, taps, or payments. On an illegal payment `keepMana`
 can retain independent tap-only mana activations under the shared 734 reversal
 contract. Exert remains the existing optional attack cost.
@@ -65,7 +69,8 @@ order. Trample checks lethal assignment using *all* simultaneous packets,
 before replacement and prevention. `trampleOverPlaneswalkers` also permits
 excess to the planeswalker's controller once total assignment to it reaches
 its loyalty. Deathtouch does not lower that threshold. If the planeswalker
-leaves combat, its former defending seat may receive excess; a former battle
+leaves combat, including when a departing source removes its planeswalker
+type, its former defending seat may receive excess; a former battle
 protector is not a substitute recipient. Changing control does not turn an
 old attack into an attack on the new controller. A Siege's controller can
 attack it; only its protector declares its blocks.

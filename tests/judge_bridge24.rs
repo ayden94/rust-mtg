@@ -148,6 +148,7 @@ fn failed_enlist_attack_restores_recruit_and_spending_protected_red_updates_hist
     let paid = run(&s, json!([attack, pass(0), pass(1)]), "applied");
     assert_eq!(paid["evaluated"][0]["front"]["power"], 6);
     assert_eq!(paid["state"]["players"][0]["mana"][3], 0);
+    assert!(paid["state"]["players"][0].get("battle23").is_none());
 }
 
 #[test]

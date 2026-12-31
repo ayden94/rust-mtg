@@ -817,19 +817,14 @@ pub(super) fn reconcile_control(tx: &mut Tx, before: &[Object]) -> Result<()> {
     for retained in field {
         tx.spend()?;
         let previous = field_object(before, retained.id)?;
+        // A departing source can remove a defender's type without changing control.
+        if defenders::changed(previous, &retained) {
+            defenders::remove_defender(&mut tx.game.combat, previous)?;
+        }
         if previous.controller != retained.controller {
             counter23::control_changed(tx.game.object_mut(retained.id)?);
             leave_combat(tx, retained.id);
             variant22::clear_bearer(&mut tx.game, retained.id);
-            if tx
-                .game
-                .combat
-                .attacks
-                .iter()
-                .any(|a| a.defender == Target::Object(retained.id))
-            {
-                defenders::remove_defender(&mut tx.game.combat, previous)?;
-            }
             tx.emit(
                 &["302.6", "506.4"],
                 "controlReverted",

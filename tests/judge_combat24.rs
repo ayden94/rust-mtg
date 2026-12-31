@@ -198,6 +198,9 @@ fn menace_and_blocker_limits_determine_whether_a_generic_block_is_feasible() {
 #[path = "judge_combat24/defenders.rs"]
 mod defenders;
 
+#[path = "judge_combat24/transitions.rs"]
+mod transitions;
+
 #[path = "judge_combat24/matching.rs"]
 mod matching;
 

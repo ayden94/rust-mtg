@@ -53,10 +53,10 @@ fn a_life_tax_can_be_declined_even_when_mandatory_attack_would_otherwise_be_feas
     for life in 1..=3 {
         let mut g = state("declareAttackers", vec![a.clone()]);
         g["players"][0]["life"] = json!(life);
-        assert_eq!(
-            run(&g, vec![attack(&[], player(1))])["state"]["players"][0]["life"],
-            life
-        );
+        let declined = run(&g, vec![attack(&[], player(1))]);
+        assert_eq!(declined["status"], "applied");
+        assert_eq!(declined["committed"], 1);
+        assert_eq!(declined["state"]["players"][0]["life"], life);
         let out = run(&g, vec![attack(&[1], player(1))]);
         if life < 2 {
             assert_eq!(out["rule"], "119.4");
