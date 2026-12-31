@@ -425,6 +425,11 @@ impl Game {
                     Modification::Copy(face) | Modification::ReplaceText(face) => {
                         validate_face(face)?;
                     }
+                    Modification::ReplaceSubtype { from, to }
+                        if from.trim().is_empty() || to.trim().is_empty() =>
+                    {
+                        return Err(invalid("subtypeReplacement"));
+                    }
                     _ => {}
                 }
             }

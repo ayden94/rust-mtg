@@ -127,6 +127,41 @@ fn invalid_qualified_hexproof_cannot_enter_through_a_layer() {
 }
 
 #[test]
+fn subtype_rewrite_cannot_turn_hexproof_into_an_empty_quality() {
+    let mut state = game();
+    state["objects"][1]["front"]["hexproofFrom"] = json!([{"subtype":"Knight"}]);
+    state["objects"][0]["front"]["subtypes"] = json!(["Knight"]);
+    let target = cast(json!({"object":2}));
+    assert_eq!(run(&state, json!([target]))["reason"], "illegalTarget");
+    for replacement in ["  ", "Wizard"] {
+        let change = json!({"replaceSubtype":{"from":"Knight","to":replacement}});
+        let command = apply(json!({"type":"modify","subject":{"object":2},"change":change}));
+        let mut imported = state.clone();
+        imported["layers"] =
+            json!([{"id":8,"timestamp":3,"selector":{"object":2},"changes":[change]}]);
+
+        let applied = run(&state, json!([command, target]));
+        let resumed = run(&imported, json!([target]));
+
+        if replacement == "Wizard" {
+            for out in [applied, resumed] {
+                assert_eq!(out["status"], "applied", "{out}");
+                assert_eq!(
+                    out["evaluated"][0]["front"]["hexproofFrom"][0]["subtype"],
+                    "Wizard"
+                );
+            }
+        } else {
+            assert_eq!(applied["committed"], 0);
+            assert_eq!(applied["events"], json!([]));
+            assert_eq!(applied["state"]["nextId"], 10);
+            assert_eq!(applied["reason"], "subtypeReplacement");
+            assert_eq!(resumed["reason"], "subtypeReplacement");
+        }
+    }
+}
+
+#[test]
 fn nonexistent_seat_is_an_illegal_target_not_a_malformed_game() {
     let state = game();
 
