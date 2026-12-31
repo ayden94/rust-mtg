@@ -118,6 +118,10 @@ fn proliferate(tx: &mut Tx, frame: &Frame, actor: Seat) -> Result<()> {
             (Change::Loyalty, s.loyalty),
             (Change::Defense, s.defense),
             (Change::Time, s.time),
+            (Change::Age, s.counter23.age),
+            (Change::Fade, s.counter23.fade),
+            (Change::Charge, s.counter23.charge),
+            (Change::Lore, s.counter23.lore),
         ];
         let target = Target::Object(o.id);
         if kinds.iter().any(|&(_, n)| n > 0)

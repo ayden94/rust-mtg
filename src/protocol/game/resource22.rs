@@ -441,6 +441,7 @@ fn resolve_waterbend(
         Debit::Paid(remaining) => remaining,
         _ => return Err(illegal("701.67a", "waterbendMana")),
     };
+    tx.spent_red(actor)?;
     signal(tx, actor)
 }
 

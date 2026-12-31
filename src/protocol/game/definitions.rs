@@ -18,6 +18,7 @@ pub enum Definition {
         permanents: Query,
     },
     Changeling {},
+    Devoid {},
     Subtypes {
         subtypes: Vec<String>,
     },
@@ -252,7 +253,7 @@ pub(super) fn validate(face: &Face) -> Result<()> {
                 }
                 claim(Colors)?;
             }
-            Definition::ColorsOf { .. } => claim(Colors)?,
+            Definition::ColorsOf { .. } | Definition::Devoid {} => claim(Colors)?,
             Definition::Changeling {}
             | Definition::Subtypes { .. }
             | Definition::CreatureTypesOf { .. } => claim(Subtypes)?,
@@ -284,7 +285,9 @@ pub(super) fn copied(face: &mut Face) -> Result<()> {
                 fixed.contains(&Power),
                 fixed.contains(&Toughness),
             ),
-            Definition::Colors { .. } | Definition::ColorsOf { .. } => !fixed.contains(&Colors),
+            Definition::Colors { .. } | Definition::ColorsOf { .. } | Definition::Devoid {} => {
+                !fixed.contains(&Colors)
+            }
             Definition::Changeling {}
             | Definition::Subtypes { .. }
             | Definition::CreatureTypesOf { .. } => !fixed.contains(&Subtypes),
@@ -324,19 +327,18 @@ pub(super) fn inspect(game: &Game, id: Id) -> Result<Face> {
         return Err(unsupported("604.3", "nonbattlefieldLayer"));
     }
     match card.zone {
-        Zone::Exile if card.status.face_down => return Ok(Face::default()),
+        Zone::Exile | Zone::Command if card.status.face_down => return Ok(Face::default()),
         Zone::Stack if card.status.face_down => {
-            return Ok(Face {
-                types: vec![Kind::Creature],
-                power: 2,
-                toughness: 2,
-                ..Face::default()
-            });
+            return Ok(origin23::masked(
+                card.status.origin23 == Some(origin23::History::Disguise),
+            ));
         }
         Zone::Stack => {
             if let Some(copy) = card.status.copy.take() {
                 card.front = *copy;
                 copied(&mut card.front)?;
+            } else if card.status.origin23 == Some(origin23::History::Prototype) {
+                origin23::prototype(&mut card.front)?;
             } else if card.status.transformed {
                 card.front = card.back.take().ok_or(Stop::InvalidState {
                     reason: "missingBackFace",
@@ -352,6 +354,9 @@ pub(super) fn inspect(game: &Game, id: Id) -> Result<Face> {
         card.front = objects21::printed(&card)?.into_owned();
     }
     if card.front.definitions.is_empty() {
+        if card.status.bestowed {
+            links23::bestow_face(&mut card.front);
+        }
         return Ok(card.front);
     }
     layers::inspect_card(game, card)

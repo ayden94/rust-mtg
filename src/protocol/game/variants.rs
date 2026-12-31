@@ -17,6 +17,7 @@ fn winners(game: &Game, seat: Seat) -> Result<Vec<Seat>> {
 }
 
 fn finish(tx: &mut Tx, rule: &'static str, outcome: Outcome) {
+    traits23::reveal_departing(tx, None);
     tx.emit(&["104.1", rule], "gameOver", json!({"outcome":outcome}));
     tx.game.outcome = Some(outcome);
 }
@@ -192,7 +193,7 @@ fn update_control(tx: &mut Tx, before: &[Object], mut retired: BTreeSet<Id>) -> 
                 }
                 retired.insert(object.id);
                 variant22::clear_bearer(&mut tx.game, object.id);
-                tx.game.object_mut(object.id)?.status.sick = true;
+                counter23::control_changed(tx.game.object_mut(object.id)?);
                 tx.emit(
                     &["800.4a", "506.4", "302.6"],
                     "controlReverted",
@@ -214,6 +215,7 @@ fn update_control(tx: &mut Tx, before: &[Object], mut retired: BTreeSet<Id>) -> 
 // The caller supplies the entire, already filtered batch. Concessions reach
 // this path directly and must not be filtered by cant_lose a second time.
 pub(super) fn leave(tx: &mut Tx, seats: &[Seat]) -> Result<()> {
+    traits23::reveal_departing(tx, Some(seats));
     let before = layers::evaluate(&tx.game)?;
     for &seat in seats {
         tx.spend()?;

@@ -36,6 +36,52 @@ pub struct Choices {
     divisions: Vec<Vec<u64>>,
 }
 
+pub(super) fn keyword_modes(a: &mut Ability, p: &Proposal, power: &price23::Power) -> Result<()> {
+    use price23::Power;
+    let s = a.selection.as_mut().ok_or(Stop::InvalidState {
+        reason: "missingModes",
+    })?;
+    if matches!(s.chooser, Some(Chooser::Opponent)) || s.repeat {
+        return Err(unsupported("700.2", "keywordModeChooser"));
+    }
+    let all = u8::try_from(s.modes.len()).map_err(|_| capacity())?;
+    match power {
+        Power::Entwine { cost } => {
+            s.min_modes = all;
+            s.max_modes = all;
+            a.mandatory.push(cost.clone());
+        }
+        Power::Escalate { cost } => {
+            let n = p.selection.as_ref().map_or(0, |c| c.modes.len());
+            if n == 0 || n > s.modes.len() {
+                return Err(illegal("702.120a", "modeCount"));
+            }
+            for _ in 1..n {
+                a.mandatory.push(cost.clone());
+            }
+        }
+        Power::Spree | Power::Tiered => {
+            if s.modes.iter().any(|m| m.cost.is_none()) {
+                return Err(Stop::InvalidState {
+                    reason: "missingModeCost",
+                });
+            }
+            s.min_modes = 1;
+            s.max_modes = if matches!(power, Power::Tiered) {
+                1
+            } else {
+                all
+            };
+        }
+        _ => {
+            return Err(Stop::InvalidState {
+                reason: "modalProfile",
+            })
+        }
+    }
+    Ok(())
+}
+
 mod permissions;
 pub use permissions::Permission;
 pub(super) use permissions::{casting_window, grant, land_access};
@@ -148,13 +194,7 @@ impl Context<'_> {
 // Non-battlefield activations require explicit zone permissions.
 
 pub(super) fn activation_zone(tx: &mut Tx, object: &Object, ability: &Ability) -> Result<()> {
-    let zones = ability
-        .selection
-        .as_ref()
-        .and_then(|s| s.activation_zones.as_ref());
-    if !zones.map_or(object.zone == Zone::Battlefield, |z| {
-        z.contains(&object.zone)
-    }) {
+    if !allows_activation_zone(ability, object.zone, Zone::Battlefield) {
         return Err(illegal("113.6b", "activationZone"));
     }
     if object.zone != Zone::Battlefield {
@@ -173,6 +213,14 @@ pub(super) fn activation_zone(tx: &mut Tx, object: &Object, ability: &Ability) -
         }
     }
     Ok(())
+}
+
+pub(super) fn allows_activation_zone(ability: &Ability, zone: Zone, default: Zone) -> bool {
+    ability
+        .selection
+        .as_ref()
+        .and_then(|s| s.activation_zones.as_ref())
+        .map_or(zone == default, |zones| zones.contains(&zone))
 }
 
 impl Announcement {
@@ -263,7 +311,7 @@ impl Announcement {
 
 // Slots are local to the printed clause, not the concatenated frame.
 // An omitted slot must never accidentally address the next clause.
-fn bind(tx: &mut Tx, effect: &mut Effect, slots: &[Option<usize>]) -> Result<bool> {
+pub(super) fn bind(tx: &mut Tx, effect: &mut Effect, slots: &[Option<usize>]) -> Result<bool> {
     let subject = |s: &mut Subject| -> Result<bool> {
         let Subject::Target(index) = s else {
             return Ok(true);

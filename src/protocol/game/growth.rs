@@ -191,6 +191,8 @@ fn take(request: &Request, fuel: &mut u64) -> Result<Value> {
     let mut state = edge(
         game.clone(),
         Command {
+            links23_random: Vec::new(),
+            cast23: Vec::new(),
             actor,
             action: Action::Check {},
             choices: Vec::new(),

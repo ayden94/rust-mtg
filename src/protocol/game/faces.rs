@@ -289,6 +289,7 @@ fn turn_up(
         cost.generic,
     ) {
         tx.game.player_mut(actor)?.mana = remaining;
+        tx.spent_red(actor)?;
         true
     } else {
         false

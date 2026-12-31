@@ -310,7 +310,8 @@ fn permanent_link(item: &Object, host: &Object) -> Result<bool> {
     Ok(allowed(Link {
         attachment,
         self_link: item.id == host.id,
-        item_creature: item.front.types.contains(&Kind::Creature),
+        item_creature: item.front.types.contains(&Kind::Creature)
+            && !active23::reconfigures(&item.front),
         host_creature: host.front.types.contains(&Kind::Creature),
         host_land: host.front.types.contains(&Kind::Land),
         enchanted,
@@ -447,7 +448,11 @@ pub fn attach(tx: &mut Tx, id: Id, host: Host) -> Result<()> {
         return Err(capacity());
     }
     status.attached_to = Some(host);
-    status.exempt_attachments = snapshot(item, host, &field);
+    status.active23.reconfigured = active23::reconfigures(&item.front);
+    if status.active23.reconfigured {
+        effects::permanents::update_combat(tx, item)?;
+    }
+    tx.game.object_mut(id)?.status.exempt_attachments = snapshot(item, host, &field);
     if let Some(previous) = old {
         unattached(tx, &field, item, previous, "701.3d")?;
     }
@@ -488,11 +493,38 @@ pub(super) fn unattached(
     settle::observe(tx, before, event)
 }
 
+fn clear_link(game: &mut Game, id: Id) -> Result<Option<Host>> {
+    let status = &mut game.object_mut(id)?.status;
+    let host = status.attached_to.take();
+    if host.is_some() {
+        status.bestowed = false;
+        status.active23.reconfigured = false;
+        status.exempt_attachments = None;
+        forget(game, id);
+    }
+    Ok(host)
+}
+
+// 702.26i–j: reappearing without the original host isn't a detachment
+// event. In particular, bestow ends before projecting the returning face.
+pub(super) fn phase_in(tx: &mut Tx, incoming: &[Id]) -> Result<()> {
+    for &id in incoming {
+        tx.spend()?;
+        let present = match tx.game.object(id)?.status.attached_to {
+            Some(Host::Player { player }) => tx.game.live(player),
+            Some(Host::Object(host)) => tx.game.objects.iter().any(|o| o.id == host),
+            None => continue,
+        };
+        if !present {
+            clear_link(&mut tx.game, id)?;
+        }
+    }
+    Ok(())
+}
+
 pub fn detach(tx: &mut Tx, before: &[Object], id: Id, rule: &'static str) -> Result<()> {
     if let Some(item) = before.iter().find(|o| o.id == id) {
-        if let Some(host) = tx.game.object_mut(id)?.status.attached_to.take() {
-            tx.game.object_mut(id)?.status.exempt_attachments = None;
-            forget(&mut tx.game, id);
+        if let Some(host) = clear_link(&mut tx.game, id)? {
             unattached(tx, before, item, host, rule)?;
         }
     }
@@ -597,6 +629,9 @@ pub fn check(game: &Game, item: &Object, field: &[Object]) -> Result<Check> {
         }
         if legal(game, field, item, host)? {
             return Ok(Check::Keep);
+        }
+        if item.status.bestowed {
+            return Ok(Check::Detach("702.103f"));
         }
         if !aura {
             return Ok(Check::Detach(match kind(&item.front) {

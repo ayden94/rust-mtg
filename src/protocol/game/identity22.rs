@@ -250,6 +250,12 @@ fn copy_front_spell(tx: &mut Tx, actor: Seat, original: Id) -> Result<()> {
     copy.status = Permanent {
         spell_copy: true,
         timestamp: zones::timestamp(&tx.game, id)?,
+        offspring_paid: copy.status.offspring_paid,
+        counter23: counter23::History {
+            x: copy.status.counter23.x,
+            impending: copy.status.counter23.impending,
+            ..counter23::History::default()
+        },
         ..Permanent::default()
     };
     frame.source = id;
@@ -509,7 +515,10 @@ pub(super) fn earth_returns(
             continue;
         }
         tx.game.waiting.push(Frame {
+            counter23: None,
+            battle23: None,
             pending_target: None,
+            cast23: None,
             battle_trigger: false,
             resources: Vec::new(),
             announced_x: None,

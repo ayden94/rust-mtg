@@ -1,6 +1,6 @@
 # Rust adjudicator delivery plan
 
-**In progress: M23.** The [ability ledger](rules/abilities702.tsv) records
+**Through M23.** The [ability ledger](rules/abilities702.tsv) records
 tested CR 702 interactions. The [action ledger](rules/actions701.tsv) separates
 working procedures from residual restrictions for each action. Use the
 [M18 execution baseline](rules/README.md#m18-execution-baseline) to find
@@ -50,13 +50,18 @@ shows which cases already have implementations and regression tests.
     exchanges, payments, token and discard replacements, regeneration,
     phase-specific events, face changes and variant actions. See
     [the input examples](docs/actions.md) for supported combinations.
-- [ ] **M23 — Keyword abilities (high).** Implement every CR 702 ability
-  and test its interactions with other abilities and state-based actions.
-  Recognizing a keyword name does not establish its behavior.
+- [x] **M23 — Keyword abilities (high).** Each of the 195 headings has an
+  executable profile and an observed CLI witness. The tests include mixed
+  interactions and state-based actions, not every pair of abilities or
+  every subclause. See the ledger for the restrictions on each profile.
   - [x] **M23a — Existing profiles and targeting.** Check the first 25
     [ability profiles](docs/abilities.md) against actual CLI outcomes.
     Extend player and qualified targeting and test strike and evasion
-    interactions. The other 170 headings still need execution evidence.
+    interactions.
+  - [x] **M23b — Shared transitions.** Connect 170 more profiles to cost,
+    activation, trigger, movement, combat, and layer processing. Exercise
+    combined costs, multiple trigger payloads, reentry, phasing, copying
+    and hidden views. Verify the selected [execution kernels](docs/verification.md).
 - [ ] **M24 — Combat (high).** Cover declaration costs, restrictions beyond
   the current descriptors, permission to block multiple attackers, trample
   over planeswalkers and combat involving battles.

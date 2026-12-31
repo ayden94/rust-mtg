@@ -20,6 +20,7 @@ pub enum Zone {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
+    Conspiracy,
     Creature,
     Artifact,
     Enchantment,
@@ -34,6 +35,9 @@ pub enum Kind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Keyword {
+    Storied,
+    CantCrew,
+    CantBeBeamedUp,
     SacrificeForColor,
     ExertOnAttack,
     StaticRegeneration,
@@ -68,6 +72,22 @@ pub enum Keyword {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Face {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub links23: Vec<super::links23::Profile>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub traits23: Option<super::traits23::Profile>,
+    #[serde(skip)]
+    pub cipher_links: Vec<Id>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cast23: Vec<super::cast23::KeywordAbility>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub counter23: Vec<super::counter23::Profile>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub battle23: Vec<super::battle23::Trait>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active23: Option<super::active23::Beam>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin23: Option<Box<super::origin23::Profile>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub as_transforms: Option<super::identity22::AsTransforms>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -149,6 +169,26 @@ impl Object {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Permanent {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub traits23: Option<super::traits23::Status>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub links23: Option<super::links23::Link>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub bestowed: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub offspring_paid: Vec<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub encoded_on: Option<Id>,
+    #[serde(skip_serializing_if = "super::counter23::History::empty")]
+    pub counter23: super::counter23::History,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub price23: Option<super::price23::Paid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin23: Option<super::origin23::History>,
+    #[serde(skip_serializing_if = "super::battle23::History::empty")]
+    pub battle23: super::battle23::History,
+    #[serde(skip_serializing_if = "super::active23::History::empty")]
+    pub active23: super::active23::History,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub spell_copy: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -239,6 +279,20 @@ pub struct Player {
     pub hexproof: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub shroud: bool,
+    #[serde(skip_serializing_if = "super::attachments::zero")]
+    pub counter23: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub traits23: Option<super::traits23::PlayerTraits>,
+    #[serde(skip_serializing_if = "super::attachments::zero")]
+    pub battle23: u64,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub enduring_story: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exhaust_turn: Option<u64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cant_cycle: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub price23: Option<super::price23::History>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub double_tokens_of_type: Option<Kind>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -317,9 +371,15 @@ pub struct ResolutionState {
     pub clash_winner: std::cell::Cell<Option<Seat>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Frame {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cast23: Option<Box<super::cast23::Triggered>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counter23: Option<super::counter23::Pending>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battle23: Option<super::battle23::Pending>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub battle_trigger: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -367,6 +427,8 @@ pub struct Frame {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Combat {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub battle23: Vec<Block>,
     #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub attacking_nothing: std::collections::BTreeSet<Id>,
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -384,6 +446,8 @@ pub struct Combat {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Attack {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battle23: Option<super::battle23::Declaration>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub exert: bool,
     pub attacker: Id,
@@ -416,6 +480,10 @@ pub struct OutsideCard {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Game {
+    #[serde(default, skip_serializing_if = "super::cast23::History::empty")]
+    pub cast23: super::cast23::History,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traits23: Option<super::traits23::Cycle>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outside_cards: Option<Vec<OutsideCard>>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

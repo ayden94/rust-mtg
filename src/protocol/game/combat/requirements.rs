@@ -41,7 +41,14 @@ pub(super) fn check(
                     if *blocker == b.id && *attacker == a.id)
                 })
                 .count();
-            let score = usize::from(has(b, Keyword::MustBlock)) + specific;
+            let provoked = tx
+                .game
+                .combat
+                .battle23
+                .iter()
+                .filter(|r| r.blocker == b.id && r.attacker == a.id)
+                .count();
+            let score = usize::from(has(b, Keyword::MustBlock)) + specific + provoked;
             if declared.get(&b.id) == Some(&a.id) {
                 proposed += score;
             }

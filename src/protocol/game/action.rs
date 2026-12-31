@@ -5,6 +5,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Command {
+    #[serde(default)]
+    pub links23_random: Vec<Vec<usize>>,
+    #[serde(default)]
+    pub cast23: Vec<Proposal>,
     pub actor: Seat,
     pub action: Action,
     #[serde(default)]
@@ -16,6 +20,16 @@ pub struct Command {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Action {
+    Traits23 {
+        instruction: super::traits23::Special,
+    },
+    Origin23 {
+        card: Id,
+        proposal: Box<Proposal>,
+    },
+    PassWithCast {
+        proposal: Box<Proposal>,
+    },
     Face {
         instruction: Box<super::faces::Instruction>,
     },
@@ -68,6 +82,8 @@ pub enum Action {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Hit {
+    #[serde(default)]
+    pub chooser: Option<Seat>,
     pub source: Id,
     pub victim: Target,
     pub amount: u64,

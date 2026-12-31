@@ -80,6 +80,8 @@ fn check(request: &Request, fuel: &mut u64) -> Result<Value> {
     let mut resolutions = 0usize;
     for actor in initial.apnap() {
         let command = Command {
+            links23_random: Vec::new(),
+            cast23: Vec::new(),
             actor,
             action: Action::Pass {},
             choices: Vec::new(),

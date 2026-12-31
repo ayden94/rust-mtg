@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum TargetKind {
+    ArtifactCreature,
     #[default]
     Any,
     Creature,
@@ -13,7 +14,9 @@ pub enum TargetKind {
     Opponent,
     Spell,
     GraveyardCard,
+    OwnSpiritAtMost(u64),
     ControlledLand,
+    OtherControlledCreature,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -32,6 +35,14 @@ pub struct Cost {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum SpecialCost {
+    Conspire,
+    Casualty {
+        power: i64,
+    },
+    #[serde(skip_deserializing)]
+    Active23 {
+        payment: Box<super::active23::Payment>,
+    },
     Discard {
         kind: Kind,
     },
@@ -58,6 +69,14 @@ pub enum SpecialCost {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Ability {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub price23: Vec<super::price23::Power>,
+    #[serde(skip)]
+    pub offering23: Vec<super::hidden22::ManaCost>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub battle23: Option<super::battle23::Activation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active23: Option<super::active23::Profile>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub loyalty_debit: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -82,6 +101,21 @@ pub struct Ability {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Proposal {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub teamwork: Option<Vec<Id>>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub bestow: bool,
+    /// Index of the paid keyword instance, repeated for each replicate payment.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cast23: Vec<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub price23: Option<super::price23::Choices>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin23: Option<super::origin23::Choice>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub battle23: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active23: Option<super::active23::Choice>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub mutate: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -112,6 +146,13 @@ pub struct Proposal {
 impl Proposal {
     pub(super) fn only_back_face(&self) -> bool {
         self.back_face
+            && self.teamwork.is_none()
+            && !self.bestow
+            && self.cast23.is_empty()
+            && self.price23.is_none()
+            && self.origin23.is_none()
+            && self.battle23.is_none()
+            && self.active23.is_none()
             && !self.mutate
             && self.half.is_none()
             && !self.airbend
@@ -134,6 +175,7 @@ impl Proposal {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub enum Subject {
+    SoulbondPartner,
     BlightedCreature,
     AmassedArmy,
     ClashWinner,
@@ -151,6 +193,10 @@ pub enum Subject {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Change {
+    Age,
+    Fade,
+    Charge,
+    Lore,
     Mill,
     Time,
     GainLife,
@@ -204,6 +250,20 @@ pub struct RetargetInstruction {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Effect {
+    AdvanceSpeed {},
+    SolveCase {},
+    Links23 {
+        instruction: Box<super::links23::Instruction>,
+    },
+    Price23 {
+        instruction: Box<super::price23::Instruction>,
+    },
+    Origin23 {
+        instruction: super::origin23::Instruction,
+    },
+    Active23 {
+        instruction: Box<super::active23::Work>,
+    },
     Lib22 {
         instruction: Box<super::lib22::Instruction>,
     },
@@ -385,6 +445,9 @@ pub enum Effect {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Selector {
+    Sector(super::traits23::Sector),
+    Paired(bool),
+    Active23(super::active23::Marker),
     Transformed(bool),
     AssimilatedWith { source: Id, link: u16 },
     All,
@@ -402,6 +465,7 @@ pub enum Selector {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Modification {
+    CipherLink(Id),
     BorgArtifactCreature,
     Copy(Box<Face>),
     Control(Seat),
@@ -467,6 +531,18 @@ pub struct Replacement {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Signal {
+    ResolvedToGraveyard,
+    Exploited,
+    GaveGift,
+    Mentored,
+    Trained,
+    Boasted,
+    Firebent,
+    Cycled,
+    CycledOrDiscarded,
+    Crews,
+    BecomesCrewed,
+    Saddles,
     BecomesUnattached,
     BecomesTapped,
     BecomesUntapped,

@@ -196,7 +196,10 @@ fn signal(tx: &mut Tx, actor: Seat, event: Signal, object: Option<Id>) -> Result
 
 fn queue(tx: &mut Tx, actor: Seat, source: Id, effects: Vec<Effect>, rule: &'static str) {
     tx.game.waiting.push(Frame {
+        counter23: None,
+        battle23: None,
         pending_target: None,
+        cast23: None,
         battle_trigger: false,
         resources: Vec::new(),
         announced_x: None,

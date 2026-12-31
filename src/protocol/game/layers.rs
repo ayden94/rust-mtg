@@ -35,9 +35,10 @@ fn layer(change: &Modification) -> Layer {
             Layer::Types
         }
         Modification::SetColors(_) => Layer::Colors,
-        Modification::Grant(_) | Modification::Remove(_) | Modification::LoseAbilities => {
-            Layer::Abilities
-        }
+        Modification::Grant(_)
+        | Modification::Remove(_)
+        | Modification::LoseAbilities
+        | Modification::CipherLink(_) => Layer::Abilities,
         Modification::Define { .. } => Layer::Define,
         Modification::Set { .. } | Modification::SetPower(_) | Modification::SetToughness(_) => {
             Layer::Set
@@ -49,6 +50,15 @@ fn layer(change: &Modification) -> Layer {
 
 pub(super) fn selects(selector: &Selector, object: &Object) -> bool {
     match selector {
+        Selector::Sector(sector) => object
+            .status
+            .traits23
+            .as_ref()
+            .is_some_and(|s| s.sector == Some(*sector)),
+        Selector::Paired(paired) => {
+            matches!(object.status.links23, Some(links23::Link::Paired { .. })) == *paired
+        }
+        Selector::Active23(marker) => marker.matches(&object.status.active23),
         Selector::Transformed(expected) => {
             crate::judge_faces22::transformed(
                 object.zone == Zone::Battlefield,
@@ -97,7 +107,7 @@ fn rewrite(value: &mut Value, from: &str, to: &str, marks: &mut Vec<bool>) {
         Value::Object(fields) => {
             for (key, child) in fields.iter_mut() {
                 match key.as_str() {
-                    "subtype" | "addSubtype" => word(child, from, to, marks),
+                    "subtype" | "addSubtype" | "bandsWithOther" => word(child, from, to, marks),
                     "replaceSubtype" => {
                         for field in ["from", "to"] {
                             word(&mut child[field], from, to, marks);
@@ -205,16 +215,23 @@ impl Field {
                     }
                     Modification::Control(s) => object.controller = Some(*s),
                     Modification::ReplaceText(text) => {
+                        face.traits23.clone_from(&text.traits23);
+                        face.links23.clone_from(&text.links23);
+                        face.cast23.clone_from(&text.cast23);
+                        face.battle23.clone_from(&text.battle23);
+                        face.active23.clone_from(&text.active23);
                         face.keywords.clone_from(&text.keywords);
                         face.hexproof_from.clone_from(&text.hexproof_from);
                         face.protection.clone_from(&text.protection);
                         face.enchant.clone_from(&text.enchant);
                         face.abilities.clone_from(&text.abilities);
                         face.triggers.clone_from(&text.triggers);
+                        face.counter23.clone_from(&text.counter23);
                         face.spell.clone_from(&text.spell);
                         face.mana_lane = text.mana_lane;
                         face.morph.clone_from(&text.morph);
                         face.disguise.clone_from(&text.disguise);
+                        face.origin23.clone_from(&text.origin23);
                         face.as_transforms.clone_from(&text.as_transforms);
                         face.grants_protection.clone_from(&text.grants_protection);
                         face.mutate.clone_from(&text.mutate);
@@ -253,6 +270,7 @@ impl Field {
                     }
                     Modification::SetColors(colors) => face.colors.clone_from(colors),
                     Modification::Grant(k) => insert(&mut face.keywords, *k),
+                    Modification::CipherLink(card) => insert(&mut face.cipher_links, *card),
                     Modification::Remove(k) => {
                         face.keywords.retain(|x| x != k);
                         if *k == Keyword::Hexproof {
@@ -364,10 +382,20 @@ fn project(game: &Game, through: Layer, inspect: Option<Object>) -> Result<Vec<O
     let mut objects: Vec<_> = game
         .objects
         .iter()
-        .filter(|o| o.zone == Zone::Battlefield)
+        .filter(|o| o.zone == Zone::Battlefield && !traits23::phased_out(o))
         .cloned()
         .collect();
     for o in &mut objects {
+        if o.status.active23.reconfigured && o.status.attached_to.is_some() {
+            effects.push(LayerEffect {
+                id: o.id,
+                timestamp: o.status.timestamp,
+                source: None,
+                selector: Selector::Object(o.id),
+                changes: vec![Modification::RemoveType(Kind::Creature)],
+                until_end: false,
+            });
+        }
         if let Some(mate) = &o.status.melded {
             // Project the designation without moving it between physical cards.
             o.commander |= mate.commander;
@@ -388,6 +416,9 @@ fn project(game: &Game, through: Layer, inspect: Option<Object>) -> Result<Vec<O
                 })?
                 .clone();
             o.front.mana_value = mana_value;
+        }
+        if o.status.origin23 == Some(origin23::History::Prototype) {
+            origin23::prototype(&mut o.front)?;
         }
         if o.status.transformed {
             o.front = o.back.clone().ok_or(Stop::InvalidState {
@@ -411,6 +442,18 @@ fn project(game: &Game, through: Layer, inspect: Option<Object>) -> Result<Vec<O
                 source: None,
                 selector: Selector::Object(o.id),
                 changes: vec![Modification::Copy(Box::new(merge.face(&o.front)?))],
+                until_end: false,
+            });
+        }
+    }
+    for card in game.objects.iter().filter(|o| o.zone == Zone::Exile) {
+        if let Some(host) = card.status.encoded_on {
+            effects.push(LayerEffect {
+                id: card.id,
+                timestamp: card.status.timestamp,
+                source: None,
+                selector: Selector::Object(host),
+                changes: vec![Modification::CipherLink(card.id)],
                 until_end: false,
             });
         }
@@ -440,8 +483,49 @@ fn project(game: &Game, through: Layer, inspect: Option<Object>) -> Result<Vec<O
         Layer::Adjust,
         Layer::Switch,
     ] {
+        if part == Layer::Types || part == Layer::Abilities {
+            if part == Layer::Abilities {
+                traits23::agendas(game, &mut field.objects);
+            }
+            for object in &mut field.objects {
+                traits23::project(game, object, part == Layer::Types)?;
+            }
+        }
         if matches!(part, Layer::Types | Layer::Colors | Layer::Define) {
             field.define(game, part, &mut budget)?;
+        }
+        if part == Layer::Types {
+            for o in &mut field.objects {
+                if o.status.bestowed {
+                    links23::bestow_face(&mut o.front);
+                }
+            }
+        }
+        if part == Layer::Types {
+            for o in &mut field.objects {
+                if o.zone == Zone::Battlefield && counter23::impending(o) {
+                    o.front.types.retain(|k| *k != Kind::Creature);
+                    o.front.subtypes.retain(|s| creature_subtype(s).is_none());
+                }
+            }
+        }
+        if part == Layer::Abilities {
+            for o in &mut field.objects {
+                for ability in &o.front.counter23 {
+                    if let counter23::Profile::Backup { below, .. } = ability {
+                        for &keyword in below {
+                            insert(&mut o.front.keywords, keyword);
+                        }
+                    }
+                }
+            }
+        }
+        if part == Layer::Abilities {
+            for o in &mut field.objects {
+                if o.zone == Zone::Battlefield {
+                    origin23::grant(o);
+                }
+            }
         }
         let mut pending: Vec<_> = field
             .effects
@@ -467,17 +551,10 @@ fn project(game: &Game, through: Layer, inspect: Option<Object>) -> Result<Vec<O
         if part == Layer::Copy {
             for (i, o) in field.objects.iter_mut().enumerate() {
                 if o.zone == Zone::Battlefield && o.status.face_down {
-                    o.front = Face {
-                        keywords: if o.status.concealed == Some(hidden22::Origin::Cloak) {
-                            vec![Keyword::WardTwo]
-                        } else {
-                            Vec::new()
-                        },
-                        types: vec![Kind::Creature],
-                        power: 2,
-                        toughness: 2,
-                        ..Face::default()
-                    };
+                    o.front = origin23::masked(
+                        o.status.concealed == Some(hidden22::Origin::Cloak)
+                            || o.status.origin23 == Some(origin23::History::Disguise),
+                    );
                     field.silenced[i] = true;
                 }
             }

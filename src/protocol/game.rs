@@ -1,13 +1,17 @@
 //! Trusted adjudication snapshots. The input is not a player's private view.
 mod action;
 mod actions;
+mod active23;
 mod admission;
 mod attachments;
+mod battle23;
+mod cast23;
 mod casting;
 mod changes;
 mod choices22;
 mod combat;
 mod construction;
+mod counter23;
 mod defenders;
 mod definitions;
 mod effects;
@@ -21,10 +25,13 @@ mod identity22;
 mod keywords;
 mod layers;
 mod lib22;
+mod links23;
 mod mechanics;
 mod model;
 mod modes;
 mod objects21;
+mod origin23;
+mod price23;
 mod priority;
 mod program;
 mod random;
@@ -36,6 +43,7 @@ mod shields;
 mod shortcut;
 mod status22;
 mod team;
+mod traits23;
 mod transaction;
 mod triggers;
 mod turns;
@@ -66,6 +74,8 @@ impl Tx {
     fn stage(game: &Game, choices: Vec<usize>, fuel: u64) -> Self {
         Self {
             game: game.clone(),
+            links23_random: Default::default(),
+            cast23: Default::default(),
             events: Vec::new(),
             choices: choices.into(),
             fuel,
@@ -80,6 +90,7 @@ impl Tx {
             deferred_detach: Vec::new(),
             irreversible: false,
             disclosures: Vec::new(),
+            origin23: None,
         }
     }
 
@@ -87,8 +98,13 @@ impl Tx {
         if self.game.outcome.is_none() {
             settle::stabilize(self)?;
         }
-        if !self.choices.is_empty() {
+        if !self.choices.is_empty() || !self.cast23.is_empty() {
             return Err(illegal("101.4", "unusedChoices"));
+        }
+        if !self.links23_random.is_empty() {
+            return Err(Stop::InvalidRequest {
+                reason: "unusedHideawayPermutation",
+            });
         }
         self.game.validate()
     }
@@ -160,17 +176,24 @@ impl Tx {
 
 fn execute_action(before: Game, command: Command, fuel: &mut u64) -> Receipt<Game, Event, Stop> {
     let Command {
+        cast23,
         action,
         actor,
         choices,
         keep_mana,
+        links23_random,
     } = command;
     let paying = matches!(
         action,
-        Action::Cast { .. } | Action::Play { .. } | Action::Activate { .. }
+        Action::Cast { .. }
+            | Action::Play { .. }
+            | Action::Activate { .. }
+            | Action::Origin23 { .. }
     ) || matches!(&action, Action::Face { instruction }
             if matches!(**instruction, faces::Instruction::TurnUpPaid { .. }));
     let mut tx = Tx::stage(&before, choices, *fuel);
+    tx.links23_random = links23_random.into();
+    tx.cast23 = cast23.into();
     let proposal = priority::apply(&mut tx, actor, action);
     let reversible_payment = paying && matches!(proposal, Err(Stop::Illegal { .. }));
     let decision = proposal.and_then(|()| tx.conclude());
@@ -239,6 +262,8 @@ fn adjudicate(request: Request) -> Result<Value> {
                 || matches!(
                     command.action,
                     Action::Pass {}
+                        | Action::PassWithCast { .. }
+                        | Action::Origin23 { .. }
                         | Action::Cast { .. }
                         | Action::Play { .. }
                         | Action::Face { .. }

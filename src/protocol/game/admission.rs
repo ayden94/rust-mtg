@@ -51,6 +51,25 @@ pub(super) fn validate_face(face: &Face) -> Result<()> {
     }) {
         return Err(invalid("hexproofQuality"));
     }
+    if face.cast23.iter().any(|k| {
+        matches!(
+            k,
+            cast23::KeywordAbility::Ripple(_) | cast23::KeywordAbility::Paradigm
+        )
+    }) && face.name.is_empty()
+    {
+        return Err(invalid("keywordNeedsName"));
+    }
+    counter23::validate(face)?;
+    if face.spell.as_ref().is_some_and(|a| a.battle23.is_some()) {
+        return Err(invalid("combatActivationOnSpell"));
+    }
+    if face.battle23.len() > 1024 {
+        return Err(capacity());
+    }
+    if face.spell.as_ref().is_some_and(|a| a.active23.is_some()) {
+        return Err(invalid("activatedKeywordOnSpell"));
+    }
     if face.lights.as_ref().is_some_and(|lights| {
         lights.iter().any(|d| !(1..=6).contains(d))
             || lights.iter().collect::<HashSet<_>>().len() != lights.len()
@@ -79,6 +98,15 @@ pub(super) fn validate_face(face: &Face) -> Result<()> {
 
 impl Game {
     pub fn validate(&self) -> Result<()> {
+        if self.players.iter().any(|p| {
+            p.traits23.as_ref().is_some_and(|s| {
+                s.speed > 4
+                    || s.speed_trigger_turn
+                        .is_some_and(|t| t == 0 || t > self.turn)
+            })
+        }) {
+            return Err(invalid("speedHistory"));
+        }
         if !(2..=8).contains(&self.players.len()) || self.turn == 0 || self.next_id == 0 {
             return Err(invalid("playersOrTurn"));
         }
@@ -141,6 +169,7 @@ impl Game {
                 return Err(invalid("objectIdentity"));
             }
             self.player(object.owner)?;
+            links23::validate(self, object)?;
             if let Some(super::attachments::Host::Player { player }) = object.status.attached_to {
                 self.player(player)?;
             }
@@ -179,7 +208,6 @@ impl Game {
                 && (object.zone != Zone::Stack
                     || object.commander
                     || object.token
-                    || object.back.is_none()
                     || object.status.face_down
                     || object.status.transformed
                     || object.status.copy.is_some())
@@ -246,7 +274,22 @@ impl Game {
             {
                 return Err(invalid("timeOrLoyalty"));
             }
-            let controlled = matches!(object.zone, Zone::Battlefield | Zone::Stack);
+            let conspiracy = object.front.types.contains(&Kind::Conspiracy);
+            if conspiracy
+                && (object.zone != Zone::Command || object.controller != Some(object.owner))
+            {
+                return Err(invalid("conspiracyZoneOrController"));
+            }
+            let controlled = conspiracy || matches!(object.zone, Zone::Battlefield | Zone::Stack);
+            let history = &object.status.counter23;
+            if (!controlled && !history.empty())
+                || history.colors > 5
+                || history
+                    .entered
+                    .is_some_and(|turn| turn == 0 || turn > self.turn)
+            {
+                return Err(invalid("keywordHistory"));
+            }
             if object.controller.is_some() != controlled
                 || object.controller.is_some_and(|seat| !self.live(seat))
                 || (object.status.transformed && object.back.is_none())
@@ -279,6 +322,8 @@ impl Game {
                 return Err(invalid("unexpectedHalf"));
             }
             status22::validate(self, object)?;
+            origin23::validate(object, self.turn)?;
+            object.status.active23.validate(self, object)?;
             if let Some(back) = &object.back {
                 validate_face(back)?;
             }
@@ -315,6 +360,19 @@ impl Game {
             return Err(capacity());
         }
         for frame in self.stack.iter().chain(&self.waiting) {
+            if (frame.cast23.is_some() || frame.counter23.is_some())
+                && (frame.spell
+                    || frame.source == 0
+                    || frame.source >= self.next_id
+                    || frame.battle23.is_some())
+                || frame.cast23.is_some()
+                    && (frame.counter23.is_some()
+                        || !frame.targets.is_empty()
+                        || frame.pending_target.is_some()
+                        || !frame.effects.is_empty())
+            {
+                return Err(invalid("keywordTriggerFrame"));
+            }
             if !frame.related_components.is_empty() {
                 let mut previous = frame.related.ok_or_else(|| invalid("relatedIdentity"))?;
                 for &id in &frame.related_components {
@@ -460,6 +518,7 @@ impl Game {
         }
         shields::validate(self)?;
         defenders::validate(self)?;
+        battle23::validate(self)?;
         entry::validate(self)?;
         identity22::validate_replacements(self)?;
         variant22::validate(self)?;
