@@ -418,8 +418,14 @@ impl Game {
                 return Err(invalid("layer"));
             }
             for change in &layer.changes {
-                if let Modification::Control(seat) = change {
-                    self.player(*seat)?;
+                match change {
+                    Modification::Control(seat) => {
+                        self.player(*seat)?;
+                    }
+                    Modification::Copy(face) | Modification::ReplaceText(face) => {
+                        validate_face(face)?;
+                    }
+                    _ => {}
                 }
             }
         }

@@ -3,7 +3,7 @@ id	heading	clauses	witness	observations	scope_and_residuals
 702.3	Defender	abc	judge_combat::defender_overrides_haste_and_a_requirement_to_attack	attackersDeclared,!ineligibleAttacker	Defender bars even a hasty required attacker; no printed exceptions.
 702.4	Double Strike	abcde	judge_combat::second_damage_uses_first_step_history_and_current_double_strike	combatDamageAssigned	Current double strike permits a second assignment after first strike.
 702.5	Enchant	abcd	judge_link21::player_aura_distinguishes_seat_from_object_and_falls_off_on_exit	attached	A player host survives resolution but not departure; one enchant predicate.
-702.6	Equip	abcde	judge_attachments::equip_rechecks_control_on_resolution_but_not_while_attached	attached	Equip a controlled Knight, not a planeswalker; control rechecked at resolution.
+702.6	Equip	abcde	judge_attachments::equip_rechecks_control_on_resolution_but_not_while_attached	attached	Equip a controlled Knight, reject a non-Knight and recheck control at resolution; no equip planeswalker.
 702.7	First Strike	abcd	judge_combat::second_damage_uses_first_step_history_and_current_double_strike	combatDamageAssigned	A second instance of first strike does not enable another hit.
 702.8	Flash	ab	judge_casting::missing_cost_is_unpayable_and_noninstant_requires_main_phase	cast	Flash changes timing, not affordability or zone access.
 702.9	Flying	abc	judge_combat::flying_and_menace_require_two_eligible_blockers	blockersDeclared,!ineligibleBlock	Ground blocker cannot complete a legal pair against a flyer.

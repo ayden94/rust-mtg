@@ -559,6 +559,19 @@ fn relocate_inner(
         Vec::new()
     };
     let before = group_before.unwrap_or(&snapshot);
+    if from != Zone::Battlefield
+        && (tx
+            .game
+            .stack
+            .iter()
+            .chain(&tx.game.waiting)
+            .any(|f| !f.spell && f.source == id)
+            || tx.game.delayed.iter().any(|d| d.source == id))
+    {
+        let mut last = tx.game.objects[index].clone();
+        last.front = definitions::inspect(&tx.game, id)?;
+        remember_departure(tx, &last, last.controller.unwrap_or(owner));
+    }
     let new_id = tx.game.allocate()?;
     if tx.game.objects[index].status.melded.is_some()
         && !tx.game.objects[index].status.earthbent.is_empty()

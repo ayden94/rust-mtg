@@ -43,6 +43,89 @@ fn apply(effect: Value) -> Value {
     json!({"actor":0,"action":{"type":"apply","effects":[effect]}})
 }
 
+fn off_field(zone: &str, definition: Value) -> (Value, Value) {
+    let mut state = game();
+    state["objects"][0] = json!({"id":1,"card":1,"owner":0,"zone":zone,
+        "front":{"types":["creature"],"power":2,"toughness":2,"definitions":[definition],
+        "abilities":[{"cost":{},"selection":{"activationZones":[zone],
+            "groups":[{"kind":"creature","min":1,"max":1}]},
+            "effects":[{"type":"tap","subject":{"target":0}}]}]}});
+    state["objects"][1]["front"]["hexproofFrom"] = json!([{"color":3}]);
+    let activate = json!({"actor":0,"action":{"type":"activate","source":1,"ability":0,
+        "proposal":{"selection":{},"targets":[{"object":2}]}}});
+    (state, activate)
+}
+
+#[test]
+fn qualified_hexproof_uses_defined_not_printed_color_in_each_activation_zone() {
+    for zone in ["graveyard", "hand", "exile", "command"] {
+        let (mut state, activate) = off_field(zone, json!({"kind":"colors","colors":[3]}));
+        let denied = run(&state, json!([activate]));
+        assert_eq!(denied["reason"], "illegalTarget", "{denied}");
+        assert_eq!(denied["committed"], 0);
+        assert_eq!(denied["events"], json!([]));
+
+        state["objects"][0]["front"]["colors"] = json!([3]);
+        state["objects"][0]["front"]["definitions"][0]["colors"] = json!([1]);
+        let out = run(&state, json!([activate, pass(0), pass(1)]));
+
+        assert_eq!(out["status"], "applied", "{out}");
+        assert_eq!(out["evaluated"][0]["status"]["tapped"], true);
+    }
+}
+
+#[test]
+fn ability_rechecks_live_color_or_freezes_it_at_graveyard_departure() {
+    let (state, activate) = off_field(
+        "graveyard",
+        json!({"kind":"colorsOf","permanents":{"selector":{"object":2}}}),
+    );
+    // A color-setting layer runs after the color definitions. Change the
+    // definition itself so the reference reads the new color in layer 5.
+    let paint = |color| {
+        apply(json!({"type":"modify","subject":{"object":2},
+        "change":{"replaceText":{"definitions":[{"kind":"colors","colors":[color]}],
+            "hexproofFrom":[{"color":3}]}}}))
+    };
+    let leave = apply(json!({"type":"move","subject":{"object":1},"zone":"exile"}));
+    for (actions, tapped) in [
+        (json!([activate, paint(3), pass(0), pass(1)]), false),
+        (
+            json!([activate, paint(3), leave, paint(1), pass(0), pass(1)]),
+            false,
+        ),
+        (json!([activate, leave, paint(3), pass(0), pass(1)]), true),
+    ] {
+        let out = run(&state, actions);
+
+        assert_eq!(out["status"], "applied", "{out}");
+        assert_eq!(out["evaluated"][0]["status"]["tapped"], tapped);
+    }
+}
+
+#[test]
+fn invalid_qualified_hexproof_cannot_enter_through_a_layer() {
+    for kind in ["copy", "replaceText"] {
+        for bad in [json!({"color":5}), json!({"subtype":"  "})] {
+            let change = json!({(kind):{"types":["creature"],"toughness":2,"hexproofFrom":[bad]}});
+            let command = apply(json!({"type":"modify","subject":{"object":2},"change":change}));
+            let mut state = game();
+
+            let out = run(&state, json!([command]));
+
+            assert_eq!(out["reason"], "hexproofQuality", "{out}");
+            assert_eq!(out["committed"], 0);
+            assert_eq!(out["state"]["nextId"], 10);
+            assert_eq!(out["events"], json!([]));
+            state["layers"] =
+                json!([{"id":8,"timestamp":3,"selector":{"object":2},"changes":[change]}]);
+            let imported = run(&state, json!([]));
+            assert_eq!(imported["status"], "invalidState");
+            assert_eq!(imported["reason"], "hexproofQuality");
+        }
+    }
+}
+
 #[test]
 fn nonexistent_seat_is_an_illegal_target_not_a_malformed_game() {
     let state = game();
