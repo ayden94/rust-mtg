@@ -117,6 +117,7 @@ pub(in crate::protocol::game) fn fuse(card: &Object) -> Result<Face> {
 
 pub(super) fn trigger(event: Signal, effect: Effect) -> Trigger {
     Trigger {
+        teams26: None,
         target: None,
         into: None,
         condition: None,

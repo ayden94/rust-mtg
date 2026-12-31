@@ -141,6 +141,7 @@ fn replay(request: &Shortcut, end: &Endpoint, fuel: &mut u64) -> Result<Game> {
     let check = Command {
         links23_random: Vec::new(),
         cast23: Vec::new(),
+        marker: None,
         actor: cycle.proposer,
         action: Action::Check {},
         choices: Vec::new(),
@@ -202,11 +203,23 @@ fn replay(request: &Shortcut, end: &Endpoint, fuel: &mut u64) -> Result<Game> {
     checkpoint.ok_or_else(|| illegal("733.2b", "invalidCheckpoint"))
 }
 
+pub(super) fn check_stack(game: &Game) -> Result<()> {
+    if seats26::melee(game) {
+        return Err(unsupported("807.5", "multipleStackShortcut"));
+    }
+    if formats26::drafting(game) {
+        return Err(unsupported("905.2a", "draftShortcut"));
+    }
+    Ok(())
+}
+
 fn take(request: &Shortcut, fuel: &mut u64) -> Result<Value> {
     let game = &request.state;
     let cycle = &request.proposal;
+    check_stack(game)?;
     game.validate()?;
-    if game.priority != cycle.proposer
+    if !game.live(cycle.proposer)
+        || !game.same_side(game.priority, cycle.proposer)
         || game.outcome.is_some()
         || game.waiting_for_turn_action()
         || game.apnap().len() < 2
@@ -238,7 +251,7 @@ fn take(request: &Shortcut, fuel: &mut u64) -> Result<Value> {
             response["actor"] = json!(actor);
         }
         (Some(actor), Some(command)) => {
-            if command.actor != actor || checkpoint.priority != actor {
+            if command.actor != actor || !checkpoint.same_side(checkpoint.priority, actor) {
                 return Err(illegal("733.2c", "wrongIntervenor"));
             }
             priority_action(command)?;
@@ -276,7 +289,7 @@ pub(super) fn execute(input: Value) -> std::result::Result<Value, Value> {
     if request.version != 8
         || request.operation != "shortcut"
         || request.proposal.actions.len() > 1024
-        || request.responses.len() > 7
+        || request.responses.len() >= MAX_SEATS
     {
         return Err(json!({"version":8,"status":"invalidRequest","reason":"operationOrSize"}));
     }

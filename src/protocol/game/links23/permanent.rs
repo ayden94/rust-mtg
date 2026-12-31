@@ -91,7 +91,7 @@ pub(super) fn exploit(tx: &mut Tx, frame: &Frame) -> Result<()> {
                 for p in &source.front.links23 {
                     if let Profile::Exploit { effects } = p {
                         if !effects.is_empty() {
-                            enqueue(tx, source, &event, None, effects.clone());
+                            enqueue(tx, source, &event, None, effects.clone())?;
                         }
                     }
                 }

@@ -32,6 +32,7 @@ pub(super) fn timestamp(game: &Game, fresh: Id) -> Result<u64> {
         .iter()
         .map(objects21::latest)
         .chain(game.layers.iter().map(|e| e.timestamp))
+        .chain(formats26::latest(game))
         .max()
         .unwrap_or(0);
     Ok(fresh.max(latest.checked_add(1).ok_or_else(capacity)?))

@@ -38,7 +38,8 @@ pub(super) fn observe_batch(
 
 fn ordinary(tx: &mut Tx, field: &[Object], occurrence: &Occurrence) -> Result<()> {
     let object = trigger_object(occurrence);
-    for source in field {
+    let command = formats26::listeners(&tx.game)?;
+    for source in field.iter().chain(&command) {
         tx.spend()?;
         let controller = source.controller.ok_or(Stop::InvalidState {
             reason: "triggerController",
@@ -47,10 +48,11 @@ fn ordinary(tx: &mut Tx, field: &[Object], occurrence: &Occurrence) -> Result<()
         for trigger in source.front.triggers.iter().chain(&linked) {
             tx.spend()?;
             if trigger.event != occurrence.event
+                || !seats26::local(tx, field, (controller, occurrence))
                 || trigger.event == Signal::ExertedAttacker && object != Some(source.id)
                 || !triggers::face_matches(trigger, field, occurrence)
                 || trigger.itself && object != Some(source.id)
-                || trigger.controlled && occurrence.actor != controller
+                || trigger.controlled && !teams26::controlled(&tx.game, occurrence, controller)
             {
                 continue;
             }
@@ -59,10 +61,10 @@ fn ordinary(tx: &mut Tx, field: &[Object], occurrence: &Occurrence) -> Result<()
                     continue;
                 }
             }
-            if trigger.target.is_some() && tx.game.range.is_some() {
+            if trigger.target.is_some() && tx.game.range.is_some() && tx.game.seats26.is_none() {
                 return Err(unsupported("801.7", "triggerEventParticipants"));
             }
-            enqueue(tx, source, controller, occurrence, trigger);
+            enqueue(tx, source, controller, occurrence, trigger)?;
         }
     }
     Ok(())
@@ -74,8 +76,8 @@ pub(super) fn enqueue(
     controller: Seat,
     occurrence: &Occurrence,
     trigger: &Trigger,
-) {
-    tx.game.waiting.push(Frame {
+) -> Result<()> {
+    let frame = Frame {
         battle23: None,
         counter23: None,
         cast23: None,
@@ -102,13 +104,18 @@ pub(super) fn enqueue(
         last_monstrous_x: source.status.monstrous_count,
         related: occurrence.related,
         related_components: Vec::new(),
-    });
+    };
+    if let Some(per_player) = trigger.teams26 {
+        return per_player.enqueue(tx, frame, occurrence);
+    }
+    tx.game.waiting.push(frame);
     tx.emit(
         &["603.2", "603.3a"],
         "triggered",
         json!({"source":source.id,"controller":controller,"signal":occurrence.event,
             "actor":occurrence.actor,"object":trigger_object(occurrence),"related":occurrence.related}),
     );
+    Ok(())
 }
 
 fn trigger_object(event: &Occurrence) -> Option<Id> {
@@ -118,22 +125,23 @@ fn trigger_object(event: &Occurrence) -> Option<Id> {
     }
 }
 
-fn loss_rule(player: &Player, variant: Variant) -> Option<&'static str> {
-    if player.lost || player.cant_lose {
+fn loss_rule(game: &Game, seat: Seat) -> Result<Option<&'static str>> {
+    let player = game.player(seat)?;
+    Ok(if player.lost || game.pool_has(seat, |p| p.cant_lose)? {
         None
     } else if player.life <= 0 {
-        Some("704.5a")
+        Some(if game.giant() { "704.6a" } else { "704.5a" })
     } else if player.failed_draw {
         Some("704.5b")
-    } else if player.poison >= 10 {
-        Some("704.5c")
-    } else if variant == Variant::Commander
+    } else if player.poison >= if game.giant() { 15 } else { 10 } {
+        Some(if game.giant() { "704.6b" } else { "704.5c" })
+    } else if game.variant == Variant::Commander
         && player.commander_damage.values().any(|&damage| damage >= 21)
     {
         Some("704.6c")
     } else {
         None
-    }
+    })
 }
 
 fn permanent_rule(game: &Game, object: &Object) -> Result<Option<&'static str>> {
@@ -142,10 +150,7 @@ fn permanent_rule(game: &Game, object: &Object) -> Result<Option<&'static str>> 
     if face.types.contains(&Kind::Battle) && status.defense == 0 {
         let siege = defenders::siege(object);
         let pending = game.waiting.iter().any(|f| f.source == object.id)
-            || game
-                .stack
-                .iter()
-                .any(|f| f.source == object.id && f.battle_trigger);
+            || seats26::all_stacks(game).any(|f| f.source == object.id && f.battle_trigger);
         if crate::judge_link21::bury_at_zero(siege, pending) {
             return Ok(Some(if siege { "704.5v" } else { "704.5w" }));
         }
@@ -184,20 +189,25 @@ fn push_waiting(tx: &mut Tx) -> Result<()> {
             // public disclosure before their ordering and targeting choices.
             tx.disclosures
                 .extend(frame.revealed.iter().map(|&id| (id, None)));
-            groups.entry(frame.controller).or_default().push(frame);
+            groups
+                .entry(tx.game.representative(frame.controller))
+                .or_default()
+                .push(frame);
         }
     }
-    for seat in tx.game.apnap() {
+    for seat in tx.game.leaders() {
         let Some(mut frames) = groups.remove(&seat) else {
             continue;
         };
         while !frames.is_empty() {
             tx.spend()?;
-            let index = tx.choose(seat, "603.3b", frames.iter().map(|f| json!(f)).collect())?;
+            let rule = if tx.game.teams26.is_some() {
+                "805.7"
+            } else {
+                "603.3b"
+            };
+            let index = tx.choose(seat, rule, frames.iter().map(|f| json!(f)).collect())?;
             let mut frame = frames.remove(index);
-            if !triggers::choose_target(tx, &mut frame)? {
-                continue;
-            }
             if !frame.battle_trigger
                 && tx.game.objects.iter().any(|o| {
                     o.id == frame.source
@@ -215,12 +225,7 @@ fn push_waiting(tx: &mut Tx) -> Result<()> {
                     .find(|o| o.id == frame.source)
                     .map(|o| o.status.transforms);
             }
-            tx.emit(
-                &["603.3", "603.3b"],
-                "putOnStack",
-                json!({"source": frame.source, "controller": seat}),
-            );
-            tx.game.stack.insert(0, frame);
+            seats26::stack_trigger(tx, frame, rule)?;
         }
     }
     tx.disclosures.truncate(mark);
@@ -254,15 +259,21 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
                 .push(o.id);
         }
         if o.front.world {
-            worlds.push((o.status.timestamp, o.id));
+            worlds.push((o.status.timestamp, o.id, o.controller.unwrap_or(o.owner)));
         }
     }
     if worlds.len() > 1 {
         worlds.sort_unstable();
-        let newest = worlds[worlds.len() - 1];
-        let tied = worlds[worlds.len() - 2].0 == newest.0;
-        for (_, id) in worlds {
-            if tied || id != newest.1 {
+        for &(timestamp, id, actor) in &worlds {
+            if worlds
+                .iter()
+                .rev()
+                .take_while(|w| w.0 >= timestamp)
+                .any(|&(_, other, p)| {
+                    id != other
+                        && (tx.game.seats26.is_none() || range::in_range(&tx.game, actor, p))
+                })
+            {
                 burial.insert(id, "704.5k");
             }
         }
@@ -278,12 +289,38 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
         .chain(std::mem::take(&mut tx.game.pending_commanders))
         .collect();
     let mut commanders = Vec::new();
-    let order = tx.game.apnap();
+    let pending = tx.game.apnap();
+    let mut choosing: Vec<_> = pending
+        .iter()
+        .copied()
+        .filter(|&seat| {
+            tx.game.teams26.is_some()
+                && (legends
+                    .iter()
+                    .any(|(&(s, _), ids)| seat == s && ids.len() > 1)
+                    || field.iter().any(|o| {
+                        o.controller == Some(seat)
+                            && !burial.contains_key(&o.id)
+                            && defenders::needs_protector(&tx.game, o)
+                    }))
+        })
+        .collect();
+    let decision_slots = choosing.clone();
+    let mut order = Vec::new();
     let mut losers = Vec::new();
     let mut repaired = false;
-    for &seat in &order {
+    for original in pending {
+        let seat = if decision_slots.contains(&original) {
+            tx.next_decision(&mut choosing, "805.6")?
+                .ok_or(Stop::InvalidState {
+                    reason: "decisionOrder",
+                })?
+        } else {
+            original
+        };
+        order.push(seat);
         tx.spend()?;
-        if let Some(rule) = loss_rule(tx.game.player(seat)?, tx.game.variant) {
+        if let Some(rule) = loss_rule(&tx.game, seat)? {
             losers.push(seat);
             tx.emit(&[rule], "stateBasedLoss", json!({"player":seat}));
         }
@@ -577,14 +614,20 @@ pub(super) fn stabilize(tx: &mut Tx) -> Result<()> {
             continue;
         }
         links23::pair_cleanup(tx, &field)?;
-        if batch(tx, &field, start)? {
-            if tx.game.outcome.is_none() && rank(&tx.game, &layers::evaluate(&tx.game)?) >= before {
-                return Err(Stop::Indeterminate {
-                    rule: "704.3",
-                    reason: "nondecreasingStateBasedBatch",
-                });
-            }
-        } else {
+        let special = formats26::pending(&tx.game)?;
+        let changed = batch(tx, &field, start)?;
+        if changed
+            && tx.game.outcome.is_none()
+            && rank(&tx.game, &layers::evaluate(&tx.game)?) >= before
+        {
+            return Err(Stop::Indeterminate {
+                rule: "704.3",
+                reason: "nondecreasingStateBasedBatch",
+            });
+        }
+        if tx.game.outcome.is_none() && special {
+            formats26::cleanup(tx)?;
+        } else if !changed {
             if tx.game.waiting.is_empty() {
                 break;
             }

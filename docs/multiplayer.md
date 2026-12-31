@@ -7,6 +7,9 @@ inside an ordinary game is different from both `operation: "team"` and
 | Task | Operation | State to supply |
 | --- | --- | --- |
 | Play allied seats with individual turns and resources | [`adjudicate`](README.md) | Ordinary `Game` with `variant: "teams"` |
+| Schedule [shared team turns](teams26.md) | `adjudicate` | `teams26` and the team seats |
+| Use [unequal radii, Emperor or Grand Melee](seats26.md) | `adjudicate` | `seats26` and its turn-start ring or markers |
+| Play [command effects or Conspiracy Draft](formats26.md) | `adjudicate` | `formats26`; send only `view` responses to drafters |
 | Resolve [Two-Headed Giant](#two-headed-giant) resources | `team` | Two shared pools, no turn or stack simulation |
 | Ask a [range question](#limited-range-of-influence) | `range` | Ordinary `Game` and its turn-start seat ring |
 | Resolve [Planechase or Archenemy](#planechase-and-archenemy) procedures | `variant` | `state.game` and the supplemental `state.format` |
@@ -98,7 +101,7 @@ stdin boundary.
 
 ## Limited range of influence
 
-For CR 801, use a trusted multiplayer `Game` (3–8 original seats). Set `range` to the
+For ordinary CR 801 games (3–8 original seats), set `range` to the
 common seat radius, from 0 (self only) through 255. Omit it or use `null`
 for ordinary unrestricted play. Count either way around the table, not
 along priority passes. `rangeSeats` is the ring **at turn start** in
@@ -156,8 +159,9 @@ They do not certify recurrence or reconstruct missing last-known information.
 In `adjudicate`, a direct win instruction with a limited radius instead
 eliminates the affected opponents who can lose. It does not award a global
 win while an out-of-range opponent survives. See `tests/judge_timing.rs`.
-Ordinary `teams` uses individual seats, not shared turns or Two-Headed Giant.
-No unequal radii, Emperor setup, Grand Melee markers or planar exceptions.
+Ordinary `teams` defaults to individual turns. The opt-in [team](teams26.md)
+and [seat profiles](seats26.md) have separate admission rules. Do not add a
+common radius to an unequal-radius profile.
 `src/judge_range.rs` verifies the shortest cyclic distance and inclusive
 radius test. Snapshot history, ring validation, control evaluation and
 question interpretation are outside that proof. See `tests/judge_range.rs`.
@@ -206,7 +210,8 @@ not keys into an Oracle database.
   without moving off the deck. Do not also list these IDs in `exposed`.
   If the supplied Game represents teams, the designated seat must be alone
   against the other team. An ordinary Game is a projection of the
-  archenemy's turn, not a simulation of the opponents' shared turns.
+  archenemy's turn, not a simulation of the opponents' shared turns. For
+  that procedure use [shared-team Archenemy](formats26.md).
 
 ### Procedures
 

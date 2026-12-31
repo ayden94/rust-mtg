@@ -79,7 +79,7 @@ pub(in crate::protocol::game) fn perform(tx: &mut Tx, actor: Seat, action: Speci
             .objects
             .iter()
             .all(|o| matches!(o.zone, Zone::Library | Zone::Command));
-    let priority = actor == tx.game.priority && !tx.game.waiting_for_turn_action();
+    let priority = tx.game.same_side(actor, tx.game.priority) && !tx.game.waiting_for_turn_action();
     match action {
         Special::SetAgenda { card, name } => {
             if !pregame || name.trim().is_empty() {
@@ -183,7 +183,7 @@ pub(in crate::protocol::game) fn perform(tx: &mut Tx, actor: Seat, action: Speci
         }
         Special::TakeCompanion { payment } => {
             if !priority
-                || actor != tx.game.active
+                || !tx.game.active_player(actor)
                 || !matches!(tx.game.step, Step::PrecombatMain | Step::PostcombatMain)
                 || !tx.game.stack.is_empty()
             {

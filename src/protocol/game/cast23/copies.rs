@@ -216,9 +216,8 @@ pub(in crate::protocol::game) fn step(tx: &mut Tx, step: Step) -> Result<()> {
     if !matches!(step, Step::Upkeep | Step::PrecombatMain) {
         return Ok(());
     }
-    let actor = tx.game.active;
-    for (source, p, t) in tx.game.cast23.recurring.clone() {
-        if p == actor
+    for (source, actor, t) in tx.game.cast23.recurring.clone() {
+        if tx.game.active_player(actor)
             && matches!(
                 (&t, step),
                 (Triggered::Epic(_), Step::Upkeep) | (Triggered::Paradigm(_), Step::PrecombatMain)

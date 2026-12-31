@@ -97,7 +97,25 @@ pub(super) fn validate_face(face: &Face) -> Result<()> {
 }
 
 impl Game {
+    fn validate_profiles(&self) -> Result<()> {
+        if self.teams26.is_some() && (self.seats26.is_some() || self.range.is_some()) {
+            return Err(unsupported("801.2", "sharedTeamRange"));
+        }
+        formats26::validate_profile(self)
+    }
+
+    pub(super) fn admit(&mut self) -> Result<()> {
+        self.validate_profiles()?;
+        seats26::prepare(self)?;
+        self.validate_checkpoint()
+    }
+
     pub fn validate(&self) -> Result<()> {
+        self.validate_profiles()?;
+        self.validate_checkpoint()
+    }
+
+    fn validate_checkpoint(&self) -> Result<()> {
         if self.players.iter().any(|p| {
             p.traits23.as_ref().is_some_and(|s| {
                 s.speed > 4
@@ -107,11 +125,16 @@ impl Game {
         }) {
             return Err(invalid("speedHistory"));
         }
-        if !(2..=8).contains(&self.players.len()) || self.turn == 0 || self.next_id == 0 {
+        let limit = if self.seats26.is_some() || self.teams26.is_some() {
+            MAX_SEATS
+        } else {
+            8
+        };
+        if !(2..=limit).contains(&self.players.len()) || self.turn == 0 || self.next_id == 0 {
             return Err(invalid("playersOrTurn"));
         }
         if self.objects.len() > 4096
-            || self.stack.len() + self.waiting.len() > 1024
+            || seats26::all_stacks(self).count() + self.waiting.len() > 1024
             || self.layers.len() > 128
             || self.replacements.len() > 128
         {
@@ -133,6 +156,8 @@ impl Game {
         }
         self.player(self.active)?;
         self.player(self.priority)?;
+        teams26::validate(self)?;
+        seats26::validate(self)?;
         if let Some(anchor) = self.resume_after {
             self.player(anchor)?;
         }
@@ -152,7 +177,7 @@ impl Game {
         }
         let mut expected = self.priority;
         for &seat in self.passed.iter().rev() {
-            if self.next(seat)? != expected {
+            if self.next_priority(seat)? != expected {
                 return Err(invalid("passHistory"));
             }
             expected = seat;
@@ -334,7 +359,7 @@ impl Game {
                 spells.insert(object.id);
             }
         }
-        if self.stack.iter().any(|f| f.pending_target.is_some())
+        if seats26::all_stacks(self).any(|f| f.pending_target.is_some())
             || self
                 .waiting
                 .iter()
@@ -359,7 +384,7 @@ impl Game {
         if cards.len() > 4096 {
             return Err(capacity());
         }
-        for frame in self.stack.iter().chain(&self.waiting) {
+        for frame in seats26::all_stacks(self).chain(&self.waiting) {
             if (frame.cast23.is_some() || frame.counter23.is_some())
                 && (frame.spell
                     || frame.source == 0
@@ -452,7 +477,7 @@ impl Game {
                 return Err(invalid("frameController"));
             }
         }
-        for frame in self.stack.iter().filter(|f| f.spell) {
+        for frame in seats26::all_stacks(self).filter(|f| f.spell) {
             if !spells.remove(&frame.source)
                 || self.object(frame.source)?.controller != Some(frame.controller)
             {
@@ -521,23 +546,28 @@ impl Game {
         battle23::validate(self)?;
         entry::validate(self)?;
         identity22::validate_replacements(self)?;
+        formats26::validate(self, &mut objects, &mut cards)?;
         variant22::validate(self)?;
         Ok(())
     }
 
     pub fn waiting_for_turn_action(&self) -> bool {
-        match self.step {
-            Step::DeclareAttackers | Step::DeclareBlockers => !self.combat.declared,
-            Step::FirstDamage | Step::CombatDamage => !self.combat.assigned,
-            Step::Cleanup => !self.cleanup_priority,
-            Step::Untap => true,
-            Step::Upkeep
-            | Step::Draw
-            | Step::PrecombatMain
-            | Step::BeginningCombat
-            | Step::EndCombat
-            | Step::PostcombatMain
-            | Step::End => false,
-        }
+        waiting(self.step, &self.combat, self.cleanup_priority)
+    }
+}
+
+pub(super) fn waiting(step: Step, combat: &Combat, cleanup_priority: bool) -> bool {
+    match step {
+        Step::DeclareAttackers | Step::DeclareBlockers => !combat.declared,
+        Step::FirstDamage | Step::CombatDamage => !combat.assigned,
+        Step::Cleanup => !cleanup_priority,
+        Step::Untap => true,
+        Step::Upkeep
+        | Step::Draw
+        | Step::PrecombatMain
+        | Step::BeginningCombat
+        | Step::EndCombat
+        | Step::PostcombatMain
+        | Step::End => false,
     }
 }

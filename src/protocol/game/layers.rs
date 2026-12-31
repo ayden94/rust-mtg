@@ -59,6 +59,7 @@ pub(super) fn selects(selector: &Selector, object: &Object) -> bool {
             matches!(object.status.links23, Some(links23::Link::Paired { .. })) == *paired
         }
         Selector::Active23(marker) => marker.matches(&object.status),
+        Selector::Named(names) => names.contains(&object.front.name),
         Selector::Transformed(expected) => {
             crate::judge_faces22::transformed(
                 object.zone == Zone::Battlefield,
@@ -149,7 +150,8 @@ fn replace_words<T: serde::Serialize + serde::de::DeserializeOwned>(
 }
 
 #[derive(Clone)]
-struct Field {
+struct Field<'a> {
+    game: &'a Game,
     objects: Vec<Object>,
     timestamps: Vec<u64>,
     effects: Vec<LayerEffect>,
@@ -160,12 +162,13 @@ struct Field {
     locked: Vec<Option<Vec<usize>>>,
 }
 
-impl Field {
+impl Field<'_> {
     fn targets(&self, index: usize) -> Option<Vec<usize>> {
         if let Some(targets) = &self.locked[index] {
             return Some(targets.clone());
         }
         let e = &self.effects[index];
+        let mut controller = None;
         if let Some(id) = e.source {
             let i = self
                 .objects
@@ -174,12 +177,16 @@ impl Field {
             if self.silenced[i] {
                 return None;
             }
+            if self.game.seats26.is_some() {
+                controller = self.objects[i].controller;
+            }
         }
         Some(
             self.objects
                 .iter()
                 .enumerate()
                 .filter(|(_, o)| o.zone == Zone::Battlefield && selects(&e.selector, o))
+                .filter(|(_, o)| controller.is_none_or(|p| range::reaches_object(self.game, p, o)))
                 .map(|(i, _)| i)
                 .collect(),
         )
@@ -380,6 +387,7 @@ impl Field {
 
 fn project(game: &Game, through: Layer, inspect: Option<Object>) -> Result<Vec<Object>> {
     let mut effects = game.layers.clone();
+    formats26::project(game, &mut effects)?;
     let mut objects: Vec<_> = game
         .objects
         .iter()
@@ -464,6 +472,7 @@ fn project(game: &Game, through: Layer, inspect: Option<Object>) -> Result<Vec<O
         definitions::validate(&object.front)?;
     }
     let mut field = Field {
+        game,
         silenced: vec![false; objects.len()],
         timestamps: objects.iter().map(|o| o.status.timestamp).collect(),
         objects,
@@ -567,6 +576,20 @@ fn project(game: &Game, through: Layer, inspect: Option<Object>) -> Result<Vec<O
             for o in &mut field.objects {
                 if o.zone == Zone::Battlefield {
                     subtypes::intrinsic_mana(&mut o.front)?;
+                    if seats26::emperor(game) && o.front.types.contains(&Kind::Creature) {
+                        o.front.abilities.push(Ability {
+                            target_kind: TargetKind::Teammate,
+                            min_targets: 1,
+                            max_targets: 1,
+                            sorcery_only: true,
+                            cost: Some(Cost {
+                                tap: true,
+                                ..Cost::default()
+                            }),
+                            effects: vec![Effect::Deploy {}],
+                            ..Ability::default()
+                        });
+                    }
                     if variant22::ring(game, o).is_some() {
                         o.front.legendary = true;
                     }

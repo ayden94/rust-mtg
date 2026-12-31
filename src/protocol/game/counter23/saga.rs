@@ -21,14 +21,14 @@ pub(in crate::protocol::game) fn finished(game: &Game, o: &Object) -> Result<boo
             && !game
                 .waiting
                 .iter()
-                .chain(&game.stack)
+                .chain(seats26::all_stacks(game))
                 .any(|f| f.source == o.id && matches!(f.counter23, Some(Pending::Chapter(_)))),
     )
 }
 
 pub(in crate::protocol::game) fn main_phase(tx: &mut Tx) -> Result<()> {
     for o in layers::evaluate(&tx.game)? {
-        if o.controller == Some(tx.game.active)
+        if o.controller.is_some_and(|s| tx.game.active_player(s))
             && chapters(&o).is_some()
             && o.front.subtypes.iter().any(|s| s == "Saga")
         {

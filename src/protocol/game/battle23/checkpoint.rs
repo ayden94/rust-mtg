@@ -37,7 +37,7 @@ pub(in crate::protocol::game) fn validate(game: &Game) -> Result<()> {
             return Err(invalid());
         }
     }
-    for frame in game.stack.iter().chain(&game.waiting) {
+    for frame in seats26::all_stacks(game).chain(&game.waiting) {
         let Some(pending) = &frame.battle23 else {
             continue;
         };

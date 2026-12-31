@@ -140,18 +140,20 @@ pub(in crate::protocol::game) fn expand(tx: &mut Tx, mut blocks: Vec<Block>) -> 
 
 pub(in crate::protocol::game) fn attack(tx: &mut Tx, field: &[Object]) -> Result<()> {
     let attacks = tx.game.combat.attacks.clone();
-    let seats: BTreeSet<_> = attacks
-        .iter()
-        .filter_map(|a| match a.defender {
-            Target::Player(p) => Some(p),
-            Target::Object(_) => None,
-        })
-        .collect();
-    let melee = u8::try_from(seats.len()).map_err(|_| capacity())?;
+    let controllers: BTreeMap<_, _> = field.iter().map(|o| (o.id, o.controller)).collect();
+    let mut opponents = BTreeMap::<Seat, BTreeSet<Seat>>::new();
+    for a in &attacks {
+        if let (Some(&Some(actor)), Target::Player(p)) = (controllers.get(&a.attacker), &a.defender)
+        {
+            opponents.entry(actor).or_default().insert(*p);
+        }
+    }
     let powers: BTreeMap<_, _> = field.iter().map(|o| (o.id, o.front.power)).collect();
     let strongest = attacks.iter().filter_map(|a| powers.get(&a.attacker)).max();
-    let actor = tx.game.active;
-    for source in field.iter().filter(|o| o.controller == Some(actor)) {
+    for source in field {
+        let Some(actor) = source.controller.filter(|&p| tx.game.active_player(p)) else {
+            continue;
+        };
         let attack = attacks.iter().find(|a| a.attacker == source.id);
         if attack.is_some()
             && source
@@ -165,7 +167,9 @@ pub(in crate::protocol::game) fn attack(tx: &mut Tx, field: &[Object]) -> Result
         for k in &source.front.battle23 {
             tx.spend()?;
             if let ([solo], Trait::Exalted) = (attacks.as_slice(), k) {
-                queue(tx, source, Pending::Exalted(solo.attacker))?;
+                if controllers.get(&solo.attacker) == Some(&Some(actor)) {
+                    queue(tx, source, Pending::Exalted(solo.attacker))?;
+                }
             }
             let Some(a) = attack else { continue };
             let defender = match a.defender {
@@ -190,7 +194,10 @@ pub(in crate::protocol::game) fn attack(tx: &mut Tx, field: &[Object]) -> Result
                 {
                     Pending::Dethrone
                 }
-                Trait::Melee => Pending::Melee(melee),
+                Trait::Melee => Pending::Melee(
+                    u8::try_from(opponents.get(&actor).map_or(0, BTreeSet::len))
+                        .map_err(|_| capacity())?,
+                ),
                 Trait::Mentor => Pending::Mentor,
                 Trait::Myriad => {
                     Pending::Myriad(defender, Box::new(layers::copiable(&tx.game, source.id)?))

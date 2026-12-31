@@ -196,6 +196,7 @@ fn take(request: &Request, fuel: &mut u64) -> Result<Value> {
         Command {
             links23_random: Vec::new(),
             cast23: Vec::new(),
+            marker: None,
             actor,
             action: Action::Check {},
             choices: Vec::new(),

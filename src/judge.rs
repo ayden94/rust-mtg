@@ -34,7 +34,7 @@ pub enum Pass {
 
 // live and passed are identity masks, not counters: a departing seat
 // cannot make another player's pass count twice.
-pub fn pass(live: u8, passed: u8, actor: u8, empty: bool) -> (decision: Pass)
+pub fn pass(live: u32, passed: u32, actor: u32, empty: bool) -> (decision: Pass)
     ensures
         decision == Pass::Invalid <==>
             (actor == 0 || actor & actor.wrapping_sub(1) != 0 ||

@@ -6,6 +6,8 @@ pub struct Cycle {
     pub night: Option<bool>,
     pub active_spells: u64,
     pub previous_spells: u64,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub member_spells: std::collections::BTreeMap<Seat, u64>,
 }
 
 pub(in crate::protocol::game) fn day_check(tx: &mut Tx, field: &[Object]) -> Result<bool> {
@@ -72,9 +74,11 @@ pub(in crate::protocol::game) fn advance_speed(tx: &mut Tx, actor: Seat) -> Resu
 }
 
 pub(in crate::protocol::game) fn lost_life(tx: &mut Tx, loser: Seat) -> Result<()> {
-    let seat = tx.game.active;
     let turn = tx.game.turn;
-    if tx.game.opponents(seat, loser) {
+    for seat in tx.game.active_members() {
+        if !tx.game.opponents(seat, loser) || !range::in_range(&tx.game, seat, loser) {
+            continue;
+        }
         if let Some(p) = &mut tx.game.player_mut(seat)?.traits23 {
             if (1..4).contains(&p.speed) && p.speed_trigger_turn != Some(turn) {
                 p.speed_trigger_turn = Some(turn);

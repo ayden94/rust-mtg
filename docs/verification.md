@@ -56,6 +56,8 @@ a specific clause to its code and tests, [inspect its v8 record](../rules/README
 | defenders | Required attacker and blocker group predicates. | Candidate generation and bounded declaration search. |
 | [combat24](combat24.md) | Block capacity, first eligible edge, capped assignment credit and payment arithmetic. | Controllers supply declarations and damage packets. The Rust adapter builds the search space, checks restrictions, applies costs and reconstructs former defenders. |
 | [loop25](loop25.md) | Period equality, counts, first unanswered seat, replacement at an owned decision and unanimous mandatory draw predicates. | Rust replays the commands, records decision ownership, checks private disclosures and admits the restricted mandatory program. |
+| [seats26](seats26.md), [teams26](teams26.md) | Reach, marker counts, spacing and removal deficit; primary player and cyclic team succession. | Admission, roster and marker data, combat integration, ownership of choices and trigger ordering. |
+| [formats26](formats26.md) | Draft rotation and command-zone predicates described in the profile. | Private cards and picks, command effects, generated abilities and actual stack and zone transitions. |
 | objects21 | Half selection, host identity, ordered new IDs and successor matching. | Characteristic derivation and related-card event delivery. |
 | link21 | Host, protection exception, protector and zero-defense predicates. | Attachment history, layering and actual battle trigger scheduling. |
 | turnup21 | A special payment preserves its source; per-stat copy selection. | Ability filtering, payment order and replay use the shared Rust paths. |

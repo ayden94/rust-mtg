@@ -26,7 +26,7 @@ pub(super) fn matches(game: &Game, condition: &Condition, controller: Seat) -> R
         Condition::LifeAtLeast { amount } => player.life >= *amount,
         Condition::LifeAtMost { amount } => player.life <= *amount,
         Condition::DrawsAtLeast { count } => player.draws >= *count,
-        Condition::YourTurn {} => game.active == controller,
+        Condition::YourTurn {} => game.active_player(controller),
         Condition::EmptyHand {} => !game
             .objects
             .iter()
@@ -65,12 +65,15 @@ pub struct Delayed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_monstrous_x: Option<u64>,
     trigger: Trigger,
-    each_this_turn: bool,
+    pub(super) each_this_turn: bool,
     remembered: Option<Id>,
 }
 
 impl Delayed {
     pub(super) fn validate(&self, game: &Game) -> Result<()> {
+        if self.trigger.teams26.is_some() {
+            return Err(unsupported("805.4d", "delayedPerPlayerStep"));
+        }
         game.player(self.controller)?;
         if game.range.is_some() && (self.batch_death || self.trigger.target.is_some()) {
             return Err(unsupported("801.7", "triggerEventParticipants"));
@@ -280,8 +283,9 @@ pub(super) fn observe(tx: &mut Tx, field: &[Object], events: &[Occurrence]) -> R
         for event in events {
             tx.spend()?;
             if trigger.event == event.event
+                && seats26::local(tx, field, (controller, event))
                 && face_matches(trigger, field, event)
-                && (!trigger.controlled || event.actor == controller)
+                && (!trigger.controlled || teams26::controlled(&tx.game, event, controller))
                 && (!trigger.itself || event.object == Some(delayed.source))
             {
                 candidates.push(event);

@@ -4,19 +4,34 @@ use std::collections::BTreeSet;
 
 fn begin_turn(tx: &mut Tx) -> Result<()> {
     let active = next_player(tx)?;
+    start_player(tx, active)
+}
+
+pub(super) fn start_player(tx: &mut Tx, active: Seat) -> Result<()> {
     tx.game.turn = judge_turns::next_turn(tx.game.turn).ok_or_else(capacity)?;
     tx.game.active = active;
     if let Some(c) = &mut tx.game.traits23 {
         c.previous_spells = std::mem::take(&mut c.active_spells);
+        c.member_spells.clear();
     }
     tx.game.cast23.casts = 0;
     tx.game.cast23.graves = 0;
-    expire_designations(&mut tx.game, active);
+    for seat in tx.game.active_members() {
+        expire_designations(&mut tx.game, seat);
+    }
+    if tx.game.teams26.is_some() {
+        tx.emit(
+            &["805.4", "805.4a"],
+            "teamTurn",
+            json!({"members":tx.game.active_members()}),
+        );
+    }
     if tx.game.range.is_some() {
         tx.game.range_seats = tx.game.apnap();
     }
     tx.game.priority = active;
-    for player in &mut tx.game.players {
+    for index in seats26::turn_participants(&tx.game) {
+        let player = &mut tx.game.players[index];
         player.price23 = None;
         player.draws = 0;
         player.counter23 = 0;
@@ -26,7 +41,10 @@ fn begin_turn(tx: &mut Tx) -> Result<()> {
     // the untap step itself is skipped.
     for permanent in layers::evaluate(&tx.game)? {
         tx.spend()?;
-        if permanent.controller == Some(active) {
+        if permanent
+            .controller
+            .is_some_and(|p| tx.game.active_player(p))
+        {
             tx.game.object_mut(permanent.id)?.status.sick = false;
         }
     }
@@ -49,10 +67,18 @@ fn untap(tx: &mut Tx) -> Result<()> {
     }
     traits23::day_check(tx, &layers::evaluate(&tx.game)?)?;
     let mut untapped = Vec::new();
+    let members = tx.game.active_members();
     for permanent in layers::evaluate(&tx.game)? {
         tx.spend()?;
-        let active = tx.game.active;
-        if permanent.status.exerted_by.contains(&active) {
+        let mut exerted = false;
+        for active in permanent
+            .status
+            .exerted_by
+            .iter()
+            .copied()
+            .filter(|s| members.contains(s))
+        {
+            exerted = true;
             tx.game
                 .object_mut(permanent.id)?
                 .status
@@ -63,7 +89,11 @@ fn untap(tx: &mut Tx) -> Result<()> {
                 "exertExpired",
                 json!({"object":permanent.id,"player":active}),
             );
-        } else if permanent.controller == Some(active) && permanent.status.tapped {
+        }
+        if !exerted
+            && permanent.controller.is_some_and(|s| members.contains(&s))
+            && permanent.status.tapped
+        {
             effects::set_tapped(tx, &permanent, false)?;
             untapped.push(permanent.id);
         }
@@ -87,10 +117,9 @@ fn observe_step(tx: &mut Tx, event: Signal) -> Result<()> {
     )
 }
 
-fn draw(tx: &mut Tx) -> Result<()> {
-    let actor = tx.game.active;
-    if !tx.game.live(actor) {
-        return Ok(());
+fn draw(tx: &mut Tx, actor: Seat) -> Result<()> {
+    if tx.game.teams26.is_some() {
+        tx.emit(&["805.4b", "805.6a"], "teamDraw", json!({"player":actor}));
     }
     tx.emit(&["504.1"], "turnDraw", json!({"player":actor}));
     changes::apply(
@@ -114,7 +143,7 @@ fn end_step(tx: &mut Tx) -> Result<()> {
         "stepEnded",
         json!({"step":tx.game.step}),
     );
-    for i in 0..tx.game.players.len() {
+    for i in seats26::turn_participants(&tx.game) {
         tx.spend()?;
         let player = &mut tx.game.players[i];
         let mut mana = std::mem::take(&mut player.mana);
@@ -196,6 +225,14 @@ fn following(tx: &mut Tx, step: Step) -> Result<Step> {
             tx.emit(&["511.3"], "combatEnded", json!({}));
             Step::PostcombatMain
         }
+        Step::PostcombatMain if teams26::extra_combat(&mut tx.game) => {
+            tx.emit(
+                &["500.8", "805.8"],
+                "additionalCombat",
+                json!({"active":tx.game.active}),
+            );
+            Step::BeginningCombat
+        }
         Step::PostcombatMain => Step::End,
         Step::End => Step::Cleanup,
         Step::Cleanup => {
@@ -219,10 +256,19 @@ fn next_player(tx: &mut Tx) -> Result<Seat> {
     tx.game.player(anchor)?;
     while !tx.game.extra_turns.is_empty() {
         tx.spend()?;
-        let seat = tx.game.extra_turns.remove(0);
+        let requested = tx.game.extra_turns.remove(0);
+        let seat = tx.game.representative(requested);
         if tx.game.player(seat)?.lost {
             expire_designations(&mut tx.game, seat);
             tx.emit(&["800.4k"], "turnSkipped", json!({"player":seat}));
+            continue;
+        }
+        if teams26::consume_turn(&mut tx.game, seat) {
+            tx.emit(
+                &["500.11", "805.8"],
+                "turnSkipped",
+                json!({"player":seat,"extra":true}),
+            );
             continue;
         }
         tx.game.resume_after = Some(anchor);
@@ -230,7 +276,12 @@ fn next_player(tx: &mut Tx) -> Result<Seat> {
         return Ok(seat);
     }
     tx.game.resume_after = None;
-    let next = tx.game.next(anchor)?;
+    let mut next = tx.game.next_priority(anchor)?;
+    while teams26::consume_turn(&mut tx.game, next) {
+        tx.spend()?;
+        tx.emit(&["500.11", "805.8"], "turnSkipped", json!({"player":next}));
+        next = tx.game.next_priority(next)?;
+    }
     // 800.4m: count the regular turns that would begin for departed players.
     let seats = tx.game.players.len();
     for offset in 1..=seats {
@@ -238,14 +289,24 @@ fn next_player(tx: &mut Tx) -> Result<Seat> {
         if seat == next {
             break;
         }
-        expire_designations(&mut tx.game, seat);
+        if !tx.game.live(seat) {
+            expire_designations(&mut tx.game, seat);
+        }
     }
     Ok(next)
 }
 
 fn skipped(tx: &mut Tx, step: Step) -> bool {
+    if step == Step::Draw && tx.game.turn == 1 && tx.game.giant() {
+        tx.emit(&["103.8b", "810.6"], "stepSkipped", json!({"step":step}));
+        return true;
+    }
     if step == Step::Draw && tx.game.turn == 1 && tx.game.players.len() == 2 {
         tx.emit(&["103.8a"], "stepSkipped", json!({"step":step}));
+        return true;
+    }
+    if teams26::consume_step(&mut tx.game, step) {
+        tx.emit(&["500.11", "805.8"], "stepSkipped", json!({"step":step}));
         return true;
     }
     if let Some(i) = tx.game.skip_steps.iter().position(|&s| s == step) {
@@ -264,7 +325,11 @@ fn enter(tx: &mut Tx, step: Step) -> Result<()> {
     tx.game.step = step;
     let active = tx.game.active;
     let live = tx.game.live(active);
-    tx.game.priority = if live { active } else { tx.game.next(active)? };
+    tx.game.priority = if live {
+        active
+    } else {
+        tx.game.next_priority(active)?
+    };
     let rule = match step {
         Step::Untap => "502.3",
         Step::Upkeep => "503.1",
@@ -297,11 +362,17 @@ fn enter(tx: &mut Tx, step: Step) -> Result<()> {
         }
         Step::Draw => {
             observe_step(tx, Signal::DrawStep)?;
-            draw(tx)?;
+            let mut members = tx.game.active_members();
+            while let Some(player) = tx.next_decision(&mut members, "805.6a")? {
+                draw(tx, player)?;
+            }
         }
         Step::PrecombatMain => {
+            formats26::begin_main(tx, active)?;
             counter23::main_phase(tx)?;
-            variant22::turn_visit(tx, active)?;
+            for player in tx.game.active_members() {
+                variant22::turn_visit(tx, player)?;
+            }
         }
         Step::BeginningCombat => {
             tx.game.combat = Combat::default();
@@ -322,6 +393,9 @@ fn enter(tx: &mut Tx, step: Step) -> Result<()> {
 }
 
 pub(super) fn resume_untap(tx: &mut Tx) -> Result<()> {
+    if seats26::melee(&tx.game) && skipped(tx, Step::Untap) {
+        return advance_from(tx, Step::Upkeep);
+    }
     enter(tx, Step::Untap)?;
     advance(tx)
 }
@@ -329,11 +403,18 @@ pub(super) fn resume_untap(tx: &mut Tx) -> Result<()> {
 pub(super) fn advance(tx: &mut Tx) -> Result<()> {
     let repeat_cleanup = tx.game.step == Step::Cleanup && tx.game.cleanup_priority;
     end_step(tx)?;
-    let mut step = if repeat_cleanup {
+    if seats26::melee(&tx.game) && tx.game.step == Step::Cleanup && !repeat_cleanup {
+        return seats26::finish_turn(tx);
+    }
+    let step = if repeat_cleanup {
         Step::Cleanup
     } else {
         following(tx, tx.game.step)?
     };
+    advance_from(tx, step)
+}
+
+fn advance_from(tx: &mut Tx, mut step: Step) -> Result<()> {
     loop {
         tx.spend()?;
         if !skipped(tx, step) {
@@ -341,13 +422,20 @@ pub(super) fn advance(tx: &mut Tx) -> Result<()> {
             match step {
                 Step::Untap => {}
                 Step::Cleanup => {
-                    let count = discard_count(&tx.game)?;
-                    if count != 0 {
+                    let mut pending = false;
+                    for player in tx.game.active_members() {
+                        let count = discard_count(&tx.game, player)?;
+                        if count == 0 {
+                            continue;
+                        }
+                        pending = true;
                         tx.emit(
                             &["514.1"],
                             "discardRequired",
-                            json!({"player":tx.game.active,"count":count}),
+                            json!({"player":player,"count":count}),
                         );
+                    }
+                    if pending {
                         return Ok(());
                     }
                     if finish_cleanup(tx)? {
@@ -358,19 +446,22 @@ pub(super) fn advance(tx: &mut Tx) -> Result<()> {
             }
             end_step(tx)?;
         }
+        if seats26::melee(&tx.game) && step == Step::Cleanup {
+            return seats26::finish_turn(tx);
+        }
         step = following(tx, step)?;
     }
 }
 
-fn discard_count(game: &Game) -> Result<u64> {
-    let player = game.player(game.active)?;
+fn discard_count(game: &Game, seat: Seat) -> Result<u64> {
+    let player = game.player(seat)?;
     if player.lost {
         return Ok(0);
     }
     let hand = game
         .objects
         .iter()
-        .filter(|o| o.zone == Zone::Hand && o.owner == game.active)
+        .filter(|o| o.zone == Zone::Hand && o.owner == seat)
         .count();
     Ok(judge_turns::excess(
         u64::try_from(hand).map_err(|_| capacity())?,
@@ -382,6 +473,9 @@ fn discard_count(game: &Game) -> Result<u64> {
 fn finish_cleanup(tx: &mut Tx) -> Result<bool> {
     let before = layers::evaluate(&tx.game)?;
     for permanent in &before {
+        if seats26::melee(&tx.game) && !range::reaches_object(&tx.game, tx.game.active, permanent) {
+            continue;
+        }
         tx.spend()?;
         tx.game.object_mut(permanent.id)?.status.damage = 0;
         tx.game.object_mut(permanent.id)?.status.regeneration = 0;
@@ -430,7 +524,7 @@ pub(super) fn cleanup(tx: &mut Tx, actor: Seat, discard: Vec<Id>) -> Result<()> 
     let chooser = if tx.game.live(active) {
         active
     } else {
-        tx.game.next(active)?
+        tx.game.next_priority(active)?
     };
     if tx.game.step != Step::Cleanup
         || tx.game.cleanup_priority
@@ -439,20 +533,24 @@ pub(super) fn cleanup(tx: &mut Tx, actor: Seat, discard: Vec<Id>) -> Result<()> 
     {
         return Err(illegal("514.1", "cleanupWindow"));
     }
-    if u64::try_from(discard.len()).map_err(|_| capacity())? != discard_count(&tx.game)? {
-        return Err(illegal("514.1", "discardCount"));
-    }
     let mut seen = BTreeSet::new();
+    let mut counts = vec![0u64; tx.game.players.len()];
     for &id in &discard {
         tx.spend()?;
         let card = tx.game.object(id)?;
-        if card.owner != actor || card.zone != Zone::Hand || !seen.insert(id) {
+        if !tx.game.active_player(card.owner) || card.zone != Zone::Hand || !seen.insert(id) {
             return Err(illegal("514.1", "discardSelection"));
+        }
+        counts[usize::from(card.owner)] += 1;
+    }
+    for seat in tx.game.active_members() {
+        if counts[usize::from(seat)] != discard_count(&tx.game, seat)? {
+            return Err(illegal("514.1", "discardCount"));
         }
     }
     // The selection also specifies the owner's top-first graveyard order.
     for &id in discard.iter().rev() {
-        zones::discard(tx, actor, id, None)?;
+        zones::discard(tx, tx.game.object(id)?.owner, id, None)?;
     }
     tx.emit(
         &["514.1", "701.9a", "404.3"],

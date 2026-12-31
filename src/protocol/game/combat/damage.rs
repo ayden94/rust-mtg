@@ -47,7 +47,7 @@ pub(in crate::protocol::game) fn assign(tx: &mut Tx, actor: Seat, hits: Vec<Hit>
         tx.spend()?;
         let Some(&o) = board
             .get(&a.attacker)
-            .filter(|o| o.controller == Some(actor))
+            .filter(|o| o.controller.is_some_and(|p| tx.game.active_player(p)))
         else {
             continue;
         };
@@ -134,11 +134,22 @@ pub(in crate::protocol::game) fn assign(tx: &mut Tx, actor: Seat, hits: Vec<Hit>
     let first_group: BTreeSet<_> = tx.game.combat.first_strikers.iter().copied().collect();
     let mut received = BTreeMap::<Id, (u64, bool)>::new();
     let mut pairs = BTreeSet::new();
+    let mut defending = false;
     for hit in &hits {
         tx.spend()?;
         let source = sources
             .get_mut(&hit.source)
             .ok_or_else(|| illegal("510.1", "notInCombat"))?;
+        if tx.game.teams26.is_some() {
+            let attacking = source
+                .object
+                .controller
+                .is_some_and(|p| tx.game.active_player(p));
+            if defending && attacking {
+                return Err(illegal("805.10f", "assignmentOrder"));
+            }
+            defending |= !attacking;
+        }
         let group: Vec<_> = source.opponents.iter().map(|id| board[id]).collect();
         if let Some(chooser) = battle23::chooser(&group) {
             if hit.chooser != Some(chooser) {
@@ -222,6 +233,13 @@ pub(in crate::protocol::game) fn assign(tx: &mut Tx, actor: Seat, hits: Vec<Hit>
             .any(|r| r.once && (!tx.game.batch_choices || r.kind != Change::Damage))
     {
         return Err(unsupported("616.1", "simultaneousOneShotReplacement"));
+    }
+    if tx.game.teams26.is_some() {
+        tx.emit(
+            &["805.10f"],
+            "jointAssignment",
+            json!({"primary":actor,"hits":hits.len()}),
+        );
     }
     tx.emit(
         if sources

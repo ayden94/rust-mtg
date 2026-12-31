@@ -51,6 +51,19 @@ fn damageable(game: &Game, field: &[Object], target: &Target) -> bool {
 }
 
 fn permitted(game: &Game, field: &[Object], change: &Adjustment) -> Result<bool> {
+    if game.seats26.is_some() && !change.combat {
+        let local = match change.target {
+            Target::Player(p) => range::in_range(game, change.controller, p),
+            Target::Object(id) => field
+                .iter()
+                .chain(&game.objects)
+                .find(|o| o.id == id)
+                .is_some_and(|o| range::reaches_object(game, change.controller, o)),
+        };
+        if !local {
+            return Ok(false);
+        }
+    }
     match (&change.target, change.kind) {
         (target, Change::Damage) => Ok(damageable(game, field, target)),
         (
@@ -59,8 +72,10 @@ fn permitted(game: &Game, field: &[Object], change: &Adjustment) -> Result<bool>
         ) => {
             let p = game.player(*seat)?;
             Ok(!p.lost
-                && !(change.kind == Change::GainLife && p.cant_gain_life)
-                && !(change.kind == Change::LoseLife && p.cant_lose_life)
+                && !(change.kind == Change::GainLife
+                    && game.pool_has(*seat, |q| q.cant_gain_life)?)
+                && !(change.kind == Change::LoseLife
+                    && game.pool_has(*seat, |q| q.cant_lose_life)?)
                 && !(change.kind == Change::Draw
                     && (p.cant_draw || p.draw_limit.is_some_and(|limit| p.draws >= limit))))
         }
@@ -128,6 +143,26 @@ impl Lifelink {
 }
 
 pub(super) fn simultaneous(tx: &mut Tx, mut events: Vec<Adjustment>) -> Result<()> {
+    if tx.game.teams26.is_some() && events.iter().all(|e| e.kind == Change::Draw) {
+        let mut participants = tx.game.apnap();
+        participants.retain(|&s| {
+            events
+                .iter()
+                .any(|e| e.target == Target::Player(s) && e.amount > 0)
+        });
+        if events
+            .iter()
+            .any(|e| !matches!(e.target, Target::Player(_)))
+        {
+            return Err(unsupported("121.2d", "drawRecipient"));
+        }
+        while let Some(seat) = tx.next_decision(&mut participants, "805.6a")? {
+            for event in events.iter().filter(|e| e.target == Target::Player(seat)) {
+                apply(tx, event.clone())?;
+            }
+        }
+        return Ok(());
+    }
     if events.len() > 1 {
         let field = layers::evaluate(&tx.game)?;
         for o in field.iter().filter(|o| {
@@ -414,15 +449,12 @@ fn commit(
         (Target::Player(seat), Change::GainLife | Change::LoseLife) => {
             let record_loss = c.kind == Change::LoseLife && price23::records_loss(&tx.game);
             let p = tx.game.player_mut(*seat)?;
-            let delta = if c.kind == Change::GainLife {
-                i128::from(n)
-            } else {
-                -i128::from(n)
-            };
-            p.life = i64::try_from(i128::from(p.life) + delta).map_err(|_| capacity())?;
+            p.life = crate::judge_team::change_life(p.life, n, c.kind == Change::GainLife)
+                .ok_or_else(capacity)?;
             if record_loss {
                 p.price23.get_or_insert_default().lost_life = true;
             }
+            tx.game.sync_pool(*seat)?;
             if c.kind == Change::LoseLife {
                 traits23::lost_life(tx, *seat)?;
             }
@@ -438,12 +470,21 @@ fn commit(
                     observe(tx, field, Signal::GainLife, *seat, c.source, None)?;
                 }
             }
-            "119.3"
+            if tx.game.giant() {
+                "810.9"
+            } else {
+                "119.3"
+            }
         }
         (Target::Player(seat), Change::Poison) => {
             let p = tx.game.player_mut(*seat)?;
             p.poison = p.poison.checked_add(n).ok_or_else(capacity)?;
-            "122.1f"
+            tx.game.sync_pool(*seat)?;
+            if tx.game.giant() {
+                "810.10"
+            } else {
+                "122.1f"
+            }
         }
         (Target::Player(seat), Change::Draw) => {
             let top = tx
@@ -519,7 +560,12 @@ fn damage(
         Target::Object(id) => Some(id),
         Target::Player(_) => None,
     };
+    // Occurrence.related carries object identities, never player seats.
+    if let Target::Player(seat) = c.target {
+        tx.damage_recipient = Some(seat)
+    }
     observe(tx, field, Signal::Damage, controller, c.source, related)?;
+    tx.damage_recipient = None;
     if let Target::Player(player) = c.target {
         let damage = &mut tx.game.player_mut(player)?.counter23;
         *damage = damage.checked_add(c.amount).ok_or_else(capacity)?;

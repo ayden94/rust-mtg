@@ -92,7 +92,9 @@ pub(in crate::protocol::game) fn observe(
         .find(|o| Some(o.id) == event.object)
         .and_then(stats);
     for o in field {
-        let own = o.controller == Some(event.actor);
+        let own = o
+            .controller
+            .is_some_and(|s| teams26::controlled(&tx.game, event, s));
         let itself = Some(o.id) == event.object;
         let h = &o.status.counter23;
         let mut tribute = h.tribute.iter();

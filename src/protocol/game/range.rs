@@ -4,18 +4,21 @@ use serde::Serialize;
 // Empty is shorthand for the original table, not the *current* survivors.
 // The active player's seat persists as an anchor even if they leave mid-turn.
 pub(super) fn validate(game: &Game) -> Result<()> {
-    let seats = &game.range_seats;
     if game.range.is_some() && game.players.len() < 3 {
         return Err(Stop::InvalidState {
             reason: "rangeRequiresMultiplayer",
         });
     }
+    validate_ring(game, game.active, &game.range_seats)
+}
+
+pub(super) fn validate_ring(game: &Game, active: Seat, seats: &[Seat]) -> Result<()> {
     if seats.is_empty() {
         return Ok(());
     }
     let valid_ring = game.range.is_some()
         && seats.len() <= game.players.len()
-        && seats.contains(&game.active)
+        && seats.contains(&active)
         && game.apnap().iter().all(|s| seats.contains(s))
         && seats.iter().all(|&s| usize::from(s) < game.players.len())
         && seats
@@ -38,18 +41,25 @@ pub(super) fn in_range(game: &Game, source: Seat, subject: Seat) -> bool {
     let Some(radius) = game.range else {
         return true;
     };
-    let seats = &game.range_seats;
-    let (n, a, b) = if seats.is_empty() {
-        (
-            game.players.len(),
-            usize::from(source),
-            usize::from(subject),
-        )
+    let positions = positions(game.players.len(), &game.range_seats, (source, subject));
+    if let Some(radii) = seats26::radii(game) {
+        return crate::judge_seats26::reaches(radii, usize::from(source), positions);
+    }
+    crate::judge_range::within(positions.0, positions.1, positions.2, usize::from(radius))
+}
+
+pub(super) fn within_ring(n: usize, seats: &[Seat], pair: (Seat, Seat)) -> bool {
+    let (n, a, b) = positions(n, seats, pair);
+    crate::judge_range::within(n, a, b, 1)
+}
+
+fn positions(n: usize, seats: &[Seat], (source, subject): (Seat, Seat)) -> (usize, usize, usize) {
+    if seats.is_empty() {
+        (n, usize::from(source), usize::from(subject))
     } else {
         let index = |seat| seats.iter().position(|&s| s == seat).unwrap_or(seats.len());
         (seats.len(), index(source), index(subject))
-    };
-    crate::judge_range::within(n, a, b, usize::from(radius))
+    }
 }
 
 pub(super) fn reaches_object(game: &Game, actor: Seat, object: &Object) -> bool {
@@ -326,9 +336,9 @@ impl Table<'_> {
     }
 }
 
-fn query(request: RangeRequest) -> Result<Value> {
+fn query(mut request: RangeRequest) -> Result<Value> {
+    request.state.admit()?;
     let game = &request.state;
-    game.validate()?;
     let table = Table {
         game,
         field: layers::evaluate(game)?,

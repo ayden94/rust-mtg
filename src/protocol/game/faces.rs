@@ -151,6 +151,7 @@ fn latest_timestamp(game: &Game) -> u64 {
         .iter()
         .map(objects21::latest)
         .chain(game.layers.iter().map(|e| e.timestamp))
+        .chain(formats26::latest(game))
         .max()
         .unwrap_or(0)
 }
@@ -300,7 +301,11 @@ fn turn_up(
     // Zone costs allocate timestamps. The price is locked, but control and
     // types for combat must reflect the board after those payments.
     let latest = latest.max(latest_timestamp(&tx.game));
-    let priority = tx.game.priority;
+    let priority = if tx.game.same_side(actor, tx.game.priority) {
+        actor
+    } else {
+        tx.game.priority
+    };
     let status = &mut tx.game.object_mut(id)?.status;
     if !crate::judge_faces::turn_up(
         crate::judge_faces::Permission {

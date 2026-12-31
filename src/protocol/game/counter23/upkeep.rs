@@ -29,7 +29,8 @@ pub(super) fn pay(tx: &mut Tx, f: &Frame, unit: &Cost, cumulative: bool) -> Resu
     let player = tx.game.player(f.controller)?;
     let mut spare = player.mana;
     if cost.life != 0
-        && (player.cant_lose_life || !crate::judge_casting::affordable(player.life, cost.life))
+        && (tx.game.pool_has(f.controller, |p| p.cant_lose_life)?
+            || !crate::judge_casting::affordable(player.life, cost.life))
     {
         return Ok(false);
     }

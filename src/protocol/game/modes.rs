@@ -441,7 +441,7 @@ pub(super) fn announce(
     let context = Context {
         proposal,
         zone,
-        your_turn: tx.game.active == frame.controller,
+        your_turn: tx.game.active_player(frame.controller),
     };
     context.check_costs(tx, ability, selection)?;
     let mut ordered = if external {

@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn apply(
+pub(in crate::protocol::game) fn apply(
     tx: &mut Tx,
     format: &mut Format,
     actor: Seat,

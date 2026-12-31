@@ -116,7 +116,11 @@ fn ask(actor: Seat, rule: &'static str, options: Vec<Value>) -> Stop {
 }
 
 pub(super) fn perform(tx: &mut Tx, actor: Seat, instruction: Instruction) -> Result<()> {
-    if actor != tx.game.priority || tx.game.waiting_for_turn_action() || tx.game.apnap().len() < 2 {
+    shortcut::check_stack(&tx.game)?;
+    if !tx.game.same_side(actor, tx.game.priority)
+        || tx.game.waiting_for_turn_action()
+        || tx.game.apnap().len() < 2
+    {
         return Err(illegal("733.2a", "proposerPriority"));
     }
     let (rounds, body, responses, intervention, answers) = match instruction {

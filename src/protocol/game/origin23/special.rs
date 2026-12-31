@@ -59,14 +59,18 @@ pub(in crate::protocol::game) fn prepare(
             casting::priority(&tx.game, actor, true)?;
             (cost.clone(), Some(History::Plotted(turn)), "702.170a")
         }
-        Some(Profile::Foretell { .. }) if card.zone == Zone::Hand && tx.game.active == actor => (
-            Cost {
-                generic: 2,
-                ..Cost::default()
-            },
-            Some(History::Foretold(turn)),
-            "702.143a",
-        ),
+        Some(Profile::Foretell { .. })
+            if card.zone == Zone::Hand && tx.game.active_player(actor) =>
+        {
+            (
+                Cost {
+                    generic: 2,
+                    ..Cost::default()
+                },
+                Some(History::Foretold(turn)),
+                "702.143a",
+            )
+        }
         _ => return Err(illegal("116.1", "unavailableOriginAction")),
     };
     if card.zone == Zone::Hand

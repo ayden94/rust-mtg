@@ -20,6 +20,7 @@ mod entry;
 mod faces;
 mod forced;
 mod formats;
+mod formats26;
 mod growth;
 mod hidden22;
 mod identity22;
@@ -39,12 +40,14 @@ mod program;
 mod random;
 mod range;
 mod resource22;
+mod seats26;
 mod settle;
 mod setup;
 mod shields;
 mod shortcut;
 mod status22;
 mod team;
+mod teams26;
 mod traits23;
 mod transaction;
 mod triggers;
@@ -75,6 +78,8 @@ struct Request {
 impl Tx {
     fn stage(game: &Game, choices: Vec<usize>, fuel: u64) -> Self {
         Self {
+            stack_cause: false,
+            damage_recipient: None,
             game: game.clone(),
             links23_random: Default::default(),
             cast23: Default::default(),
@@ -97,9 +102,10 @@ impl Tx {
     }
 
     fn conclude(&mut self, settled: bool) -> Result<()> {
-        if !settled && self.game.outcome.is_none() {
+        if !settled && self.game.outcome.is_none() && !formats26::drafting(&self.game) {
             settle::stabilize(self)?;
         }
+        formats26::disclose(self);
         if !self.choices.is_empty() || !self.cast23.is_empty() {
             return Err(illegal("101.4", "unusedChoices"));
         }
@@ -113,7 +119,8 @@ impl Tx {
 
     fn keep(&mut self, actor: Seat, ids: &[Id], mills: &[Vec<Id>]) -> Result<()> {
         for &source in ids {
-            casting::payment_mana(self, actor, source)?;
+            let payer = combat24::payer(&self.game, actor, source)?;
+            casting::payment_mana(self, payer, source)?;
         }
         if !ids.is_empty() {
             self.game.passed.clear();
@@ -130,7 +137,7 @@ impl Tx {
             );
         }
         if !self.game.waiting_for_turn_action() {
-            self.game.priority = actor;
+            self.game.priority = self.game.representative(actor);
         }
         self.game.validate()
     }
@@ -192,6 +199,7 @@ fn execute_action(
 ) -> Receipt<Game, Event, Stop> {
     let Command {
         cast23,
+        marker,
         action,
         actor,
         choices,
@@ -215,7 +223,8 @@ fn execute_action(
     // intervention. Its events are a receipt, not new input to another SBA
     // pass. The wrapper's own queues and resulting state still need validation.
     let settled = matches!(action, Action::Loop25 { .. });
-    let proposal = priority::apply(&mut tx, actor, action);
+    let proposal = seats26::choose_stack(&mut tx, actor, (marker, &action))
+        .and_then(|()| priority::apply(&mut tx, actor, action));
     let reversible_payment = paying && matches!(proposal, Err(Stop::Illegal { .. }));
     let decision = proposal.and_then(|()| tx.conclude(settled));
     *fuel = tx.fuel;
@@ -264,6 +273,9 @@ fn execute_action(
                 return judge::finish(before, Err(failure));
             }
             let mut retained = Tx::stage(&before, tx.choices.into(), *fuel);
+            if let Err(stop) = seats26::restore_focus(&mut retained.game, &tx.game) {
+                return judge::finish(before, Err(stop));
+            }
             if let Err(stop) = retained.keep(actor, ids, mills) {
                 *fuel = retained.fuel;
                 return judge::finish(before, Err(stop));
@@ -276,7 +288,12 @@ fn execute_action(
 
 fn adjudicate(request: Request) -> Result<Value> {
     let mut game = request.state;
-    game.validate()?;
+    if game.teams26.is_some() && game.outcome.is_some() {
+        return Err(Stop::InvalidState {
+            reason: "sharedTerminalInput",
+        });
+    }
+    game.admit()?;
     let mut fuel = request.fuel.unwrap_or(4096);
     let mut events = Vec::new();
     let mut committed = 0usize;
@@ -288,8 +305,9 @@ fn adjudicate(request: Request) -> Result<Value> {
         // A resolver instruction, automatic turn action or concession is
         // not itself a grant of priority.
         if index == 0
+            && !formats26::drafting(&game)
             && game.outcome.is_none()
-            && !game.waiting_for_turn_action()
+            && (!game.waiting_for_turn_action() || seats26::melee(&game))
             && (!game.pending_commanders.is_empty()
                 || matches!(
                     command.action,
@@ -297,6 +315,8 @@ fn adjudicate(request: Request) -> Result<Value> {
                         | Action::PassWithCast { .. }
                         | Action::Origin23 { .. }
                         | Action::Loop25 { .. }
+                        | Action::PlanarRoll { .. }
+                        | Action::RevealAgenda { .. }
                         | Action::Cast { .. }
                         | Action::Play { .. }
                         | Action::Face { .. }
@@ -313,6 +333,7 @@ fn adjudicate(request: Request) -> Result<Value> {
                 result = Some(json!(stop));
                 break;
             }
+            formats26::disclose(&mut initial);
             if initial.choices.len() < supplied_choices {
                 restart = Some(game);
             }

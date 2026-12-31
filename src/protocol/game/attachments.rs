@@ -372,6 +372,20 @@ pub fn nonpermanent_target(game: &Game, frame: &Frame, target: &Target) -> Resul
 }
 
 fn legal(game: &Game, field: &[Object], item: &Object, host: Host) -> Result<bool> {
+    if game.seats26.is_some() {
+        let actor = item.controller.unwrap_or(item.owner);
+        let local = match host {
+            Host::Player { player } => range::in_range(game, actor, player),
+            Host::Object(id) => field
+                .iter()
+                .chain(&game.objects)
+                .find(|o| o.id == id)
+                .is_some_and(|o| range::reaches_object(game, actor, o)),
+        };
+        if !local {
+            return Ok(false);
+        }
+    }
     if host == Host::Object(item.id) {
         return Ok(false);
     }
@@ -434,6 +448,7 @@ pub fn attach(tx: &mut Tx, id: Id, host: Host) -> Result<()> {
         .iter()
         .map(|o| o.status.timestamp)
         .chain(tx.game.layers.iter().map(|e| e.timestamp))
+        .chain(formats26::latest(&tx.game))
         .max()
         .unwrap_or(0);
     forget(&mut tx.game, id);

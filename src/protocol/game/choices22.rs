@@ -105,7 +105,9 @@ pub(super) fn apply(
                     return Err(illegal("701.55d", "invalidChoosers"));
                 }
             }
-            for p in tx.game.apnap() {
+            let mut participants = tx.game.apnap();
+            participants.retain(|p| seen.contains(p));
+            while let Some(p) = tx.next_decision(&mut participants, "805.6")? {
                 if let Some(choice) = players.iter().find(|c| c.player == p) {
                     for _ in 0..=choice.additional {
                         if !tx.game.live(p) || tx.game.outcome.is_some() {
@@ -121,6 +123,10 @@ pub(super) fn apply(
                         run(tx, &choice.branches[pick])?;
                     }
                 }
+                if tx.game.outcome.is_some() {
+                    break;
+                }
+                participants.retain(|&seat| tx.game.live(seat));
             }
             Ok(())
         }
