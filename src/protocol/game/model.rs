@@ -50,6 +50,7 @@ pub enum Keyword {
     Vigilance,
     Menace,
     Trample,
+    TrampleOverPlaneswalkers,
     Deathtouch,
     Indestructible,
     Lifelink,
@@ -88,6 +89,8 @@ pub struct Face {
     pub active23: Option<super::active23::Beam>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origin23: Option<Box<super::origin23::Profile>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub combat24: Option<super::combat24::Conditions>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub as_transforms: Option<super::identity22::AsTransforms>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -429,6 +432,8 @@ pub struct Frame {
 pub struct Combat {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub battle23: Vec<Block>,
+    #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub combat24_former_walkers: std::collections::BTreeSet<Id>,
     #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub attacking_nothing: std::collections::BTreeSet<Id>,
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]

@@ -10,7 +10,7 @@ mod payment;
 mod resolution;
 pub(super) use arrival::enter;
 pub(super) use checkpoint::validate;
-pub(super) use declarations::{attack, blocks, chooser, expand, prepare};
+pub(super) use declarations::{attack, blocks, chooser, enlist, expand, form_bands};
 pub(super) use payment::{activate, return_cost, sneak};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -54,6 +54,7 @@ a specific clause to its code and tests, [inspect its v8 record](../rules/README
 | entry | Earliest applicable class among represented replacements. | Admission, eligibility, ordering within a class and simultaneous cases. |
 | shields | Allocation and balance consumption. | Assignment of competing events and remaining replacement vocabulary. |
 | defenders | Required attacker and blocker group predicates. | Candidate generation and bounded declaration search. |
+| [combat24](combat24.md) | Block capacity, first eligible edge, capped assignment credit and payment arithmetic. | Controllers supply declarations and damage packets. The Rust adapter builds the search space, checks restrictions, applies costs and reconstructs former defenders. |
 | objects21 | Half selection, host identity, ordered new IDs and successor matching. | Characteristic derivation and related-card event delivery. |
 | link21 | Host, protection exception, protector and zero-defense predicates. | Attachment history, layering and actual battle trigger scheduling. |
 | turnup21 | A special payment preserves its source; per-stat copy selection. | Ability filtering, payment order and replay use the shared Rust paths. |

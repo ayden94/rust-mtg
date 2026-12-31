@@ -215,13 +215,13 @@ pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
             proposal,
         } => casting::activate(tx, actor, source, ability, *proposal),
         Action::Cleanup { discard } => turns::cleanup(tx, actor, discard),
-        Action::Attack { attacks } => {
-            combat::attack(tx, actor, attacks)?;
+        Action::Attack { attacks, combat24 } => {
+            combat::attack(tx, actor, attacks, combat24)?;
             tx.game.priority = tx.game.active;
             Ok(())
         }
-        Action::Block { blocks } => {
-            combat::block(tx, actor, blocks)?;
+        Action::Block { blocks, combat24 } => {
+            combat::block(tx, actor, blocks, combat24)?;
             tx.game.priority = tx.game.active;
             Ok(())
         }

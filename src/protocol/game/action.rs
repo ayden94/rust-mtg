@@ -67,9 +67,13 @@ pub enum Action {
     },
     Attack {
         attacks: Vec<Attack>,
+        #[serde(default)]
+        combat24: super::combat24::Payment,
     },
     Block {
         blocks: Vec<Block>,
+        #[serde(default)]
+        combat24: super::combat24::Payment,
     },
     Assign {
         hits: Vec<Hit>,

@@ -218,6 +218,7 @@ impl Field {
                         face.traits23.clone_from(&text.traits23);
                         face.links23.clone_from(&text.links23);
                         face.cast23.clone_from(&text.cast23);
+                        face.combat24 = text.combat24;
                         face.battle23.clone_from(&text.battle23);
                         face.active23.clone_from(&text.active23);
                         face.keywords.clone_from(&text.keywords);

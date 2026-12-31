@@ -98,12 +98,11 @@ fn remove_owned(tx: &mut Tx, before: &[Object], removed: &BTreeSet<Id>) -> Resul
             object.status.protector = None;
         }
     }
-    for object in before
-        .iter()
-        .filter(|o| o.front.types.contains(&Kind::Battle))
-    {
+    for object in before.iter().filter(|o| {
+        o.front.types.contains(&Kind::Battle) || o.front.types.contains(&Kind::Planeswalker)
+    }) {
         if removed.contains(&object.id) {
-            defenders::remove_battle(&mut tx.game.combat, object)?;
+            defenders::remove_defender(&mut tx.game.combat, object)?;
         } else if let Some(seat) = object.status.protector {
             if departed[usize::from(seat)] {
                 for attack in &tx.game.combat.attacks {
@@ -187,10 +186,12 @@ fn update_control(tx: &mut Tx, before: &[Object], mut retired: BTreeSet<Id>) -> 
             return Err(unsupported("800.4c", "departedDefaultController"));
         }
         if let Some(old) = before.iter().find(|o| o.id == object.id) {
+            // Losing a protector alone leaves an attacked battle in combat.
+            // Losing the type supplied by a departing player's source does not.
+            if old.controller != object.controller || defenders::lost_defending_type(old, &object) {
+                defenders::remove_defender(&mut tx.game.combat, old)?;
+            }
             if old.controller != object.controller {
-                if old.front.types.contains(&Kind::Battle) {
-                    defenders::remove_battle(&mut tx.game.combat, old)?;
-                }
                 retired.insert(object.id);
                 variant22::clear_bearer(&mut tx.game, object.id);
                 counter23::control_changed(tx.game.object_mut(object.id)?);

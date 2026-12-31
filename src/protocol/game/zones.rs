@@ -779,8 +779,10 @@ fn relocate_inner(
         if zone == Zone::Graveyard {
             tx.game.cast23.graves = tx.game.cast23.graves.checked_add(1).ok_or_else(capacity)?;
         }
-        if leaving.front.types.contains(&Kind::Battle) {
-            defenders::remove_battle(&mut tx.game.combat, leaving)?;
+        if leaving.front.types.contains(&Kind::Battle)
+            || leaving.front.types.contains(&Kind::Planeswalker)
+        {
+            defenders::remove_defender(&mut tx.game.combat, leaving)?;
         }
         leave_combat(tx, id);
         for encoded in &mut tx.game.objects {
@@ -815,23 +817,14 @@ pub(super) fn reconcile_control(tx: &mut Tx, before: &[Object]) -> Result<()> {
     for retained in field {
         tx.spend()?;
         let previous = field_object(before, retained.id)?;
+        // A departing source can remove a defender's type without changing control.
+        if defenders::changed(previous, &retained) {
+            defenders::remove_defender(&mut tx.game.combat, previous)?;
+        }
         if previous.controller != retained.controller {
             counter23::control_changed(tx.game.object_mut(retained.id)?);
             leave_combat(tx, retained.id);
             variant22::clear_bearer(&mut tx.game, retained.id);
-            if tx
-                .game
-                .combat
-                .attacks
-                .iter()
-                .any(|a| a.defender == Target::Object(retained.id))
-            {
-                if previous.front.types.contains(&Kind::Battle) {
-                    defenders::remove_battle(&mut tx.game.combat, previous)?;
-                } else {
-                    return Err(unsupported("506.4", "attackingNothing"));
-                }
-            }
             tx.emit(
                 &["302.6", "506.4"],
                 "controlReverted",

@@ -1,6 +1,6 @@
 # Rust adjudicator delivery plan
 
-**Through M23.** The [ability ledger](rules/abilities702.tsv) records
+**Through M24.** The [ability ledger](rules/abilities702.tsv) records
 tested CR 702 interactions. The [action ledger](rules/actions701.tsv) separates
 working procedures from residual restrictions for each action. Use the
 [M18 execution baseline](rules/README.md#m18-execution-baseline) to find
@@ -62,9 +62,10 @@ shows which cases already have implementations and regression tests.
     activation, trigger, movement, combat, and layer processing. Exercise
     combined costs, multiple trigger payloads, reentry, phasing, copying
     and hidden views. Verify the selected [execution kernels](docs/verification.md).
-- [ ] **M24 — Combat (high).** Cover declaration costs, restrictions beyond
-  the current descriptors, permission to block multiple attackers, trample
-  over planeswalkers and combat involving battles.
+- [x] **M24 — Combat (high).** Check [declaration costs and restrictions](docs/combat24.md),
+  multi-attacker blocks, simultaneous damage, planeswalker trample and
+  defending seats for battles. Arbitrary taxes and the transformed-cast
+  trigger of a defeated Siege are outside this slice.
 - [ ] **M25 — Loops and shortcuts (high).** Extend recurrence certificates
   beyond exact and fixed-credit cases to multiple drivers, nested shortcuts
   and mandatory loops. Check where each participant can intervene.

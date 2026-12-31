@@ -32,12 +32,43 @@ pub(in crate::protocol::game) fn chooser(group: &[&Object]) -> Option<Seat> {
     }
 }
 
-pub(in crate::protocol::game) fn prepare(
+pub(in crate::protocol::game) fn form_bands(
     tx: &mut Tx,
     attacks: &[Attack],
     field: &[Object],
 ) -> Result<()> {
     let mut bands = BTreeMap::new();
+    for a in attacks {
+        let Some(key) = band(a) else { continue };
+        let source = field
+            .iter()
+            .find(|o| o.id == a.attacker)
+            .ok_or_else(|| illegal("508.1a", "missingAttacker"))?;
+        let (target, group) = bands.entry(key).or_insert((&a.defender, Vec::new()));
+        if *target != &a.defender {
+            return Err(illegal("702.22d", "differentDefenders"));
+        }
+        group.push(source);
+    }
+    for (key, (_, group)) in bands {
+        let n = group.iter().filter(|o| banding(o)).count();
+        if !kernel::band(group.len(), n) && !shared(&group, true) {
+            return Err(illegal("702.22c", "bandComposition"));
+        }
+        tx.emit(
+            &["702.22c", "702.22d"],
+            "band",
+            json!({"band":key,"members":group.len()}),
+        );
+    }
+    Ok(())
+}
+
+pub(in crate::protocol::game) fn enlist(
+    tx: &mut Tx,
+    attacks: &[Attack],
+    field: &[Object],
+) -> Result<()> {
     let mut enlisted = BTreeSet::new();
     for a in attacks {
         let Some(options) = &a.battle23 else { continue };
@@ -45,13 +76,6 @@ pub(in crate::protocol::game) fn prepare(
             .iter()
             .find(|o| o.id == a.attacker)
             .ok_or_else(|| illegal("508.1a", "missingAttacker"))?;
-        if let Some(key) = options.band {
-            let (target, group) = bands.entry(key).or_insert((&a.defender, Vec::new()));
-            if *target != &a.defender {
-                return Err(illegal("702.22d", "differentDefenders"));
-            }
-            group.push(source);
-        }
         if options.enlist.len()
             > source
                 .front
@@ -79,17 +103,6 @@ pub(in crate::protocol::game) fn prepare(
             queue(tx, source, Pending::Enlist(id, recruit.front.power))?;
         }
     }
-    for (key, (_, group)) in bands {
-        let n = group.iter().filter(|o| banding(o)).count();
-        if !kernel::band(group.len(), n) && !shared(&group, true) {
-            return Err(illegal("702.22c", "bandComposition"));
-        }
-        tx.emit(
-            &["702.22c", "702.22d"],
-            "band",
-            json!({"band":key,"members":group.len()}),
-        );
-    }
     Ok(())
 }
 
@@ -101,6 +114,7 @@ pub(in crate::protocol::game) fn expand(tx: &mut Tx, mut blocks: Vec<Block>) -> 
         .iter()
         .filter_map(|a| Some((a.attacker, band(a)?)))
         .collect();
+    let mut edges: BTreeSet<_> = blocks.iter().map(|b| (b.blocker, b.attacker)).collect();
     for index in 0..blocks.len() {
         let Block { attacker, blocker } = blocks[index];
         let Some(key) = groups.get(&attacker) else {
@@ -108,7 +122,7 @@ pub(in crate::protocol::game) fn expand(tx: &mut Tx, mut blocks: Vec<Block>) -> 
         };
         for (&member, other) in &groups {
             tx.spend()?;
-            if member != attacker && other == key {
+            if other == key && edges.insert((blocker, member)) {
                 blocks.push(Block {
                     attacker: member,
                     blocker,

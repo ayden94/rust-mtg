@@ -10,6 +10,7 @@ mod casting;
 mod changes;
 mod choices22;
 mod combat;
+mod combat24;
 mod construction;
 mod counter23;
 mod defenders;
@@ -111,7 +112,7 @@ impl Tx {
 
     fn keep(&mut self, actor: Seat, ids: &[Id], mills: &[Vec<Id>]) -> Result<()> {
         for &source in ids {
-            casting::mana(self, actor, source)?;
+            casting::payment_mana(self, actor, source)?;
         }
         if !ids.is_empty() {
             self.game.passed.clear();
@@ -127,7 +128,9 @@ impl Tx {
                 json!({"actor":actor,"payments":mills.len()}),
             );
         }
-        self.game.priority = actor;
+        if !self.game.waiting_for_turn_action() {
+            self.game.priority = actor;
+        }
         self.game.validate()
     }
 
@@ -189,6 +192,8 @@ fn execute_action(before: Game, command: Command, fuel: &mut u64) -> Receipt<Gam
             | Action::Play { .. }
             | Action::Activate { .. }
             | Action::Origin23 { .. }
+            | Action::Attack { .. }
+            | Action::Block { .. }
     ) || matches!(&action, Action::Face { instruction }
             if matches!(**instruction, faces::Instruction::TurnUpPaid { .. }));
     let mut tx = Tx::stage(&before, choices, *fuel);
