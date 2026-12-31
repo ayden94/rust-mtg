@@ -14,7 +14,7 @@ pub(super) fn create(tx: &mut Tx, f: &Frame, work: &Work) -> Result<()> {
         .game
         .apnap()
         .into_iter()
-        .filter(|&s| tx.game.opponents(actor, s))
+        .filter(|&s| tx.game.opponents(actor, s) && range::in_range(&tx.game, actor, s))
         .collect();
     let count = match work {
         Work::Embalm | Work::Eternalize => {
@@ -82,6 +82,7 @@ fn encore(tx: &mut Tx, f: &Frame, batch: (&[Id], &[Seat])) -> Result<()> {
         });
     }
     let trigger = Trigger {
+        teams26: None,
         target: None,
         into: None,
         condition: None,

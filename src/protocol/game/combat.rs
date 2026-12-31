@@ -15,9 +15,9 @@ fn creature(o: &Object) -> bool {
     o.front.types.contains(&Kind::Creature) && !o.front.types.contains(&Kind::Battle)
 }
 
-fn can_attack(o: &Object, actor: Seat, field: &[Object]) -> bool {
+fn can_attack(o: &Object, game: &Game, field: &[Object]) -> bool {
     creature(o)
-        && o.controller == Some(actor)
+        && o.controller.is_some_and(|s| game.active_player(s))
         && !o.status.tapped
         && o.status.detained_by.is_empty()
         && (!o.status.sick || has(o, Keyword::Haste))
@@ -28,7 +28,7 @@ fn can_attack(o: &Object, actor: Seat, field: &[Object]) -> bool {
             .is_none_or(|kind| {
                 field
                     .iter()
-                    .any(|p| p.controller == Some(actor) && p.front.types.contains(&kind))
+                    .any(|p| p.controller == o.controller && p.front.types.contains(&kind))
             })
 }
 
@@ -46,8 +46,8 @@ pub(super) fn defender(field: &[Object], target: &Target) -> Result<Option<Seat>
 mod attacks;
 pub(super) use attacks::attack;
 
-fn can_block(o: &Object, actor: Seat) -> bool {
-    o.controller == Some(actor)
+fn can_block(o: &Object, actor: Seat, game: &Game) -> bool {
+    o.controller.is_some_and(|s| game.same_side(s, actor))
         && creature(o)
         && !o.status.tapped
         && o.status.detained_by.is_empty()
@@ -89,10 +89,11 @@ pub(super) fn block(
     let mut attackers = BTreeMap::new();
     for a in tx.game.combat.attacks.clone() {
         tx.spend()?;
-        let Some(o) = field
-            .iter()
-            .find(|o| o.id == a.attacker && creature(o) && o.controller == Some(tx.game.active))
-        else {
+        let Some(o) = field.iter().find(|o| {
+            o.id == a.attacker
+                && creature(o)
+                && o.controller.is_some_and(|s| tx.game.active_player(s))
+        }) else {
             continue;
         };
         let seat = tx
@@ -103,9 +104,11 @@ pub(super) fn block(
             .copied()
             .or(defender(&field, &a.defender)?)
             .ok_or_else(|| unsupported("506.4c", "formerDefendingPlayer"))?;
+        let defender = seat;
+        let seat = tx.game.representative(defender);
         if tx.game.opponents(tx.game.active, seat) {
             seats.insert(seat);
-            if actor == seat && !battle23::walks(tx, o, (seat, &field))? {
+            if actor == seat && !battle23::walks(tx, o, (defender, &field))? {
                 battle23::restrictions(tx, o, true);
                 attackers.insert(o.id, o);
             }
@@ -117,21 +120,25 @@ pub(super) fn block(
         .into_iter()
         .filter(|s| seats.contains(s) && !tx.game.combat.block_seats.contains(s))
         .collect();
-    if order.first().copied().unwrap_or(tx.game.active) != actor {
+    let expected = match order.first() {
+        Some(&seat) => seat,
+        None if tx.game.teams26.is_some() => tx.game.next_priority(tx.game.active)?,
+        None => tx.game.active,
+    };
+    if expected != actor {
         return Err(illegal("802.4", "defenderOrder"));
     }
-    for o in field
-        .iter()
-        .filter(|o| o.controller == Some(actor) && creature(o))
-    {
-        battle23::restrictions(tx, o, false);
+    for o in &field {
+        if o.controller.is_some_and(|s| tx.game.same_side(s, actor)) && creature(o) {
+            battle23::restrictions(tx, o, false);
+        }
     }
     let elected: BTreeSet<_> = blocks.iter().map(|b| b.blocker).collect();
     let blockers: BTreeMap<_, _> = field
         .iter()
         .filter(|o| {
             let c = combat24::conditions(o);
-            can_block(o, actor)
+            can_block(o, actor, &tx.game)
                 && ((c.block_tax == 0 && c.block_life == 0) || elected.contains(&o.id))
         })
         .map(|o| (o.id, o))
@@ -223,23 +230,32 @@ pub(super) fn block(
     } else if !required.is_subset(&elected) {
         return Err(illegal("509.1c", "blockRequirement"));
     }
-    let mut tax = combat24::Price::default();
+    let mut taxes = BTreeMap::<Seat, combat24::Price>::new();
     for id in &elected {
-        let c = combat24::conditions(blockers[id]);
+        let blocker = blockers[id];
+        let tax = taxes
+            .entry(blocker.controller.unwrap_or(blocker.owner))
+            .or_default();
+        let c = combat24::conditions(blocker);
         tax.add(c.block_tax, c.block_life)?;
     }
-    payment.pay(tx, actor, tax)?;
+    payment.pay(tx, actor, taxes)?;
     let post = layers::evaluate(&tx.game)?;
     blocks.retain(|b| {
-        post.iter()
-            .any(|o| o.id == b.blocker && o.controller == Some(actor) && creature(o))
-            && tx
-                .game
-                .combat
-                .attacks
-                .iter()
-                .any(|a| a.attacker == b.attacker)
+        post.iter().any(|o| {
+            o.id == b.blocker
+                && o.controller.is_some_and(|s| tx.game.same_side(s, actor))
+                && creature(o)
+        }) && tx
+            .game
+            .combat
+            .attacks
+            .iter()
+            .any(|a| a.attacker == b.attacker)
     });
+    if tx.game.teams26.is_some() {
+        tx.emit(&["805.10d"], "jointBlock", json!({"primary":actor}));
+    }
     tx.emit(
         &["509.1g", "509.1h", "802.4"],
         "blockersDeclared",

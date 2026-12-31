@@ -194,7 +194,13 @@ fn signal(tx: &mut Tx, actor: Seat, event: Signal, object: Option<Id>) -> Result
     )
 }
 
-fn queue(tx: &mut Tx, actor: Seat, source: Id, effects: Vec<Effect>, rule: &'static str) {
+pub(super) fn queue(
+    tx: &mut Tx,
+    actor: Seat,
+    source: Id,
+    effects: Vec<Effect>,
+    rule: &'static str,
+) {
     tx.game.waiting.push(Frame {
         counter23: None,
         battle23: None,
@@ -507,6 +513,7 @@ pub(super) fn blocked(tx: &mut Tx, o: &Object, blocker: Id) {
     if let Some(r) = ring(&tx.game, o).filter(|r| r.times >= 3) {
         let instruction = triggers::Instruction::Next {
             trigger: Trigger {
+                teams26: None,
                 into: None,
                 target: None,
                 condition: None,

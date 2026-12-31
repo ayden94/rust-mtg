@@ -66,7 +66,8 @@ pub(super) fn resolve(tx: &mut Tx, frame: &Frame, what: &Instruction) -> Result<
             let pool = player.mana;
             let can = crate::judge_links23::can_pay(&pool, required, *generic)
                 && (*life == 0
-                    || !player.cant_lose_life && i128::from(player.life) >= i128::from(*life));
+                    || !tx.game.pool_has(frame.controller, |p| p.cant_lose_life)?
+                        && i128::from(player.life) >= i128::from(*life));
             let paid = can
                 && tx.choose(
                     frame.controller,

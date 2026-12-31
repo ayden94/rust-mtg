@@ -9,6 +9,7 @@ pub struct Command {
     pub links23_random: Vec<Vec<usize>>,
     #[serde(default)]
     pub cast23: Vec<Proposal>,
+    pub marker: Option<u8>,
     pub actor: Seat,
     pub action: Action,
     #[serde(default)]
@@ -32,6 +33,17 @@ pub enum Action {
     },
     Loop25 {
         instruction: Box<super::loop25::Instruction>,
+    },
+    DraftPick {},
+    Construct {
+        decks: Vec<super::formats26::Build>,
+    },
+    RevealAgenda {
+        source: Id,
+    },
+    PlanarRoll {
+        result: super::formats::Die,
+        payment: Option<super::model::Mana>,
     },
     Face {
         instruction: Box<super::faces::Instruction>,

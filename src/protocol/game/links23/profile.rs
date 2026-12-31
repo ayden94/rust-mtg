@@ -85,7 +85,7 @@ pub enum Token {
 pub enum Link {
     Haunted { host: Id },
     Championed { source: Id, slot: usize },
-    Hidden { source: Id, viewers: u8 },
+    Hidden { source: Id, viewers: u32 },
     Paired { partner: Id, controller: Seat },
 }
 
@@ -122,7 +122,7 @@ pub(in crate::protocol::game) fn validate(game: &Game, o: &Object) -> Result<()>
                 && o.status.face_down
                 && identity(source)
                 && viewers != 0
-                && u16::from(viewers) < (1u16 << game.players.len())
+                && u64::from(viewers) < (1u64 << game.players.len())
         }
         Some(Link::Paired {
             partner,

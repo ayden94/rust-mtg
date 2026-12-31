@@ -2,6 +2,7 @@ use super::program::{Ability, Effect, LayerEffect, Replacement, TargetKind, Trig
 use serde::{Deserialize, Serialize};
 
 pub type Seat = u8;
+pub(super) const MAX_SEATS: usize = u32::BITS as usize;
 pub type Id = u64;
 pub type Mana = [u64; 6];
 
@@ -309,6 +310,8 @@ pub struct Player {
     pub team: Option<Seat>,
     pub poison: u64,
     pub lost: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub drew_game: bool,
     pub failed_draw: bool,
     pub lands_played: u64,
     pub extra_lands: u64,
@@ -489,6 +492,12 @@ pub struct Game {
     pub cast23: super::cast23::History,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub traits23: Option<super::traits23::Cycle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub teams26: Option<super::teams26::Shared>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seats26: Option<super::seats26::Table>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub formats26: Option<Box<super::formats26::State>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outside_cards: Option<Vec<OutsideCard>>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

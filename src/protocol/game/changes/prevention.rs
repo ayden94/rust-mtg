@@ -286,7 +286,7 @@ pub(super) fn resolve_batch(
         let mut actors = BTreeSet::new();
         for (i, event) in events.iter().enumerate() {
             tx.spend()?;
-            if event.amount == 0 || !damageable(&tx.game, &field, &event.target) {
+            if event.amount == 0 || !permitted(&tx.game, &field, event)? {
                 continue;
             }
             let actor = recipient(&field, &event.target)
@@ -316,9 +316,13 @@ pub(super) fn resolve_batch(
         if actors.is_empty() {
             return Ok(());
         }
-        let actor = *order
+        let mut participants: Vec<_> = order
             .iter()
-            .find(|s| actors.contains(s))
+            .copied()
+            .filter(|s| actors.contains(s))
+            .collect();
+        let actor = tx
+            .next_decision(&mut participants, "805.6")?
             .ok_or_else(|| unsupported("616.1", "missingAffectedPlayer"))?;
         rewrites.retain(|&(seat, _, _)| seat == actor);
         protection.retain(|&(seat, _)| seat == actor);

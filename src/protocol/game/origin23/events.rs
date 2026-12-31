@@ -98,7 +98,7 @@ pub(in crate::protocol::game) fn drawn(tx: &mut Tx, id: Id, actor: Seat) -> Resu
 pub(in crate::protocol::game) fn upkeep(tx: &mut Tx) -> Result<()> {
     for i in 0..tx.game.objects.len() {
         let card = &tx.game.objects[i];
-        if card.owner == tx.game.active && suspended(card) {
+        if tx.game.active_player(card.owner) && suspended(card) {
             let id = card.id;
             tx.spend()?;
             enqueue(tx, id, Instruction::Countdown)?;

@@ -145,6 +145,22 @@ fn proliferate(tx: &mut Tx, frame: &Frame, actor: Seat) -> Result<()> {
             selected.push(target);
         }
     }
+    if tx.game.giant() {
+        for leader in tx.game.leaders() {
+            let members: Vec<_> = selected
+                .iter()
+                .filter_map(|target| match target {
+                    Target::Player(s) if tx.game.same_side(*s, leader) => Some(*s),
+                    _ => None,
+                })
+                .collect();
+            if members.len() > 1 {
+                let index =
+                    tx.choose(actor, "701.34b", members.iter().map(|p| json!(p)).collect())?;
+                additions.retain(|(target, _)| !matches!(target, Target::Player(s) if members.contains(s) && *s != members[index]));
+            }
+        }
+    }
     for (target, kind) in additions {
         tx.spend()?;
         change(tx, frame, target, kind, 1)?;

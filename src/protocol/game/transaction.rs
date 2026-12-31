@@ -128,6 +128,8 @@ pub struct Tx {
     pub links23_random: VecDeque<Vec<usize>>,
     pub cast23: VecDeque<super::Proposal>,
     pub origin23: Option<Box<super::program::Proposal>>,
+    pub stack_cause: bool,
+    pub damage_recipient: Option<Seat>,
     pub disclosures: Vec<(Id, Option<Seat>)>,
     pub game: Game,
     pub events: Vec<Event>,

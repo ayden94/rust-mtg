@@ -73,7 +73,7 @@ fn affordable(game: &Game, frame: &Frame, field: &[Object], cost: &Cost) -> Resu
     }
     let actor = frame.controller;
     let player = game.player(actor)?;
-    if (cost.life > 0 && player.cant_lose_life)
+    if (cost.life > 0 && game.pool_has(actor, |p| p.cant_lose_life)?)
         || !crate::judge_casting::affordable(player.life, cost.life)
         || game
             .objects

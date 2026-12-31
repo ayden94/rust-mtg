@@ -1,7 +1,7 @@
 use super::*;
 
 pub(in crate::protocol::game) fn sneak(game: &Game, card: &Object, actor: Seat) -> Result<Cost> {
-    if game.active != actor || game.step != Step::DeclareBlockers || !game.combat.declared {
+    if !game.active_player(actor) || game.step != Step::DeclareBlockers || !game.combat.declared {
         return Err(illegal("702.190a", "sneakWindow"));
     }
     let mut costs = card.front.battle23.iter().filter_map(|k| match k {

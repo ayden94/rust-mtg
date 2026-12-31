@@ -8,7 +8,7 @@ struct Candidate {
 }
 
 impl Candidate {
-    fn definition(self, field: &Field) -> &Definition {
+    fn definition<'a>(self, field: &'a Field<'_>) -> &'a Definition {
         &field.objects[self.object].front.definitions[self.ability]
     }
 
@@ -113,7 +113,7 @@ impl Output {
     }
 }
 
-impl Field {
+impl Field<'_> {
     fn next_definition(
         &self,
         game: &Game,

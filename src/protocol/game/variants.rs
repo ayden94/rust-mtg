@@ -51,7 +51,7 @@ pub(super) fn win(tx: &mut Tx, seat: Seat) -> Result<()> {
             leave(tx, &affected)
         };
     }
-    if player.cant_win {
+    if tx.game.pool_has(seat, |p| p.cant_win)? {
         tx.emit(&["101.2", "104.2b"], "winPrevented", json!({"player":seat}));
         return Ok(());
     }
@@ -79,16 +79,27 @@ fn remove_owned(tx: &mut Tx, before: &[Object], removed: &BTreeSet<Id>) -> Resul
         .stack
         .retain(|f| live(f.controller) && !(f.spell && removed.contains(&f.source)));
     tx.game.waiting.retain(|f| live(f.controller));
+    let shared = tx.game.teams26.is_some();
     tx.game.extra_turns.retain(|&s| {
         live(s)
+            || shared
+                && players
+                    .iter()
+                    .any(|p| !p.lost && p.team == players[usize::from(s)].team)
             || tx
                 .game
                 .objects
                 .iter()
                 .any(|o| o.status.goaded_by.contains(&s) || o.status.detained_by.contains(&s))
     });
-    tx.game.combat.block_seats.retain(|&s| live(s));
     let departed: Vec<_> = players.iter().map(|p| p.lost).collect();
+    let completed = std::mem::take(&mut tx.game.combat.block_seats);
+    for seat in completed {
+        let leader = tx.game.representative(seat);
+        if tx.game.live(leader) {
+            tx.game.combat.block_seats.push(leader);
+        }
+    }
     for object in &mut tx.game.objects {
         if object
             .status
@@ -216,6 +227,39 @@ fn update_control(tx: &mut Tx, before: &[Object], mut retired: BTreeSet<Id>) -> 
 // The caller supplies the entire, already filtered batch. Concessions reach
 // this path directly and must not be filtered by cant_lose a second time.
 pub(super) fn leave(tx: &mut Tx, seats: &[Seat]) -> Result<()> {
+    if tx.game.giant() {
+        let expanded = tx
+            .game
+            .apnap()
+            .into_iter()
+            .filter(|&s| seats.iter().any(|&p| tx.game.same_side(p, s)))
+            .collect::<Vec<_>>();
+        tx.emit(&["810.8a"], "teamLoss", json!({"players":expanded}));
+        return remove_players(tx, &expanded);
+    }
+    let expanded = seats26::expand_departure(tx, seats, false)?;
+    remove_players(tx, &expanded)
+}
+
+pub(super) fn draw_local(tx: &mut Tx, actor: Seat) -> Result<()> {
+    if tx.game.seats26.is_none() {
+        return Err(unsupported("104.4e", "localDrawProfile"));
+    }
+    let local: Vec<_> = tx
+        .game
+        .apnap()
+        .into_iter()
+        .filter(|&p| range::in_range(&tx.game, actor, p))
+        .collect();
+    let batch = seats26::expand_departure(tx, &local, true)?;
+    tx.emit(&["104.4e", "801.15"], "localDraw", json!({"players":batch}));
+    for &p in &batch {
+        tx.game.player_mut(p)?.drew_game = true;
+    }
+    remove_players(tx, &batch)
+}
+
+fn remove_players(tx: &mut Tx, seats: &[Seat]) -> Result<()> {
     traits23::reveal_departing(tx, Some(seats));
     let before = layers::evaluate(&tx.game)?;
     for &seat in seats {
@@ -242,12 +286,24 @@ pub(super) fn leave(tx: &mut Tx, seats: &[Seat]) -> Result<()> {
     }
     exile_remaining(tx)?;
     update_control(tx, &before, removed)?;
+    seats26::depart(tx, seats)?;
     let live: Vec<_> = tx.game.players.iter().map(|p| !p.lost).collect();
     tx.game.waiting.retain(|f| live[usize::from(f.controller)]);
     tx.game
         .delayed
         .retain(|listener| !tx.game.players[usize::from(listener.controller)].lost);
-    tx.game.passed.clear();
+    if !seats26::melee(&tx.game) {
+        tx.game.passed.clear();
+    }
+    let active = tx.game.representative(tx.game.active);
+    if active != tx.game.active {
+        tx.emit(
+            &["805.2", "805.4a"],
+            "primaryChanged",
+            json!({"player":active}),
+        );
+        tx.game.active = active;
+    }
     if !tx.game.live(tx.game.active) {
         match tx.game.step {
             Step::DeclareAttackers | Step::DeclareBlockers if tx.game.combat.attacks.is_empty() => {
@@ -261,7 +317,17 @@ pub(super) fn leave(tx: &mut Tx, seats: &[Seat]) -> Result<()> {
     }
     let teams = tx.game.variant == Variant::Teams;
     let Some(next) = surviving_priority(&live, usize::from(tx.game.priority)) else {
-        finish(tx, if teams { "104.4d" } else { "104.4a" }, Outcome::Draw);
+        let rule = if seats
+            .iter()
+            .any(|&p| tx.game.players[usize::from(p)].drew_game)
+        {
+            "104.4e"
+        } else if teams {
+            "104.4d"
+        } else {
+            "104.4a"
+        };
+        finish(tx, rule, Outcome::Draw);
         return Ok(());
     };
     // Retain the turn's original anchor even when there is no active player.

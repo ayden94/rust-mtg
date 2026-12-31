@@ -3,12 +3,12 @@ use super::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 
-mod planar;
-mod schemes;
+pub(super) mod planar;
+pub(super) mod schemes;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-enum CardType {
+pub(super) enum CardType {
     Plane,
     Phenomenon,
     Scheme,
@@ -17,17 +17,17 @@ enum CardType {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct Card {
-    id: Id,
-    name: String,
-    card_type: CardType,
+pub(super) struct Card {
+    pub(super) id: Id,
+    pub(super) name: String,
+    pub(super) card_type: CardType,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Exposed {
-    deck: usize,
-    card: Card,
+pub(super) struct Exposed {
+    pub(super) deck: usize,
+    pub(super) card: Card,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -37,7 +37,7 @@ struct Exposed {
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-enum Format {
+pub(super) enum Format {
     Planechase {
         communal: bool,
         decks: Vec<VecDeque<Card>>,
@@ -146,6 +146,9 @@ impl Snapshot {
     fn validate(&self) -> Result<()> {
         let g = &self.game;
         g.validate()?;
+        if g.formats26.is_some() {
+            return Err(unsupported("117.5", "useAdjudicate"));
+        }
         if g.outcome.is_some()
             || (g.players.iter().any(|p| p.lost)
                 && !matches!(
@@ -158,6 +161,12 @@ impl Snapshot {
         {
             return Err(unsupported("800.4a", "departuresOrTerminal"));
         }
+        self.format.validate(g)
+    }
+}
+
+impl Format {
+    pub(super) fn validate(&self, g: &Game) -> Result<()> {
         let mut ids = HashSet::new();
         let mut check = |c: &Card| -> Result<()> {
             if c.id == 0 || c.name.trim().is_empty() || !ids.insert(c.id) {
@@ -166,7 +175,7 @@ impl Snapshot {
                 Ok(())
             }
         };
-        match &self.format {
+        match self {
             Format::Planechase {
                 communal,
                 decks,
@@ -228,7 +237,8 @@ impl Snapshot {
                 face_up_in_deck,
                 last_entry,
             } => {
-                if !g.live(*archenemy)
+                if usize::from(*archenemy) >= g.players.len()
+                    || (!g.live(*archenemy) && g.outcome.is_none())
                     || *last_entry > g.turn
                     || deck.len() + exposed.len() + detached.len() < 20
                 {

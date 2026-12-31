@@ -188,7 +188,7 @@ fn access(
     let context = Context {
         proposal,
         zone: card.zone,
-        your_turn: tx.game.active == actor,
+        your_turn: tx.game.active_player(actor),
     };
     for i in 0..tx.game.permissions.len() {
         tx.spend()?;

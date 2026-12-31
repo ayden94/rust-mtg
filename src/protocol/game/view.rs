@@ -67,6 +67,11 @@ fn characteristics(raw: &Object, current: &Object) -> Value {
 fn project(game: &Game, viewer: Seat) -> Result<Value> {
     game.validate()?;
     game.player(viewer)?;
+    if formats26::drafting(game) {
+        return Ok(
+            json!({"status":"applied","view":{"viewer":viewer,"formats26":formats26::view(game,viewer)?}}),
+        );
+    }
     let field = layers::evaluate(game)?;
     let evaluated: HashMap<_, _> = field.iter().map(|o| (o.id, o)).collect();
     let mut players = Vec::new();
@@ -229,13 +234,17 @@ fn project(game: &Game, viewer: Seat) -> Result<Value> {
             "sourceIndex":public.get(&frame.source), "targets":targets
         }));
     }
-    Ok(json!({
+    let mut result = json!({
         "status":"applied", "view":{
             "viewer":viewer, "active":game.active, "priority":game.priority,
             "turn":game.turn, "step":game.step, "variant":game.variant,
             "outcome":game.outcome, "players":players, "objects":objects, "stack":stack
         }
-    }))
+    });
+    if game.formats26.is_some() {
+        result["view"]["formats26"] = formats26::view(game, viewer)?;
+    }
+    Ok(result)
 }
 
 pub(super) fn execute(input: Value) -> std::result::Result<Value, Value> {

@@ -98,7 +98,7 @@ impl Profile {
                     .push(self.search(origin.front.mana_value, permutation)?);
             }
             Forecast => {
-                if tx.game.active != actor
+                if !tx.game.active_player(actor)
                     || tx.game.step != Step::Upkeep
                     || origin.status.active23.forecast.get(&index) == Some(&tx.game.turn)
                 {

@@ -238,8 +238,8 @@ fn exchange_life(tx: &mut Tx, frame: &Frame, a: Seat, b: Seat) -> Result<()> {
     let amount = life_exchange(
         lower.life,
         upper.life,
-        !lower.cant_gain_life,
-        !upper.cant_lose_life,
+        !tx.game.pool_has(low, |p| p.cant_gain_life)?,
+        !tx.game.pool_has(high, |p| p.cant_lose_life)?,
     );
     if amount != 0 {
         // Independent life packets can be committed in APNAP order. An
@@ -286,6 +286,7 @@ fn exchange_control(tx: &mut Tx, a: Id, b: Id) -> Result<()> {
         .iter()
         .map(|e| e.timestamp)
         .chain(tx.game.objects.iter().map(|o| o.status.timestamp))
+        .chain(formats26::latest(&tx.game))
         .max()
         .unwrap_or(0)
         .checked_add(1)

@@ -290,12 +290,22 @@ pub(super) fn life_stat(
     let (kind, delta) = if value > old {
         (
             Change::GainLife,
-            life_exchange(old, value, !p.cant_gain_life, true),
+            life_exchange(
+                old,
+                value,
+                !tx.game.pool_has(player, |p| p.cant_gain_life)?,
+                true,
+            ),
         )
     } else {
         (
             Change::LoseLife,
-            life_exchange(value, old, true, !p.cant_lose_life),
+            life_exchange(
+                value,
+                old,
+                true,
+                !tx.game.pool_has(player, |p| p.cant_lose_life)?,
+            ),
         )
     };
     if delta == 0 && old != value {

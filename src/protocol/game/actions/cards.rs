@@ -136,7 +136,14 @@ pub(super) fn clash_players(
     for &(seat, id, _) in &revealed {
         choices22::observe_reveal(tx, seat, id)?;
     }
-    for &(seat, id, _) in &revealed {
+    let mut participants: Vec<_> = revealed.iter().map(|r| r.0).collect();
+    while let Some(seat) = tx.next_decision(&mut participants, "805.6")? {
+        let &(_, id, _) = revealed
+            .iter()
+            .find(|r| r.0 == seat)
+            .ok_or(Stop::InvalidState {
+                reason: "clashParticipant",
+            })?;
         if tx.choose(
             seat,
             "701.30c",

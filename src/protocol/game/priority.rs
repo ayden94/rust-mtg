@@ -3,33 +3,50 @@ use crate::judge::{self, LandWindow, Pass};
 use serde::Serialize;
 
 fn pass(tx: &mut Tx, actor: Seat) -> Result<()> {
-    let mask = |seats: &[Seat]| seats.iter().fold(0u8, |bits, &s| bits | (1u8 << s));
+    let leader = tx.game.representative(actor);
+    let mask = |seats: &[Seat]| seats.iter().fold(0u32, |bits, &s| bits | (1u32 << s));
     let decision = judge::pass(
-        mask(&tx.game.apnap()),
+        mask(&seats26::priority_seats(&tx.game)),
         mask(&tx.game.passed),
-        1u8 << actor,
+        1u32 << leader,
         tx.game.stack.is_empty(),
     );
-    tx.emit(
-        &["117.3d", "106.4b"],
-        "passed",
-        json!({"player":actor,"mana":tx.game.player(actor)?.mana}),
-    );
+    if tx.game.teams26.is_some() {
+        let pools: Vec<_> = tx
+            .game
+            .apnap()
+            .into_iter()
+            .filter(|&s| tx.game.same_side(actor, s))
+            .map(|s| json!({"player":s,"mana":tx.game.players[usize::from(s)].mana}))
+            .collect();
+        tx.emit(
+            &["117.6", "805.5b", "106.4b"],
+            "teamPassed",
+            json!({"actor":actor,"primary":leader,"members":pools}),
+        );
+    } else {
+        tx.emit(
+            &["117.3d", "106.4b"],
+            "passed",
+            json!({"player":actor,"mana":tx.game.player(actor)?.mana}),
+        );
+    }
     match decision {
         Pass::Invalid => Err(Stop::InvalidState { reason: "passMask" }),
         Pass::HandOff => {
-            tx.game.passed.push(actor);
-            tx.game.priority = tx.game.next(actor)?;
+            tx.game.passed.push(leader);
+            tx.game.priority = tx.game.next_priority(leader)?;
             Ok(())
         }
         Pass::Resolve => {
             tx.game.passed.clear();
+            tx.stack_cause = true;
             casting::resolve_top(tx)?;
             if tx.game.outcome.is_none() {
                 tx.game.priority = if tx.game.live(tx.game.active) {
                     tx.game.active
                 } else {
-                    tx.game.next(tx.game.active)?
+                    tx.game.next_priority(tx.game.active)?
                 };
             }
             Ok(())
@@ -67,7 +84,7 @@ fn land(
     let played = player.lands_played;
     let available = crate::judge_exchange22::land_window(
         LandWindow {
-            active: actor == tx.game.active,
+            active: tx.game.active_player(actor),
             main: matches!(tx.game.step, Step::PrecombatMain | Step::PostcombatMain),
             empty: tx.game.stack.is_empty(),
             played,
@@ -108,6 +125,13 @@ fn land(
     let count = played.checked_add(1).ok_or_else(capacity)?;
     let new_id = zones::play_land(tx, card.id, actor, back)?;
     tx.game.player_mut(actor)?.lands_played = count;
+    if tx.game.teams26.is_some() {
+        tx.emit(
+            &["805.4c"],
+            "teamLand",
+            json!({"player":actor,"count":count}),
+        );
+    }
     tx.emit(
         &["305.1", "305.2", "701.18a"],
         "landPlayed",
@@ -162,7 +186,13 @@ pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
     if !tx.game.live(actor) || tx.game.outcome.is_some() {
         return Err(illegal("104.1", "inactivePlayerOrGame"));
     }
+    if formats26::drafting(&tx.game) {
+        return formats26::draft_action(tx, actor, action);
+    }
     if matches!(action, Action::Concede {}) {
+        if tx.game.giant() {
+            tx.emit(&["810.8b"], "teamConcession", json!({"actor":actor}));
+        }
         return variants::leave(tx, &[actor]);
     }
     if matches!(action, Action::Check {}) {
@@ -176,15 +206,25 @@ pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
         Action::Pass {}
             | Action::PassWithCast { .. }
             | Action::Origin23 { .. }
+            | Action::PlanarRoll { .. }
+            | Action::RevealAgenda { .. }
             | Action::Face { .. }
             | Action::Cast { .. }
             | Action::Play { .. }
             | Action::Activate { .. }
             | Action::Mana { .. }
             | Action::PlayLand { .. }
-    ) && (tx.game.priority != actor || tx.game.waiting_for_turn_action())
-    {
-        return Err(illegal("117.1", "priority"));
+    ) {
+        if !tx.game.same_side(tx.game.priority, actor) || tx.game.waiting_for_turn_action() {
+            return Err(illegal("117.1", "priority"));
+        }
+        if tx.game.teams26.is_some() && !matches!(action, Action::Pass {}) {
+            tx.emit(
+                &["805.5a"],
+                "teamPriority",
+                json!({"actor":actor,"primary":tx.game.priority}),
+            );
+        }
     }
     if matches!(action, Action::Pass {}) {
         return pass(tx, actor);
@@ -201,10 +241,17 @@ pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
         return loop25::perform(tx, actor, *instruction);
     }
     tx.game.passed.clear();
+    tx.stack_cause = matches!(
+        action,
+        Action::Cast { .. } | Action::Activate { .. } | Action::Play { .. }
+    );
     match action {
         Action::Traits23 { instruction } => traits23::perform(tx, actor, instruction),
         Action::Origin23 { card, proposal } => origin23::prepare(tx, actor, (card, *proposal)),
         Action::PassWithCast { .. } => Err(Stop::InvalidState { reason: "dispatch" }),
+        Action::DraftPick {} | Action::Construct { .. } => Err(illegal("905.1", "notDrafting")),
+        Action::RevealAgenda { source } => formats26::reveal(tx, actor, source),
+        Action::PlanarRoll { result, payment } => formats26::roll(tx, actor, result, payment),
         Action::Face { instruction } => faces::perform(tx, actor, *instruction),
         Action::PlayLand { object } => {
             land(tx, actor, &tx.game.object(object)?.clone(), false, None)

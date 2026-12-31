@@ -121,30 +121,76 @@ pub struct Payment {
 }
 
 impl Payment {
-    pub(super) fn pay(self, tx: &mut Tx, actor: Seat, price: Price) -> Result<()> {
-        let total = price.mana;
+    pub(super) fn pay(
+        self,
+        tx: &mut Tx,
+        actor: Seat,
+        mut taxes: std::collections::BTreeMap<Seat, Price>,
+    ) -> Result<()> {
         let (lock, window, pay) = if tx.game.step == Step::DeclareAttackers {
             ("508.1h", "508.1i", "508.1j")
         } else {
             ("509.1d", "509.1e", "509.1f")
         };
-        if total == 0 && !self.mana_sources.is_empty() {
-            return Err(illegal(window, "noDeclarationManaCost"));
+        taxes.retain(|_, price| price.mana != 0 || price.life != 0);
+        let mut payers = taxes
+            .iter()
+            .filter(|(_, price)| price.mana != 0)
+            .map(|(&p, _)| p);
+        let explicit = payers.next().unwrap_or(actor);
+        if self.mana.is_some() && payers.next().is_some() {
+            return Err(unsupported(pay, "multipleDeclarationManaPayments"));
         }
-        if total != 0 || price.life != 0 {
+        for price in taxes.values() {
             tx.emit(
                 &[lock],
                 "declarationCostLocked",
-                json!({"generic":total,"life":price.life}),
+                json!({"generic":price.mana,"life":price.life}),
             );
         }
         for id in self.mana_sources {
             tx.spend()?;
-            casting::payment_mana(tx, actor, id)?;
+            let seat = payer(&tx.game, actor, id)?;
+            if taxes.get(&seat).is_none_or(|p| p.mana == 0) {
+                return Err(illegal(window, "noDeclarationManaCost"));
+            }
+            casting::payment_mana(tx, seat, id)?;
         }
+        taxes.entry(explicit).or_default();
+        for (seat, price) in taxes {
+            let mana = self.mana.filter(|_| seat == explicit);
+            price.debit(tx, seat, (pay, mana))?;
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn payer(game: &Game, actor: Seat, source: Id) -> Result<Seat> {
+    if game.teams26.is_none()
+        || !game.waiting_for_turn_action()
+        || !matches!(game.step, Step::DeclareAttackers | Step::DeclareBlockers)
+    {
+        return Ok(actor);
+    }
+    layers::evaluate(game)?
+        .iter()
+        .find(|o| o.id == source)
+        .and_then(|o| o.controller)
+        .filter(|&seat| game.same_side(actor, seat))
+        .ok_or_else(|| illegal("602.2", "notControlled"))
+}
+
+impl Price {
+    fn debit(
+        self,
+        tx: &mut Tx,
+        actor: Seat,
+        (pay, payment): (&'static str, Option<Mana>),
+    ) -> Result<()> {
+        let total = self.mana;
         let pool = tx.game.player(actor)?.mana;
         let mut remaining = pool;
-        if let Some(mana) = self.mana {
+        if let Some(mana) = payment {
             if mana.iter().map(|&n| u128::from(n)).sum::<u128>() != u128::from(total) {
                 return Err(illegal(pay, "declarationPayment"));
             }
@@ -172,9 +218,11 @@ impl Payment {
         }
         tx.game.player_mut(actor)?.mana = remaining;
         tx.spent_red(actor)?;
-        if price.life != 0 {
+        if self.life != 0 {
             let payer = tx.game.player(actor)?;
-            if payer.cant_lose_life || !crate::judge_casting::affordable(payer.life, price.life) {
+            if tx.game.pool_has(actor, |p| p.cant_lose_life)?
+                || !crate::judge_casting::affordable(payer.life, self.life)
+            {
                 return Err(illegal("119.4", "declarationLife"));
             }
             changes::apply(
@@ -185,16 +233,16 @@ impl Payment {
                     face: None,
                     controller: actor,
                     target: Target::Player(actor),
-                    amount: price.life,
+                    amount: self.life,
                     combat: false,
                 },
             )?;
         }
-        if total != 0 || price.life != 0 {
+        if total != 0 || self.life != 0 {
             tx.emit(
                 &[pay],
                 "declarationCostPaid",
-                json!({"actor":actor,"generic":total,"life":price.life}),
+                json!({"actor":actor,"generic":total,"life":self.life}),
             );
         }
         Ok(())

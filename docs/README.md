@@ -102,6 +102,9 @@ is still uncommitted.
 | [`team`](multiplayer.md#two-headed-giant) | Separate Two-Headed Giant resource adjudication. This is not ordinary seat scheduling. |
 | [`range`](multiplayer.md#limited-range-of-influence) | Influence on a frozen seat ring; not every effect is range-aware. |
 | [`variant`](multiplayer.md#planechase-and-archenemy) | Resolve Planechase and Archenemy command-deck decisions with explicit supplemental state. |
+| [`adjudicate` with `seats26`](seats26.md) | Unequal influence, Emperor or concurrent Grand Melee turn markers. |
+| [`adjudicate` with `teams26`](teams26.md) | Shared turns, team priority, personal costs and joint combat decisions. |
+| [`adjudicate` with `formats26`](formats26.md) | Continuous command effects, scheme triggers, or Conspiracy Draft picks and notes. |
 
 The ordinary `teams` variant uses individual turns and allied seats; it
 is not a synonym for Two-Headed Giant. Read each operation's own response
@@ -114,7 +117,8 @@ counts work left. Validation checks structure, not reachability from setup.
 The [model](../src/protocol/game/model.rs), [actions](../src/protocol/game/action.rs)
 and [effects](../src/protocol/game/program.rs) define the JSON fields.
 
-- Seats are zero-based (2–8 players). Mana lanes are W/U/B/R/G/C. Ordered
+- Seats are zero-based (2–8 by default; up to 32 with `seats26` or
+  `teams26`, subject to the profile). Mana lanes are W/U/B/R/G/C. Ordered
   zones are top first and private zones use the owner. Object IDs are
   nonzero `u64` values. Life is `i64` and amounts are `u64`.
 - `check` settles an imported board, including an imported untap step.

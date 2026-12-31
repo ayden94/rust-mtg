@@ -22,9 +22,9 @@ fn unknown(reason: &'static str) -> Stop {
 }
 
 fn check(request: &Request, fuel: &mut u64) -> Result<Value> {
-    let initial = &request.state;
-    initial.validate()?;
-    let mut tx = Tx::stage(initial, Vec::new(), *fuel);
+    let mut initial = request.state.clone();
+    initial.admit()?;
+    let mut tx = Tx::stage(&initial, Vec::new(), *fuel);
     let result = mandatory(&mut tx, &request.declined, None, 0);
     *fuel = tx.fuel;
     result?;
@@ -38,7 +38,9 @@ pub(super) fn mandatory(
     window: usize,
 ) -> Result<()> {
     let initial = &tx.game;
-    if initial.variant != Variant::Ordinary
+    if initial.formats26.is_some()
+        || initial.seats26.is_some()
+        || initial.variant != Variant::Ordinary
         || initial.range.is_some()
         || !initial.range_seats.is_empty()
     {
@@ -104,6 +106,7 @@ pub(super) fn mandatory(
                 point = Some(game.clone());
             }
             let command = Command {
+                marker: None,
                 links23_random: Vec::new(),
                 cast23: Vec::new(),
                 actor,

@@ -167,7 +167,10 @@ pub(super) fn extort(tx: &mut Tx, f: &Frame) -> Result<()> {
         .into_iter()
         .filter(|&seat| tx.game.opponents(p, seat) && range::in_range(&tx.game, p, seat))
     {
-        totals.push((seat, tx.game.player(seat)?.life));
+        // Damage and loss are individual, but both heads mirror the same pool.
+        if !tx.game.giant() || tx.game.representative(seat) == seat {
+            totals.push((seat, tx.game.player(seat)?.life));
+        }
         batch.push(Adjustment {
             source: Some(f.source),
             face: f.last_known.as_deref().cloned(),

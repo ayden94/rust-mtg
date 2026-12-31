@@ -18,7 +18,7 @@ pub(in crate::protocol::game) fn attack(
         if !seen.insert(a.attacker)
             || !field
                 .iter()
-                .any(|o| o.id == a.attacker && can_attack(o, actor, &field))
+                .any(|o| o.id == a.attacker && can_attack(o, &tx.game, &field))
         {
             return Err(illegal("508.1a", "ineligibleAttacker"));
         }
@@ -28,6 +28,16 @@ pub(in crate::protocol::game) fn attack(
         };
         if !range::in_range(&tx.game, actor, seat) {
             return Err(illegal("801.3", "defenderOutOfRange"));
+        }
+        if !seats26::adjacent(&tx.game, actor, seat) {
+            return Err(illegal(
+                if seats26::emperor(&tx.game) {
+                    "809.3c"
+                } else {
+                    "803.1a"
+                },
+                "attackDirection",
+            ));
         }
         if matches!(a.defender, Target::Object(_)) {
             if let Some(battle) = field.iter().find(|o| {
@@ -45,6 +55,7 @@ pub(in crate::protocol::game) fn attack(
         .apnap()
         .into_iter()
         .filter(|&s| tx.game.opponents(actor, s) && range::in_range(&tx.game, actor, s))
+        .filter(|&s| seats26::adjacent(&tx.game, actor, s))
         .collect();
     let mut permanent_target = false;
     for permanent in &field {
@@ -56,12 +67,13 @@ pub(in crate::protocol::game) fn attack(
             permanent_target |= permanent.controller.is_some_and(|s| opponents.contains(&s));
         }
     }
-    let mut limit = usize::MAX;
+    let mut limits = vec![usize::MAX; tx.game.players.len()];
     let mut alone = BTreeSet::new();
     for &rule in &tx.game.combat_rules {
         match rule {
-            Restriction::AttackerLimit { player, maximum } if actor == player => {
-                limit = limit.min(usize::from(maximum));
+            Restriction::AttackerLimit { player, maximum } => {
+                let limit = &mut limits[usize::from(player)];
+                *limit = (*limit).min(usize::from(maximum));
             }
             Restriction::CantAttackAlone { attacker } => {
                 alone.insert(attacker);
@@ -69,18 +81,28 @@ pub(in crate::protocol::game) fn attack(
             _ => {}
         }
     }
-    if !legal_group(seen.len(), limit, !seen.is_disjoint(&alone)) {
+    for player in tx.game.active_members() {
+        let selected = field
+            .iter()
+            .filter(|o| o.controller == Some(player) && seen.contains(&o.id))
+            .count();
+        if selected > limits[usize::from(player)] {
+            return Err(illegal("508.1c", "attackGroup"));
+        }
+    }
+    if !legal_group(seen.len(), usize::MAX, !seen.is_disjoint(&alone)) {
         return Err(illegal("508.1c", "attackGroup"));
     }
     let (mut eligible, mut required, mut solo_required, mut satisfied) = (0usize, 0, 0, 0);
-    let mut weights = Vec::new();
+    let mut weights = BTreeMap::<Seat, Vec<(u128, Id)>>::new();
     let mut chosen_score = 0;
-    let weighted = field
+    let weighted_requirement = field
         .iter()
         .any(|o| !o.status.goaded_by.is_empty() || o.status.active23.encore.is_some());
+    let weighted = weighted_requirement || tx.game.teams26.is_some();
     for o in &field {
         tx.spend()?;
-        if !can_attack(o, actor, &field) {
+        if !can_attack(o, &tx.game, &field) {
             continue;
         }
         let costs = combat24::candidate_costs(&tx.game, o, &field)?;
@@ -107,7 +129,10 @@ pub(in crate::protocol::game) fn attack(
                             player.is_some_and(|p| o.status.goaded_by.contains(&p)),
                         )
                 };
-                weights.push((
+                let controller = o.controller.ok_or(Stop::InvalidState {
+                    reason: "attackerController",
+                })?;
+                weights.entry(controller).or_default().push((
                     targets
                         .by_ref()
                         .map(|p| score(Some(p)))
@@ -128,15 +153,39 @@ pub(in crate::protocol::game) fn attack(
         }
     }
     if weighted {
-        let slots = eligible.min(limit);
-        if slots == 1 {
-            weights.retain(|(_, id)| !alone.contains(id));
+        let slots: usize = weights
+            .iter()
+            .map(|(&s, row)| row.len().min(limits[usize::from(s)]))
+            .sum();
+        let mut maximum = 0u128;
+        for (player, mut row) in weights {
+            if slots == 1 {
+                row.retain(|(_, id)| !alone.contains(id));
+            }
+            row.sort_unstable_by(|a, b| b.cmp(a));
+            maximum += row
+                .iter()
+                .take(limits[usize::from(player)])
+                .map(|(w, _)| *w)
+                .sum::<u128>();
         }
-        weights.sort_unstable_by(|a, b| b.cmp(a));
-        if chosen_score < weights.iter().take(slots).map(|(w, _)| *w).sum() {
-            return Err(illegal("508.1d", "goadRequirement"));
+        if chosen_score < maximum {
+            return Err(illegal(
+                "508.1d",
+                if weighted_requirement {
+                    "goadRequirement"
+                } else {
+                    "attackRequirement"
+                },
+            ));
         }
-    } else if satisfied < required_attacks(eligible.min(limit), required, solo_required) {
+    } else if satisfied
+        < required_attacks(
+            eligible.min(limits[usize::from(actor)]),
+            required,
+            solo_required,
+        )
+    {
         return Err(illegal("508.1d", "attackRequirement"));
     }
     battle23::form_bands(tx, &attacks, &field)?;
@@ -146,7 +195,7 @@ pub(in crate::protocol::game) fn attack(
             effects::permanents::change_orientation(tx, o, true)?;
             tapped.push(Occurrence {
                 event: Signal::BecomesTapped,
-                actor,
+                actor: o.controller.unwrap_or(o.owner),
                 object: Some(o.id),
                 related: Some(o.id),
             });
@@ -158,9 +207,19 @@ pub(in crate::protocol::game) fn attack(
     if !tapped.is_empty() {
         settle::observe_batch(tx, &cost_field, &tapped)?;
     }
-    let mut tax = combat24::Price::default();
+    let mut taxes = BTreeMap::<Seat, combat24::Price>::new();
     for attack in &attacks {
-        tax.add_attack(&cost_field, attack)?;
+        let payer = field
+            .iter()
+            .find(|o| o.id == attack.attacker)
+            .and_then(|o| o.controller)
+            .ok_or(Stop::InvalidState {
+                reason: "attackerController",
+            })?;
+        taxes
+            .entry(payer)
+            .or_default()
+            .add_attack(&cost_field, attack)?;
     }
     battle23::enlist(tx, &attacks, &cost_field)?;
     for attack in attacks.iter().filter(|a| a.exert) {
@@ -170,6 +229,13 @@ pub(in crate::protocol::game) fn attack(
         {
             return Err(illegal("508.1g", "noExertOption"));
         }
+        let actor = field
+            .iter()
+            .find(|o| o.id == attack.attacker)
+            .and_then(|o| o.controller)
+            .ok_or(Stop::InvalidState {
+                reason: "attackerController",
+            })?;
         resource22::exert(tx, actor, attack.attacker)?;
         tx.emit(
             &["508.1g", "508.1j", "701.43d"],
@@ -187,14 +253,24 @@ pub(in crate::protocol::game) fn attack(
             },
         )?;
     }
-    payment.pay(tx, actor, tax)?;
+    payment.pay(tx, actor, taxes)?;
     let post = layers::evaluate(&tx.game)?;
     attacks.retain(|a| {
-        post.iter()
-            .any(|o| o.id == a.attacker && o.controller == Some(actor) && creature(o))
+        post.iter().any(|o| {
+            o.id == a.attacker
+                && o.controller.is_some_and(|s| tx.game.active_player(s))
+                && creature(o)
+        })
     });
     seen.retain(|id| attacks.iter().any(|a| a.attacker == *id));
     defenders.retain(|id, _| seen.contains(id));
+    if tx.game.teams26.is_some() {
+        tx.emit(
+            &["805.10a", "805.10b"],
+            "jointAttack",
+            json!({"primary":actor,"members":tx.game.active_members()}),
+        );
+    }
     tx.emit(
         &["508.1f", "508.1k"],
         "attackersDeclared",
@@ -223,12 +299,12 @@ pub(in crate::protocol::game) fn attack(
     for index in 0..tx.game.combat.attacks.len() {
         let id = tx.game.combat.attacks[index].attacker;
         tx.spend()?;
-        let Some(o) = post
-            .iter()
-            .find(|o| o.id == id && o.controller == Some(actor) && creature(o))
-        else {
+        let Some(o) = post.iter().find(|o| {
+            o.id == id && o.controller.is_some_and(|s| tx.game.active_player(s)) && creature(o)
+        }) else {
             return Err(unsupported("508.1k", "attackerChangedDuringDeclaration"));
         };
+        let actor = o.controller.unwrap_or(o.owner);
         variant22::attack(tx, actor, o);
         declared.push(Occurrence {
             event: Signal::Attacks,

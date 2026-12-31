@@ -1,6 +1,6 @@
 # Rust adjudicator delivery plan
 
-**Through M25.** The [ability ledger](rules/abilities702.tsv) records
+**Through M26.** The [ability ledger](rules/abilities702.tsv) records
 tested CR 702 interactions. The [action ledger](rules/actions701.tsv) separates
 working procedures from residual restrictions for each action. Use the
 [M18 execution baseline](rules/README.md#m18-execution-baseline) to find
@@ -70,9 +70,11 @@ shows which cases already have implementations and regression tests.
   with multiple drivers, stop at an action or choice, and require every
   live player's response for a witnessed mandatory period. No draw follows
   from a timeout, an unobserved choice or a merely similar visible board.
-- [ ] **M26 — Multiplayer and variants (medium).** Cover unequal influence
-  ranges, Emperor, shared team turns, Grand Melee, continuous effects in
-  variant stacks and draft procedures.
+- [x] **M26 — Multiplayer and variants (medium).** Add [unequal influence,
+  Emperor and Grand Melee](docs/seats26.md), [shared team turns](docs/teams26.md),
+  [command-zone effects and draft procedures](docs/formats26.md).
+  Unsupported profile combinations and limits on concurrent turns are
+  explicit. This is not a general multiplayer rules interpreter.
 
 ### Verification across milestones
 

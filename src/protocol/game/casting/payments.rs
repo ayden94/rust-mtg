@@ -111,7 +111,7 @@ pub(super) fn apply(
             tx.spent_red(actor)?;
         }
         Component::Life => {
-            if tx.game.player(actor)?.cant_lose_life {
+            if tx.game.pool_has(actor, |p| p.cant_lose_life)? {
                 return Err(illegal("119.8", "lifePayment"));
             }
             if !affordable(tx.game.player(actor)?.life, cost.life) {

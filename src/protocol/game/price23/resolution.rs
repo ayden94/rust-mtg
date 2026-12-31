@@ -59,6 +59,7 @@ pub(in crate::protocol::game) fn entry_triggers(
         }
         if !effects.is_empty() {
             result.push(Trigger {
+                teams26: None,
                 event: Signal::Enters,
                 itself: true,
                 controlled: false,

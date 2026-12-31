@@ -12,8 +12,9 @@ pub(super) fn enqueue(
     event: &Occurrence,
     target: Option<TargetKind>,
     effects: Vec<Effect>,
-) {
+) -> Result<()> {
     let trigger = Trigger {
+        teams26: None,
         event: event.event,
         itself: false,
         controlled: false,
@@ -28,7 +29,7 @@ pub(super) fn enqueue(
         source.controller.unwrap_or(source.owner),
         event,
         &trigger,
-    );
+    )
 }
 
 pub(in crate::protocol::game) fn observe(
@@ -113,7 +114,7 @@ pub(in crate::protocol::game) fn observe(
             if tx.game.range.is_some() {
                 return Err(unsupported("801.7", "links23EventRange"));
             }
-            enqueue(tx, source, event, target, effects);
+            enqueue(tx, source, event, target, effects)?;
             tx.emit(
                 &[profile.rule()],
                 "keywordTriggered",
@@ -164,7 +165,7 @@ pub(in crate::protocol::game) fn observe(
         if tx.game.range.is_some() {
             return Err(unsupported("801.7", "links23EventRange"));
         }
-        enqueue(tx, &o, event, None, effects);
+        enqueue(tx, &o, event, None, effects)?;
         tx.emit(&[rule], "keywordTriggered", json!({"source":o.id}));
     }
     Ok(())
@@ -188,7 +189,7 @@ pub(in crate::protocol::game) fn spell_haunt(tx: &mut Tx, source: &Object, next:
                 &event,
                 Some(TargetKind::Creature),
                 instruction(Instruction::Haunt),
-            );
+            )?;
             tx.emit(
                 &["702.55a"],
                 "keywordTriggered",

@@ -5,11 +5,11 @@ mod payments;
 pub(super) use payments::retain_mill;
 
 pub(super) fn priority(game: &Game, actor: Seat, sorcery: bool) -> Result<()> {
-    if !game.live(actor) || game.priority != actor {
+    if !game.live(actor) || !game.same_side(game.priority, actor) {
         return Err(illegal("117.1", "priority"));
     }
     if sorcery
-        && (game.active != actor
+        && (!game.active_player(actor)
             || !matches!(game.step, Step::PrecombatMain | Step::PostcombatMain)
             || !game.stack.is_empty())
     {
@@ -617,9 +617,16 @@ pub(super) fn cast_in_window(
     if let (Some(ids), Some(n)) = (&proposal.teamwork, teamwork) {
         traits23::pay_teamwork(tx, actor, ids, n)?;
     }
-    if actor == tx.game.active {
+    if tx.game.active_player(actor) {
         let cycle = tx.game.traits23.get_or_insert_with(Default::default);
-        cycle.active_spells = cycle.active_spells.checked_add(1).ok_or_else(capacity)?;
+        if tx.game.teams26.is_some() {
+            // CR 502.2a counts the most casts by any one member, not their sum.
+            let count = cycle.member_spells.entry(actor).or_default();
+            *count = count.checked_add(1).ok_or_else(capacity)?;
+            cycle.active_spells = cycle.active_spells.max(*count);
+        } else {
+            cycle.active_spells = cycle.active_spells.checked_add(1).ok_or_else(capacity)?;
+        }
     }
     counter23::cast(tx, &f, (&spent, proposal.alternative))?;
     tx.game

@@ -17,6 +17,12 @@ pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKin
             let eligible = match kind {
                 Any | Player => game.live(seat),
                 Opponent => opponent,
+                Teammate => {
+                    game.live(seat)
+                        && seat != frame.controller
+                        && game.variant == Variant::Teams
+                        && !opponent
+                }
                 _ => false,
             };
             if !eligible || !range::in_range(game, frame.controller, seat) {
@@ -45,6 +51,7 @@ pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKin
     }
     match kind {
         Spell => Ok(object.zone == Zone::Stack
+            && (!seats26::melee(game) || game.stack.iter().any(|f| f.spell && f.source == id))
             && !(frame.spell && frame.source == id)
             && attachments::nonpermanent_target(game, frame, target)?),
         GraveyardCard => Ok(object.zone == Zone::Graveyard
@@ -59,7 +66,7 @@ pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKin
                 && face.subtypes.iter().any(|s| s == "Spirit")
                 && attachments::nonpermanent_target(game, frame, target)?)
         }
-        Player | Opponent => Ok(false),
+        Player | Opponent | Teammate => Ok(false),
         Any
         | Creature
         | ArtifactCreature
@@ -119,6 +126,31 @@ fn permanent(game: &Game, id: Id) -> Result<Option<Object>> {
 }
 
 pub(super) fn subject(game: &Game, frame: &Frame, s: &Subject) -> Result<Option<Target>> {
+    let target = lookup(game, frame, s)?;
+    if game.seats26.is_none() {
+        return Ok(target);
+    }
+    Ok(match target {
+        Some(Target::Player(p)) if !range::in_range(game, frame.controller, p) => None,
+        Some(Target::Object(id)) => {
+            let original = game.object(id)?;
+            let evaluated = if original.zone == Zone::Battlefield {
+                permanent(game, id)?
+            } else {
+                None
+            };
+            range::reaches_object(
+                game,
+                frame.controller,
+                evaluated.as_ref().unwrap_or(original),
+            )
+            .then_some(Target::Object(id))
+        }
+        other => other,
+    })
+}
+
+fn lookup(game: &Game, frame: &Frame, s: &Subject) -> Result<Option<Target>> {
     let id = match *s {
         Subject::SoulbondPartner => {
             let field = layers::evaluate(game)?;
@@ -176,6 +208,23 @@ pub(super) fn subject(game: &Game, frame: &Frame, s: &Subject) -> Result<Option<
                 }
                 None => return Ok(None),
             }
+        }
+        Subject::AttackingPlayer => {
+            let mut attackers = game
+                .combat
+                .blocks
+                .iter()
+                .filter(|b| b.blocker == frame.source);
+            let attack = attackers
+                .next()
+                .ok_or_else(|| unsupported("805.10c", "missingAttackerHistory"))?;
+            if attackers.next().is_some() {
+                return Err(unsupported("805.10c", "multipleAttackingPlayers"));
+            }
+            let seat = permanent(game, attack.attacker)?
+                .and_then(|o| o.controller)
+                .ok_or_else(|| unsupported("805.10c", "missingAttackerHistory"))?;
+            return Ok(game.live(seat).then_some(Target::Player(seat)));
         }
         Subject::DefendingPlayer => {
             let seat = game
@@ -345,6 +394,28 @@ impl Resolution<'_> {
                 Price23 { instruction } => price23::resolve(tx, self.frame, instruction)?,
                 Origin23 { instruction } => origin23::resolve(tx, self.frame, *instruction)?,
                 Active23 { instruction } => active23::resolve(tx, self.frame, instruction)?,
+                Teams26 { instruction } => instruction.apply(tx, self.frame)?,
+                DrawGame {} => variants::draw_local(tx, actor)?,
+                Deploy {} => {
+                    if !seats26::emperor(&tx.game)
+                        || self.frame.spell
+                        || self.frame.target_kind != TargetKind::Teammate
+                        || self.frame.targets.len() != 1
+                    {
+                        return Err(unsupported("804.2", "deployFrame"));
+                    }
+                    if let (Some(Target::Player(p)), Some(id)) = (
+                        self.get(&tx.game, &Subject::Target(0))?,
+                        self.object(&tx.game, &Subject::Source)?,
+                    ) {
+                        modify(tx, id, Modification::Control(p))?;
+                        tx.emit(
+                            &["804.2", "809.3b"],
+                            "deployed",
+                            json!({"object":id,"player":p}),
+                        );
+                    }
+                }
                 Lib22 { instruction } => lib22::apply(tx, self.frame, instruction)?,
                 Links23 { instruction } => links23::resolve(tx, self.frame, instruction)?,
                 Mill { subject, count } => {
@@ -425,7 +496,7 @@ impl Resolution<'_> {
                         self.object(&tx.game, first)?,
                         self.object(&tx.game, second)?,
                     ) {
-                        permanents::fight(tx, a, b)?;
+                        permanents::fight(tx, self.frame.controller, (a, b))?;
                     }
                 }
                 Copy {
@@ -551,6 +622,7 @@ impl Resolution<'_> {
                 }
                 Random { instruction } => random::apply(tx, self.frame, instruction)?,
                 Variant22 { instruction } => variant22::apply(tx, self.frame, instruction)?,
+                Formats26 { instruction } => formats26::apply(tx, self.frame, instruction)?,
                 Hidden22 { instruction } => hidden22::apply(tx, self.frame, instruction)?,
                 Perform { instruction } => {
                     if let Some(branch) = mechanics::perform(tx, self.frame, instruction)? {
@@ -600,7 +672,7 @@ fn player_effect(tx: &mut Tx, p: Seat, effect: &Effect) -> Result<()> {
         }
         Win { .. } => variants::win(tx, p)?,
         Lose { .. } => {
-            if !tx.game.player(p)?.cant_lose {
+            if !tx.game.pool_has(p, |player| player.cant_lose)? {
                 tx.emit(&["104.3e"], "lose", json!({"player":p}));
                 variants::leave(tx, &[p])?;
             }

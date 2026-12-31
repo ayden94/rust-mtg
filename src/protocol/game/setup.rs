@@ -26,6 +26,8 @@ struct Deck {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Card {
+    #[serde(skip)]
+    drafted: Option<Id>,
     #[serde(default)]
     front: Face,
     split: Option<Box<Face>>,
@@ -37,9 +39,9 @@ struct Card {
     has_pt_box: Option<bool>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Redraw {
+pub(super) struct Redraw {
     shuffle: Option<Vec<usize>>,
     bottom: Option<Vec<usize>>,
 }
@@ -74,6 +76,9 @@ fn prepare(request: &Setup, decks: &[Deck]) -> Result<Tx> {
     let game = Game {
         traits23: None,
         cast23: Default::default(),
+        teams26: None,
+        seats26: None,
+        formats26: None,
         outside_cards: None,
         pending_commanders: vec![],
         batch_choices: false,
@@ -408,7 +413,7 @@ fn place_cards(tx: &mut Tx, owner: Seat, deck: Deck, deal: Deal) -> Result<()> {
             meld: None,
             modal: false,
             id,
-            card: id,
+            card: card.drafted.unwrap_or(id),
             owner,
             zone,
             controller: None,
@@ -421,6 +426,45 @@ fn place_cards(tx: &mut Tx, owner: Seat, deck: Deck, deal: Deal) -> Result<()> {
         });
     }
     Ok(())
+}
+
+pub(super) struct LimitedDeck {
+    pub cards: Vec<(Option<Id>, Face)>,
+    pub shuffle: Vec<usize>,
+    pub mulligans: Vec<Redraw>,
+}
+
+pub(super) fn limited(tx: &mut Tx, submitted: Vec<LimitedDeck>) -> Result<()> {
+    let mut decks = Vec::new();
+    for deck in submitted {
+        let mut cards = Vec::new();
+        for (id, front) in deck.cards {
+            cards.push(Card {
+                drafted: id,
+                front,
+                split: None,
+                back: None,
+                basic: false,
+                identity: None,
+                produces: None,
+                has_pt_box: None,
+            });
+        }
+        let d = Deck {
+            cards: Some(cards),
+            shuffle: Some(deck.shuffle),
+            mulligans: Some(deck.mulligans),
+            commander: None,
+        };
+        check_deck(tx, &d, Format::Limited)?;
+        decks.push(d);
+    }
+    let deals = opening_hands(tx, &decks)?;
+    for (i, (deck, deal)) in decks.into_iter().zip(deals).enumerate() {
+        place_cards(tx, Seat::try_from(i).map_err(|_| capacity())?, deck, deal)?;
+    }
+    tx.game.step = Step::Untap;
+    turns::resume_untap(tx)
 }
 
 fn setup(mut request: Setup) -> Result<Value> {

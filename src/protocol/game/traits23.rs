@@ -80,7 +80,7 @@ pub(super) fn project(game: &Game, o: &mut Object, types: bool) -> Result<()> {
         return Ok(());
     }
     if types {
-        if p.living_metal && o.controller == Some(game.active) {
+        if p.living_metal && o.controller.is_some_and(|s| game.active_player(s)) {
             for k in [Kind::Artifact, Kind::Creature] {
                 if !o.front.types.contains(&k) {
                     o.front.types.push(k);
@@ -101,6 +101,7 @@ pub(super) fn project(game: &Game, o: &mut Object, types: bool) -> Result<()> {
     if let Some(condition) = &p.to_solve {
         if o.status.traits23.as_ref().is_none_or(|s| !s.solved) {
             o.front.triggers.push(Trigger {
+                teams26: None,
                 target: None,
                 into: None,
                 condition: Some(condition.clone()),
@@ -186,12 +187,15 @@ pub(super) fn designations(tx: &mut Tx, field: &[Object]) -> Result<bool> {
         }
     }
     if sculptors.is_empty() {
-        if tx.game.stack.iter().chain(&tx.game.waiting).any(|f| {
-            !f.spell
-                && f.last_known
-                    .as_ref()
-                    .is_some_and(|face| face.traits23.as_ref().is_some_and(|p| p.space_sculptor))
-        }) {
+        if seats26::all_stacks(&tx.game)
+            .chain(&tx.game.waiting)
+            .any(|f| {
+                !f.spell
+                    && f.last_known.as_ref().is_some_and(|face| {
+                        face.traits23.as_ref().is_some_and(|p| p.space_sculptor)
+                    })
+            })
+        {
             return Ok(changed);
         }
         for o in &mut tx.game.objects {

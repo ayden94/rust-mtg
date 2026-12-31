@@ -41,7 +41,7 @@ fn set_in_motion(
     Ok(true)
 }
 
-pub(super) fn apply(
+pub(in crate::protocol::game) fn apply(
     tx: &mut Tx,
     format: &mut Format,
     actor: Seat,
@@ -142,7 +142,7 @@ pub(super) fn apply(
     }
 }
 
-fn bottom(
+pub(in crate::protocol::game) fn bottom(
     id: Id,
     deck: &mut VecDeque<Card>,
     exposed: &mut Vec<Card>,

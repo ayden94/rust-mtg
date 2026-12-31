@@ -109,6 +109,12 @@ impl Default for Query {
 impl Query {
     pub(super) fn matches(&self, game: &Game, source: &Object, candidate: &Object) -> bool {
         candidate.zone == Zone::Battlefield
+            && (game.seats26.is_none()
+                || range::reaches_object(
+                    game,
+                    source.controller.unwrap_or(source.owner),
+                    candidate,
+                ))
             && (!self.other || candidate.id != source.id)
             && self.scope.includes(
                 game,
@@ -143,6 +149,7 @@ impl Cards {
         let mut kinds = std::collections::HashSet::new();
         for card in &game.objects {
             if card.zone != self.zone
+                || game.seats26.is_some() && !range::in_range(game, you, card.owner)
                 || card.token
                 || (self.other && source.id == card.id)
                 || !self.scope.includes(game, you, card.owner)

@@ -12,6 +12,7 @@ pub enum TargetKind {
     Permanent,
     Player,
     Opponent,
+    Teammate,
     Spell,
     GraveyardCard,
     OwnSpiritAtMost(u64),
@@ -186,6 +187,7 @@ pub enum Subject {
     RingBearer(Seat),
     Controller,
     Enchanted,
+    AttackingPlayer,
     DefendingPlayer,
     Source,
     Related,
@@ -267,6 +269,14 @@ pub enum Effect {
     },
     Active23 {
         instruction: Box<super::active23::Work>,
+    },
+    Teams26 {
+        instruction: super::teams26::Instruction,
+    },
+    DrawGame {},
+    Deploy {},
+    Formats26 {
+        instruction: Box<super::formats26::Instruction>,
     },
     Lib22 {
         instruction: Box<super::lib22::Instruction>,
@@ -452,6 +462,7 @@ pub enum Selector {
     Sector(super::traits23::Sector),
     Paired(bool),
     Active23(super::active23::Marker),
+    Named(Vec<String>),
     Transformed(bool),
     AssimilatedWith { source: Id, link: u16 },
     All,
@@ -605,6 +616,8 @@ pub enum Signal {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Trigger {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub teams26: Option<super::teams26::PerPlayer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<TargetKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

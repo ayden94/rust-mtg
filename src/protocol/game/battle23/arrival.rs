@@ -28,6 +28,7 @@ pub(super) fn delay(tx: &mut Tx, f: &Frame, (ids, exile): (&[Id], bool)) -> Resu
         f,
         &triggers::Instruction::Next {
             trigger: Trigger {
+                teams26: None,
                 event,
                 effects,
                 condition: None,
@@ -48,6 +49,7 @@ fn targets(game: &Game, only: Option<Seat>) -> Result<Vec<Target>> {
         game.opponents(game.active, p)
             && only.is_none_or(|s| p == s)
             && range::in_range(game, game.active, p)
+            && seats26::adjacent(game, game.active, p)
     }) {
         options.push(Target::Player(p));
         for o in &field {
@@ -67,7 +69,7 @@ fn attacking(tx: &mut Tx, id: Id, defender: &Target) -> Result<()> {
     let field = layers::evaluate(&tx.game)?;
     if !field.iter().any(|o| {
         o.id == id
-            && o.controller == Some(tx.game.active)
+            && o.controller.is_some_and(|s| tx.game.active_player(s))
             && o.front.types.contains(&Kind::Creature)
             && !o.front.types.contains(&Kind::Battle)
     }) {
