@@ -267,7 +267,7 @@ impl<'a> From<&'a Frame> for Payer<'a> {
     }
 }
 
-pub(super) fn pay(tx: &mut Tx, payer: Payer<'_>, cost: &Cost, p: &Proposal) -> Result<()> {
+pub(super) fn pay(tx: &mut Tx, payer: Payer<'_>, cost: &Cost, p: &Proposal) -> Result<Mana> {
     let actor = payer.actor;
     let plan = payments::plan(tx, cost, p)?;
     if let Some(route) = payer.turn_up {
@@ -305,7 +305,7 @@ pub(super) fn pay(tx: &mut Tx, payer: Payer<'_>, cost: &Cost, p: &Proposal) -> R
     if p.discard.len() != usize::from(cost.discard) {
         return Err(illegal("601.2h", "discardCount"));
     }
-    let balance = price23::settle_cost(tx, &payer, (cost, p, accepted))?;
+    let (balance, mut spent) = price23::settle_cost(tx, &payer, (cost, p, accepted))?;
     let cost = balance.as_ref().unwrap_or(cost);
     // A Waterbend component and the common mana debit can occur in
     // either order. Observe payment only once both have succeeded.
@@ -337,7 +337,10 @@ pub(super) fn pay(tx: &mut Tx, payer: Payer<'_>, cost: &Cost, p: &Proposal) -> R
         "costPaid",
         json!({"actor":actor,"mana":p.payment}),
     );
-    Ok(())
+    for (lane, paid) in spent.iter_mut().zip(p.payment) {
+        *lane = lane.checked_add(paid).ok_or_else(capacity)?;
+    }
+    Ok(spent)
 }
 
 fn move_card(tx: &mut Tx, id: Id, zone: Zone, player: Seat) -> Result<Id> {
@@ -610,7 +613,7 @@ pub(super) fn cast_in_window(
     hidden22::ward_targets(tx, &mut f, &[])?;
     tx.game.stack.insert(0, f.clone());
     let cost = lock(tx, &a, &proposal, tax, &costs)?;
-    pay(tx, (&f).into(), &cost, &proposal)?;
+    let spent = pay(tx, (&f).into(), &cost, &proposal)?;
     if let (Some(ids), Some(n)) = (&proposal.teamwork, teamwork) {
         traits23::pay_teamwork(tx, actor, ids, n)?;
     }
@@ -618,7 +621,7 @@ pub(super) fn cast_in_window(
         let cycle = tx.game.traits23.get_or_insert_with(Default::default);
         cycle.active_spells = cycle.active_spells.checked_add(1).ok_or_else(capacity)?;
     }
-    counter23::cast(tx, &f, &proposal)?;
+    counter23::cast(tx, &f, (&spent, proposal.alternative))?;
     tx.game
         .player_mut(actor)?
         .price23

@@ -170,7 +170,8 @@ fn station_reads_power_at_resolution() {
         json!([activate(tap()), pump, pass(0), pass(1)]),
         "applied",
     );
-    assert_eq!(card(&out, 1)["status"]["active23"]["charge"], 4);
+    assert_eq!(card(&out, 1)["status"]["counter23"]["charge"], 4);
+    assert!(card(&out, 1)["status"]["active23"]["charge"].is_null());
     assert_eq!(card(&out, 2)["status"]["tapped"], true);
 }
 

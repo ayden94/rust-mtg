@@ -40,6 +40,82 @@ fn replicated_squad_copies_the_choice_but_the_resulting_tokens_do_not() {
 }
 
 #[test]
+fn station_and_sunburst_share_charge_replacements_and_thresholds() {
+    for multiplier in [1, 2] {
+        let mut ship = permanent_spell(json!([]), json!([{"kind":"sunburst"}]));
+        ship["front"]["types"] = json!(["artifact"]);
+        ship["front"]["subtypes"] = json!(["Spacecraft"]);
+        ship["front"]["abilities"] = json!([{"active23":"station","cost":{}}]);
+        ship["front"]["spell"]["cost"] = json!({"generic":1});
+        let crew = json!({"id":2,"card":2,"owner":0,"controller":0,"zone":"battlefield",
+            "front":{"types":["creature"],"power":1,"toughness":1}});
+        let mut state = board(vec![ship, crew]);
+        state["players"][0]["mana"] = json!([1, 0, 0, 0, 0, 0]);
+        state["nextId"] = json!(10);
+        state["layers"] = json!([{"id":20,"timestamp":1,
+            "selector":{"active23":{"chargeAtLeast":2 * multiplier}},"changes":[{"addType":"creature"}]}]);
+        state["replacements"] =
+            json!([{"id":21,"kind":"charge","rewrite":{"multiply":multiplier}}]);
+        let result = request(
+            &state,
+            json!([
+                {"actor":0,"action":{"type":"cast","card":1,"proposal":{"payment":[1,0,0,0,0,0]}}},
+                {"actor":0,"action":{"type":"pass"}},{"actor":1,"action":{"type":"pass"}},
+                {"actor":0,"action":{"type":"activate","source":11,"ability":0,"proposal":{"active23":{"tap":[2]}}}},
+                {"actor":0,"action":{"type":"pass"}},{"actor":1,"action":{"type":"pass"}}
+            ]),
+        );
+
+        assert_eq!(result["status"], "applied", "{result}");
+        let ship = result["evaluated"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["card"] == 1)
+            .unwrap();
+        assert_eq!(ship["status"]["counter23"]["charge"], 2 * multiplier);
+        assert!(ship["front"]["types"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("creature")));
+    }
+}
+
+#[test]
+fn foretell_rejects_spell_and_activation_choices_before_payment() {
+    let mut card = spell(1, json!([]));
+    card["front"]["origin23"] = json!({"kind":"foretell","cost":{}});
+    let mut state = board(vec![card]);
+    state["players"][0]["mana"] = json!([2, 0, 0, 0, 0, 0]);
+    let prepare = |mut p: Value| {
+        p["payment"] = json!([2, 0, 0, 0, 0, 0]);
+        request(
+            &state,
+            json!([{"actor":0,"action":{"type":"origin23","card":1,"proposal":p}}]),
+        )
+    };
+    for bad in [
+        json!({"cast23":[999]}),
+        json!({"battle23":1}),
+        json!({"active23":{"tap":[1]}}),
+        json!({"bestow":true}),
+        json!({"teamwork":[1]}),
+        json!({"price23":{}}),
+    ] {
+        let rejected = prepare(bad);
+        assert_eq!(rejected["reason"], "unexpectedCastChoices", "{rejected}");
+        assert_eq!(rejected["committed"], 0);
+        assert_eq!(rejected["events"], json!([]));
+        assert_eq!(rejected["state"]["players"][0]["mana"][0], 2);
+        assert_eq!(rejected["state"]["objects"][0]["zone"], "hand");
+    }
+    let done = prepare(json!({}));
+    assert_eq!(done["status"], "applied");
+    assert_eq!(done["state"]["players"][0]["mana"][0], 0);
+    assert_eq!(done["state"]["objects"][0]["zone"], "exile");
+}
+
+#[test]
 fn offspring_makes_fresh_riot_and_fabricate_choices() {
     let mut card = permanent_spell(
         json!([{"offspring":{"life":1}}]),

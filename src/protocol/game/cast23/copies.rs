@@ -23,27 +23,20 @@ pub(super) fn snapshot(game: &Game, f: &Frame) -> Result<Spell> {
     if o.back.is_some() || o.split.is_some() || o.status.mutating || o.status.face_down {
         return Err(unsupported("707.10", "keywordCopyFaces"));
     }
-    Ok(Spell {
-        frame: f.clone(),
-        face: o.status.copy.as_deref().unwrap_or(&o.front).clone(),
-        offspring: o.status.offspring_paid.clone(),
-        price_choices: o
-            .status
-            .price23
-            .as_ref()
-            .and_then(price23::Paid::copied_choices),
-        impending: o
-            .stack_face()
-            .counter23
-            .iter()
-            .any(|p| matches!(p, counter23::Profile::Impending { .. }))
-            .then(|| {
-                o.status
-                    .counter23
-                    .impending
-                    .map_or(ImpendingChoice::Regular, ImpendingChoice::Alternative)
-            }),
-    })
+    Ok(Spell::capture(
+        current_frame(game, f).clone(),
+        o.status.copy.as_deref().unwrap_or(&o.front).clone(),
+        &o.status,
+    ))
+}
+
+// Payment can complete the stack frame (notably Sneak's defender) after
+// announcement. Keep that frame even if the original subsequently leaves.
+fn current_frame<'a>(game: &'a Game, fallback: &'a Frame) -> &'a Frame {
+    game.stack
+        .iter()
+        .find(|f| f.spell && f.source == fallback.source)
+        .unwrap_or(fallback)
 }
 
 fn make(tx: &mut Tx, actor: Seat, face: Face, zone: Zone) -> Result<Id> {
@@ -75,36 +68,13 @@ fn make(tx: &mut Tx, actor: Seat, face: Face, zone: Zone) -> Result<Id> {
 
 pub(super) fn put(tx: &mut Tx, actor: Seat, s: &Spell) -> Result<()> {
     let original = s.frame.source;
-    let mut f = tx
-        .game
-        .stack
-        .iter()
-        .find(|f| f.spell && f.source == original)
-        .unwrap_or(&s.frame)
-        .clone();
+    let mut f = current_frame(&tx.game, &s.frame).clone();
     if !f.target_groups.is_empty() && f.target_group_ids.is_empty() {
         return Err(unsupported("115.3", "missingTargetGroupIds"));
     }
     let id = make(tx, actor, s.face.clone(), Zone::Stack)?;
     let status = &mut tx.game.object_mut(id)?.status;
-    status.offspring_paid.clone_from(&s.offspring);
-    status.price23 = s
-        .price_choices
-        .as_ref()
-        .and_then(price23::Paid::copied_choices);
-    for profile in &s.face.counter23 {
-        match profile {
-            counter23::Profile::Ravenous => status.counter23.x = f.announced_x.unwrap_or(0),
-            counter23::Profile::Impending { .. } => {
-                status.counter23.impending = match s.impending {
-                    Some(ImpendingChoice::Regular) => None,
-                    Some(ImpendingChoice::Alternative(i)) => Some(i),
-                    None => return Err(unsupported("707.10", "missingImpendingChoice")),
-                };
-            }
-            _ => {}
-        }
-    }
+    *status = s.copy_status(status.timestamp)?;
     f.source = id;
     f.controller = actor;
     f.last_controller = Some(actor);

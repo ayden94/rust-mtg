@@ -220,7 +220,7 @@ fn permanent_card(face: &Face) -> bool {
 }
 
 fn copy_front_spell(tx: &mut Tx, actor: Seat, original: Id) -> Result<()> {
-    let Some(mut frame) = tx
+    let Some(frame) = tx
         .game
         .stack
         .iter()
@@ -247,17 +247,10 @@ fn copy_front_spell(tx: &mut Tx, actor: Seat, original: Id) -> Result<()> {
     copy.owner = actor;
     copy.controller = Some(actor);
     copy.commander = false;
-    copy.status = Permanent {
-        spell_copy: true,
-        timestamp: zones::timestamp(&tx.game, id)?,
-        offspring_paid: copy.status.offspring_paid,
-        counter23: counter23::History {
-            x: copy.status.counter23.x,
-            impending: copy.status.counter23.impending,
-            ..counter23::History::default()
-        },
-        ..Permanent::default()
-    };
+    let spell = cast23::Spell::capture(frame, copy.front, &copy.status);
+    copy.status = spell.copy_status(zones::timestamp(&tx.game, id)?)?;
+    copy.front = spell.face;
+    let mut frame = spell.frame;
     frame.source = id;
     frame.controller = actor;
     frame.last_controller = Some(actor);

@@ -26,11 +26,22 @@ proposals reject the command. A declined cast consumes no proposal.
 
 ## Scope and checkpoints
 
-An ability that copies a spell stores its additional-cost choices on the
-trigger. For example, both a replicated creature and the original have a
-Squad trigger if Squad was paid twice. Each makes two tokens. Those tokens
-are permanent copies, not spell copies, so they do not inherit the payment
-choices. The copied spell does not spend mana or pay life again.
+Keyword spell copies and `identity22.copyFrontSpell` use the same paid
+decisions (707.10). For example, paying Squad twice gives both a replicated
+creature and the original a Squad trigger. Each makes two tokens. Squad
+copies of a double-faced entrant keep both faces and its orientation
+(707.8a), using the entry snapshot if the source has left. These are
+permanent copies, so they do not inherit the payments or trigger Squad again.
+
+An Evoke copy triggers its own sacrifice. Dash, Blitz and Warp each schedule
+the copy's own end-step exit; Dash and Blitz grant haste. Prototype keeps
+its inset characteristics, Bestow keeps the Aura choice, and Sneak remembers
+the returned attacker's defender. Price picks retain their indices, counts
+and chosen objects or players, even under a new controller. A Buyback copy
+can move to hand but ceases to exist at the state check. A copy isn't cast:
+it pays nothing, doesn't add to cast counts, and doesn't acquire Escape,
+Rebound, Suspend haste, Sunburst spending or a caster's Compleated reduction.
+This differs from casting a card copy via Cipher or Paradigm.
 
 [The heading ledger](../rules/abilities702.tsv) lists all fifteen behaviors, test
 names and individual limits. Spell copies use the original announcements
@@ -44,9 +55,11 @@ fallback. The card-copy cast path uses one front face. Card text that adds
 instructions “as you cascade” and external casting permissions outside the
 v8 model are not interpreted.
 
-A copied permanent spell keeps its announced X and Impending choice; no mana
-was spent to cast the copy. An older Impending copy snapshot without a choice
-stops with `missingImpendingChoice`. An Offspring token instead enters without
+A copied permanent spell keeps its announced X and Impending choice. Preserve
+`permanentChoices` on triggers for Evoke, Dash, Blitz, Warp, Prototype or
+Bestow even for a regular cast. Older snapshots missing these decisions stop
+with `missingPermanentChoices`, or `missingImpendingChoice` for Impending.
+An Offspring token instead enters without
 any casting decisions and makes its own entry choices. Paid Offspring on a
 double-faced, merged or melded entrant is outside the single-face profile.
 

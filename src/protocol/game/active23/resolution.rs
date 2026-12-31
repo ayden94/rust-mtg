@@ -96,8 +96,18 @@ pub(in crate::protocol::game) fn resolve(tx: &mut Tx, f: &Frame, work: &Work) ->
                 .into_iter()
                 .find(|o| o.id == *creature)
                 .map_or(*power, |o| o.front.power);
-            let charge = &mut tx.game.object_mut(id)?.status.active23.charge;
-            *charge = kernel::counters(*charge, current).ok_or_else(capacity)?;
+            changes::apply(
+                tx,
+                Adjustment {
+                    source: Some(id),
+                    face: f.last_known.as_deref().cloned(),
+                    controller: f.controller,
+                    target: Target::Object(id),
+                    kind: Change::Charge,
+                    amount: kernel::counters(0, current).ok_or_else(capacity)?,
+                    combat: false,
+                },
+            )?;
             tx.emit(
                 &["702.184a"],
                 "station",

@@ -57,7 +57,11 @@ and [scope by heading](../rules/abilities702.tsv).
   `assist` accepts `proposal.price23.assist` with `player`, optional
   `manaSources`, and six-lane `payment`. Replay command `choices` index
   0 to decline or 1 to accept. The helper activates before the caster and
-  contributes before other payments. `substitute` lists `convoke`,
+  contributes before other payments. Sunburst counts distinct colors from
+  both players' debits; Increment counts their total, including colorless.
+  Declined offers, cost reductions and nonmana substitutions count toward
+  neither. Spending the helper's Firebending red updates their protected
+  balance just as an ordinary payment does. `substitute` lists `convoke`,
   `improvise` or `delve` by `kind` and `object`; only convoke takes optional
   `color` (0–4), otherwise each pays one generic. Substitutions precede
   selected permanent costs, then the ordinary `paymentOrder`.

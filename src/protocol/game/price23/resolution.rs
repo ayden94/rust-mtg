@@ -30,10 +30,11 @@ pub(in crate::protocol::game) fn entry_triggers(
         let mut target = None;
         let linked = match spell.price23.get(pick.index) {
             Some(Power::Squad { .. }) => {
-                effects.push(instruction(Instruction::Squad {
-                    count: pick.times.unwrap_or(1),
-                    original: Box::new(layers::copiable(game, source.id)?),
-                }));
+                effects.push(instruction(Instruction::Squad(zones::TokenCopies::of(
+                    game,
+                    source.id,
+                    pick.times.unwrap_or(1),
+                )?)));
                 None
             }
             Some(Power::Gift { gift, linked }) => {
@@ -174,18 +175,18 @@ pub(in crate::protocol::game) fn resolve(
                 },
             )
         }
-        Instruction::Squad { count, original } => {
-            let face = if tx
+        Instruction::Squad(snapshot) => {
+            let copies = if tx
                 .game
                 .objects
                 .iter()
                 .any(|o| o.id == frame.source && o.zone == Zone::Battlefield)
             {
-                layers::copiable(&tx.game, frame.source)?
+                zones::TokenCopies::of(&tx.game, frame.source, snapshot.count)?
             } else {
-                original.as_ref().clone()
+                snapshot.clone()
             };
-            zones::create_batch(tx, frame.controller, face, *count)
+            copies.create(tx, frame.controller).map(|_| ())
         }
         Instruction::Each { group, action } => {
             for subject in subjects(&tx.game, frame.controller, *group)? {

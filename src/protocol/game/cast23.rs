@@ -5,8 +5,10 @@ use std::collections::{BTreeSet, VecDeque};
 mod copies;
 mod library;
 mod permanent;
+mod spell;
 pub(super) use copies::{resolved, step};
 pub(super) use permanent::{enter, hit};
+pub(super) use spell::Spell;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -45,26 +47,6 @@ impl History {
             && self.recurring.is_empty()
             && self.permutations.is_empty()
     }
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Spell {
-    #[serde(deserialize_with = "copies::spell_frame")]
-    frame: Frame,
-    face: Face,
-    offspring: Vec<usize>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    price_choices: Option<price23::Paid>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    impending: Option<ImpendingChoice>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-enum ImpendingChoice {
-    Regular,
-    Alternative(usize),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

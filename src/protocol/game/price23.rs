@@ -120,7 +120,7 @@ pub enum Gift {
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Instruction {
     Give { gift: Gift, player: Seat },
-    Squad { count: u16, original: Box<Face> },
+    Squad(zones::TokenCopies),
     Each { group: TargetKind, action: Each },
 }
 

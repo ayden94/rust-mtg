@@ -1012,16 +1012,54 @@ pub(super) fn create(tx: &mut Tx, player: Seat, face: Face) -> Result<Id> {
     create_group(tx, player, face, None, false, 0, (1, false))
 }
 
-pub(super) fn populate_double(tx: &mut Tx, player: Seat, original: Id) -> Result<Id> {
-    // Project each face through layer one, not the evaluated battlefield
-    // face, and install the orientation before any entry replacements.
-    let mut snapshot = tx.game.clone();
-    let transformed = snapshot.object(original)?.status.transformed;
-    snapshot.object_mut(original)?.status.transformed = false;
-    let front = layers::copiable(&snapshot, original)?;
-    snapshot.object_mut(original)?.status.transformed = true;
-    let back = layers::copiable(&snapshot, original)?;
-    create_group(tx, player, front, Some(back), transformed, 0, (1, false))
+#[derive(Clone, Debug, serde::Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TokenCopies {
+    pub(super) count: u16,
+    original: Box<Face>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    back: Option<Box<Face>>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    transformed: bool,
+}
+
+impl TokenCopies {
+    pub(super) fn of(game: &Game, id: Id, count: u16) -> Result<Self> {
+        let source = game.object(id)?;
+        let mut front = layers::copiable(game, id)?;
+        let mut back = None;
+        let mut transformed = false;
+        if source.back.is_some() && !source.status.face_down {
+            // 707.8a: project both sides at layer one, without copying
+            // the payments or counters of the permanent being copied.
+            transformed = source.status.transformed;
+            let mut snapshot = game.clone();
+            snapshot.object_mut(id)?.status.transformed = !transformed;
+            let mut other = layers::copiable(&snapshot, id)?;
+            if transformed {
+                std::mem::swap(&mut front, &mut other);
+            }
+            back = Some(Box::new(other));
+        }
+        Ok(Self {
+            count,
+            original: Box::new(front),
+            back,
+            transformed,
+        })
+    }
+
+    pub(super) fn create(self, tx: &mut Tx, player: Seat) -> Result<Id> {
+        create_group(
+            tx,
+            player,
+            *self.original,
+            self.back.map(|face| *face),
+            self.transformed,
+            0,
+            (self.count, false),
+        )
+    }
 }
 
 pub(super) fn incubate(tx: &mut Tx, actor: Seat, face: Face, back: Face, count: u64) -> Result<Id> {

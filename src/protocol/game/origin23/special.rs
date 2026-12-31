@@ -21,20 +21,7 @@ pub(in crate::protocol::game) fn prepare(
     if card.token || card.owner != actor || card.status.face_down {
         return Err(illegal("116.1", "originCard"));
     }
-    if p.origin23.is_some()
-        || p.price23.is_some()
-        || p.half.is_some()
-        || p.back_face
-        || p.airbend
-        || p.mutate
-        || p.alternative.is_some()
-        || p.x != 0
-        || p.selection.is_some()
-        || p.mode.is_some()
-        || !p.additional.is_empty()
-        || !p.targets.is_empty()
-        || !p.distribution.is_empty()
-    {
+    if p.back_face || !p.no_spell_choices() {
         return Err(illegal("116.1", "unexpectedCastChoices"));
     }
     let turn = tx.game.turn;

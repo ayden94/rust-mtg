@@ -144,9 +144,8 @@ pub struct Proposal {
 }
 
 impl Proposal {
-    pub(super) fn only_back_face(&self) -> bool {
-        self.back_face
-            && self.teamwork.is_none()
+    pub(super) fn no_spell_choices(&self) -> bool {
+        self.teamwork.is_none()
             && !self.bestow
             && self.cast23.is_empty()
             && self.price23.is_none()
@@ -163,6 +162,11 @@ impl Proposal {
             && self.x == 0
             && self.targets.is_empty()
             && self.distribution.is_empty()
+    }
+
+    pub(super) fn only_back_face(&self) -> bool {
+        self.back_face
+            && self.no_spell_choices()
             && self.mana_sources.is_empty()
             && self.payment == [0; 6]
             && self.discard.is_empty()

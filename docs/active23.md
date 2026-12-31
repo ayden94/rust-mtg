@@ -47,6 +47,9 @@ ordinary triggers. Use `itself:true` for a card's own cycle trigger.
 Layer selectors accept `{"active23":{"levelAtLeast":2}}`,
 `{"active23":{"chargeAtLeast":3}}`, `{"active23":"saddled"}` and
 `{"active23":"embalmed"}`; supply the layer changes explicitly.
+Station adds to `status.counter23.charge` through the normal counter
+replacement path. The threshold reads the same charge counters as
+Sunburst and proliferate, not a separate activation history.
 Keep the entire returned checkpoint, including bound frame instructions,
 when replaying a choice. Never accept player-authored frames or effects.
 

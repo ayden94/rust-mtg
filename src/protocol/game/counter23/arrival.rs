@@ -1,22 +1,25 @@
 use super::*;
 use observe::Triggered;
 
-pub(in crate::protocol::game) fn cast(tx: &mut Tx, f: &Frame, p: &Proposal) -> Result<()> {
+pub(in crate::protocol::game) fn cast(
+    tx: &mut Tx,
+    f: &Frame,
+    (payment, choice): (&Mana, Option<usize>),
+) -> Result<()> {
     let spell = tx.game.object_mut(f.source)?;
     let mut history = History::default();
     for profile in &spell.stack_face().counter23 {
         match profile {
-            Profile::Sunburst => history.colors = kernel::colors(&p.payment),
+            Profile::Sunburst => history.colors = kernel::colors(payment),
             Profile::Ravenous => history.x = f.announced_x.unwrap_or(0),
-            Profile::Impending { alternative, .. } if p.alternative == Some(*alternative) => {
+            Profile::Impending { alternative, .. } if choice == Some(*alternative) => {
                 history.impending = Some(*alternative);
             }
             _ => {}
         }
     }
     spell.status.counter23 = history;
-    let spent = p
-        .payment
+    let spent = payment
         .iter()
         .try_fold(0u64, |sum, n| sum.checked_add(*n))
         .ok_or_else(capacity)?;

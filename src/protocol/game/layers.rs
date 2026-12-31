@@ -58,7 +58,7 @@ pub(super) fn selects(selector: &Selector, object: &Object) -> bool {
         Selector::Paired(paired) => {
             matches!(object.status.links23, Some(links23::Link::Paired { .. })) == *paired
         }
-        Selector::Active23(marker) => marker.matches(&object.status.active23),
+        Selector::Active23(marker) => marker.matches(&object.status),
         Selector::Transformed(expected) => {
             crate::judge_faces22::transformed(
                 object.zone == Zone::Battlefield,

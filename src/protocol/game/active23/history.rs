@@ -7,7 +7,6 @@ pub struct History {
     pub forecast: std::collections::BTreeMap<usize, u64>,
     pub exhausted: Vec<usize>,
     pub level: u64,
-    pub charge: u64,
     pub saddled: bool,
     pub embalmed: bool,
     pub encore: Option<Seat>,
@@ -26,7 +25,6 @@ impl History {
         }
         let permanent = self.saddled
             || self.level != 0
-            || self.charge != 0
             || self.encore.is_some()
             || self.embalmed
             || !self.materials.is_empty()
@@ -77,10 +75,11 @@ pub enum Marker {
 }
 
 impl Marker {
-    pub(in crate::protocol::game) fn matches(&self, history: &History) -> bool {
+    pub(in crate::protocol::game) fn matches(&self, status: &Permanent) -> bool {
+        let history = &status.active23;
         match self {
             Self::LevelAtLeast(n) => history.level >= *n,
-            Self::ChargeAtLeast(n) => history.charge >= *n,
+            Self::ChargeAtLeast(n) => status.counter23.charge >= *n,
             Self::Saddled => history.saddled,
             Self::Embalmed => history.embalmed,
         }

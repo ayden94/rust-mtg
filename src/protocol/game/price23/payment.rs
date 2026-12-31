@@ -138,11 +138,12 @@ pub(in crate::protocol::game) fn settle_cost(
     tx: &mut Tx,
     payer: &casting::Payer<'_>,
     (cost, p, accepted): (&Cost, &Proposal, bool),
-) -> Result<Option<Cost>> {
+) -> Result<(Option<Cost>, Mana)> {
     let Some(c) = &p.price23 else {
-        return Ok(None);
+        return Ok((None, [0; 6]));
     };
     let mut rest = cost.clone();
+    let mut contributed = [0; 6];
     let actor = payer.actor;
     let powers = payer
         .face
@@ -160,6 +161,8 @@ pub(in crate::protocol::game) fn settle_cost(
                 reduce(pool, amount)?;
                 reduce(&mut rest.generic, amount)?;
             }
+            tx.spent_red(help.player)?;
+            contributed = help.payment;
             tx.emit(&["702.132a"], "assisted", json!(help));
         }
     }
@@ -207,5 +210,5 @@ pub(in crate::protocol::game) fn settle_cost(
             json!({"object":id}),
         );
     }
-    Ok(Some(rest))
+    Ok((Some(rest), contributed))
 }

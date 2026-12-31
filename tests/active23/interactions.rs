@@ -167,7 +167,8 @@ fn station_uses_last_power_when_contributor_leaves() {
         json!([activate(tap()), leave(2), pass(0), pass(1)]),
         "applied",
     );
-    assert_eq!(card(&out, 1)["status"]["active23"]["charge"], 5);
+    assert_eq!(card(&out, 1)["status"]["counter23"]["charge"], 5);
+    assert!(card(&out, 1)["status"]["active23"]["charge"].is_null());
 }
 
 #[test]

@@ -189,13 +189,10 @@ fn populate(tx: &mut Tx, player: Seat) -> Result<()> {
         return completed(tx, Signal::Populated, player, None);
     };
     let mut rules = vec!["701.36a", "707.2"];
-    let id = if original.back.is_some() && !original.status.face_down {
+    if original.back.is_some() && !original.status.face_down {
         rules.push("707.8a");
-        zones::populate_double(tx, player, original.id)?
-    } else {
-        let face = layers::copiable(&tx.game, original.id)?;
-        zones::create(tx, player, face)?
-    };
+    }
+    let id = zones::TokenCopies::of(&tx.game, original.id, 1)?.create(tx, player)?;
     tx.emit(
         &rules,
         "populate",
