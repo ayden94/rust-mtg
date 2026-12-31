@@ -1,46 +1,31 @@
-use super::markers::{self, Schedule, Turn};
+use super::markers::{self, Schedule};
 use super::*;
-use crate::judge_seats26::{clear, designate};
+use crate::judge_seats26::designate;
 
-// Increasing seat numbers are to the left. A departed active seat is
-// still a turn anchor, but does not count against the live spacing.
-fn clear_left(game: &Game, seat: Seat, others: &[Turn]) -> bool {
-    let live = game.apnap();
-    let gaps: Vec<_> = others
-        .iter()
-        .map(|t| {
-            if t.active == seat {
-                return 0;
-            }
-            let key = |p: Seat| (p <= seat, p);
-            live.iter().filter(|&&p| key(p) <= key(t.active)).count()
-        })
-        .collect();
-    clear(&gaps)
-}
+mod spacing;
 
-fn right(s: &Schedule, active: Seat, seat: Seat) -> Option<u8> {
+fn right(s: &Schedule, focused_holder: Option<Seat>, seat: Seat) -> Option<u8> {
     s.others
         .iter()
         .map(|t| (t.active, t.number))
-        .chain([(active, s.focus)])
+        .chain(focused_holder.map(|p| (p, s.focus)))
         // Equal distance can occur after a waiting holder leaves. Use the
         // lower marker number, never the position of the focused stack.
         .max_by_key(|&(p, number)| (p < seat, p, std::cmp::Reverse(number)))
         .map(|(_, n)| n)
 }
 
-fn transfer(s: &mut Schedule, active: Seat, removed: (u8, Seat)) -> Result<()> {
+fn transfer(s: &mut Schedule, focused_holder: Option<Seat>, removed: (u8, Seat)) -> Result<()> {
     let count = s.removals.iter().filter(|&&id| id == removed.0).count();
-    let next = right(s, active, removed.1).ok_or_else(|| invalid("lastMarker"))?;
     s.removals.retain(|&id| id != removed.0);
-    for _ in 1..count {
-        s.removals.push(next)
+    if count > 1 {
+        let next = right(s, focused_holder, removed.1).ok_or_else(|| invalid("lastMarker"))?;
+        s.removals.extend(std::iter::repeat_n(next, count - 1));
     }
     Ok(())
 }
 
-fn retire_waiting(tx: &mut Tx, s: &mut Schedule) -> Result<()> {
+fn retire_waiting(tx: &mut Tx, s: &mut Schedule, focused_holder: Option<Seat>) -> Result<()> {
     while let Some(i) = s
         .others
         .iter()
@@ -48,7 +33,7 @@ fn retire_waiting(tx: &mut Tx, s: &mut Schedule) -> Result<()> {
     {
         tx.spend()?;
         let removed = s.others.remove(i);
-        transfer(s, tx.game.active, (removed.number, removed.active))?;
+        transfer(s, focused_holder, (removed.number, removed.active))?;
         tx.emit(
             &["807.4g"],
             "markerRemoved",
@@ -72,7 +57,7 @@ pub(in crate::protocol::game) fn depart(tx: &mut Tx, seats: &[Seat]) -> Result<(
     if count > 0 {
         let id = seats
             .iter()
-            .filter_map(|&p| right(&s, tx.game.active, p))
+            .filter_map(|&p| right(&s, Some(tx.game.active), p))
             .min()
             .ok_or_else(|| invalid("noDepartureMarker"))?;
         s.removals.extend(std::iter::repeat_n(id, count));
@@ -82,7 +67,7 @@ pub(in crate::protocol::game) fn depart(tx: &mut Tx, seats: &[Seat]) -> Result<(
             json!({"marker":id,"count":count}),
         );
     }
-    retire_waiting(tx, &mut s)?;
+    retire_waiting(tx, &mut s, Some(tx.game.active))?;
     s.deferred.retain(|p| live.contains(p));
     for t in &mut s.others {
         t.extra_turns.retain(|p| live.contains(p));
@@ -197,12 +182,16 @@ pub(in crate::protocol::game) fn finish_turn(tx: &mut Tx) -> Result<()> {
     let mut pending = false;
     if retiring {
         tx.emit(&["807.4g"], "markerRemoved", json!({"marker":s.focus}));
+        // Retire the entire chain before promoting any waiter. The old
+        // focus no longer occupies a seat or receives designations.
+        transfer(&mut s, None, old)?;
+        retire_waiting(tx, &mut s, None)?;
     } else {
         tx.game.active = holder;
         tx.game.priority = holder;
         tx.game.step = Step::Untap;
         tx.game.range_seats.clear();
-        pending = !clear_left(&tx.game, holder, &s.others);
+        pending = !spacing::clear_left(&tx.game, holder, s.others.iter().map(|t| t.active));
         if pending {
             tx.emit(
                 &["807.4c", "807.4d"],
@@ -214,24 +203,15 @@ pub(in crate::protocol::game) fn finish_turn(tx: &mut Tx) -> Result<()> {
         }
     }
     if pending || retiring {
-        let index = s.others.iter().position(|t| !t.blocked).unwrap_or(0);
-        if s.others.is_empty() {
-            return Err(invalid("lastMarker"));
-        }
+        let index = spacing::next_focus(&tx.game, &s.others, pending.then_some(holder))?;
         let mut replacement = s.others.remove(index);
         let blocked = replacement.blocked;
         replacement.exchange(&mut tx.game, &mut s.focus);
-        if retiring {
-            transfer(&mut s, tx.game.active, old)?;
-            retire_waiting(tx, &mut s)?;
-        } else {
+        if pending {
             replacement.blocked = true;
             s.others.push(replacement);
         }
         if blocked {
-            if !clear_left(&tx.game, tx.game.active, &s.others) {
-                return Err(unsupported("807.4d", "markerDeadlock"));
-            }
             start(tx, &mut s)?;
         }
     }
@@ -249,7 +229,7 @@ fn wake_waiting(tx: &mut Tx, s: &mut Schedule) -> Result<()> {
         }
         tx.spend()?;
         s.others[i].exchange(&mut tx.game, &mut s.focus);
-        if clear_left(&tx.game, tx.game.active, &s.others) {
+        if spacing::clear_left(&tx.game, tx.game.active, s.others.iter().map(|t| t.active)) {
             s.others[i].blocked = false;
             start(tx, s)?;
         }

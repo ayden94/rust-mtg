@@ -89,6 +89,8 @@ already taking a turn. It remains blocked until the leading marker is clear.
 For two markers at the same distance to the right, this profile breaks
 the tie by lower marker number, independently of stack focus. After a
 departure or handoff, newly clear turns start immediately at `untap`.
+When the last running marker retires, resolve all transferred removal
+designations before choosing among the remaining, unobstructed turns.
 Two waiting markers at the same seat stop at `multipleWaitingMarkers`.
 Turn counters and passes are per marker. A departure filters each stack's
 passes to surviving local voters, regardless of the focused marker.

@@ -14,6 +14,73 @@ fn concede(actor: u8, marker: u8) -> Value {
 }
 
 #[test]
+fn last_running_marker_retires_into_the_only_clear_waiting_turn() {
+    let prefix = json!([cleanup(2, 4), concede(2, 1), cleanup(1, 0), concede(9, 3)]);
+    check_retirement(13, prefix, cleanup(3, 8), &[3]);
+}
+
+#[test]
+fn duplicate_retirement_removes_the_designated_waiter_before_starting_a_turn() {
+    let prefix = json!([
+        concede(5, 2),
+        concede(10, 2),
+        cleanup(3, 8),
+        cleanup(1, 0),
+        concede(11, 2),
+        concede(0, 2),
+        concede(6, 2)
+    ]);
+    check_retirement(12, prefix, cleanup(2, 4), &[2, 1]);
+}
+
+fn check_retirement(seats: usize, prefix: Value, last: Value, removed: &[u8]) {
+    let before = play(&three_markers(seats), prefix, "applied");
+    let mut snapshot = before["state"].clone();
+    let (marker, player) = if seats == 13 { (2, 5) } else { (3, 9) };
+    let mut expected = None;
+    for _ in 0..2 {
+        let out = play(&snapshot, json!([last]), "applied");
+
+        let state = &out["state"];
+        let schedule = &state["seats26"]["markers"];
+        assert_eq!(schedule["focus"], marker);
+        assert_eq!(schedule["removals"], json!([]));
+        assert_eq!(state["active"], player);
+        assert_eq!(state["step"], "untap");
+        if seats == 13 {
+            assert_eq!(schedule["others"][0]["number"], 1);
+            assert_eq!(schedule["others"][0]["active"], 1);
+            assert_eq!(schedule["others"][0]["blocked"], true);
+        } else {
+            assert_eq!(schedule["others"], json!([]));
+        }
+        let history: Vec<_> = out["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["event"] == "markerRemoved" || e["event"] == "markerStarted")
+            .map(|e| json!([e["event"], e["details"]["marker"]]))
+            .collect();
+        let mut declared: Vec<_> = removed
+            .iter()
+            .map(|id| json!(["markerRemoved", id]))
+            .collect();
+        declared.push(json!(["markerStarted", marker]));
+        assert_eq!(history, declared);
+        let check = json!([{"marker":marker,"actor":player,"action":{"type":"check"}}]);
+        let resumed = play(state, check, "applied");
+        assert_eq!(resumed["state"]["step"], "upkeep");
+        if let Some(previous) = expected.replace(state.clone()) {
+            assert_eq!(previous, *state);
+        }
+        snapshot["seats26"]["markers"]["others"]
+            .as_array_mut()
+            .unwrap()
+            .reverse();
+    }
+}
+
+#[test]
 fn colocated_marker_retirement_is_independent_of_focus_and_stored_order() {
     let mut game = three_markers(15);
     let trace = |focus| {
