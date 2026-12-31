@@ -39,6 +39,49 @@ pub(super) fn conditions(o: &Object) -> Conditions {
     o.front.combat24.unwrap_or_default()
 }
 
+pub(super) struct CandidateCosts {
+    pub requires_payment: bool,
+    pub taxed_players: std::collections::BTreeSet<Seat>,
+}
+
+// 508.1d checks the original attack requirements, but a player need not
+// elect a cost that would arise only after this candidate taps (508.1f).
+// Project the candidate without issuing a tap, observing triggers or paying.
+pub(super) fn candidate_costs(
+    game: &Game,
+    candidate: &Object,
+    field: &[Object],
+) -> Result<CandidateCosts> {
+    let projected;
+    let priced = if game.layers.is_empty() || candidate.front.keywords.contains(&Keyword::Vigilance)
+    {
+        field
+    } else {
+        let mut preview = game.clone();
+        preview.object_mut(candidate.id)?.status.tapped = true;
+        projected = layers::evaluate(&preview)?;
+        &projected
+    };
+    let cost = attack_conditions(priced, candidate.id)?;
+    let taxed_players = priced
+        .iter()
+        .filter(|o| conditions(o).tax_attacking_controller > 0)
+        .filter_map(|o| o.controller)
+        .collect();
+    Ok(CandidateCosts {
+        requires_payment: cost.attack_tax > 0 || cost.attack_life > 0,
+        taxed_players,
+    })
+}
+
+fn attack_conditions(field: &[Object], id: Id) -> Result<Conditions> {
+    field
+        .iter()
+        .find(|o| o.id == id)
+        .map(conditions)
+        .ok_or_else(|| unsupported("508.1h", "attackerChangedDuringDeclaration"))
+}
+
 #[derive(Default)]
 pub(super) struct Price {
     pub mana: u64,
@@ -47,11 +90,7 @@ pub(super) struct Price {
 
 impl Price {
     pub(super) fn add_attack(&mut self, field: &[Object], attack: &Attack) -> Result<()> {
-        let attacker = field
-            .iter()
-            .find(|o| o.id == attack.attacker)
-            .ok_or_else(|| unsupported("508.1h", "attackerChangedDuringDeclaration"))?;
-        let cost = conditions(attacker);
+        let cost = attack_conditions(field, attack.attacker)?;
         self.add(cost.attack_tax, cost.attack_life)?;
         if let Target::Player(seat) = attack.defender {
             for source in field.iter().filter(|o| o.controller == Some(seat)) {

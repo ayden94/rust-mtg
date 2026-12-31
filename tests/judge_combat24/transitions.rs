@@ -7,6 +7,46 @@ fn on_tap(attacker: Value, change: Value) -> Value {
 }
 
 #[test]
+fn mandatory_attack_can_decline_a_cost_gained_only_when_tapped() {
+    for cost in [json!({"attackTax":1}), json!({"attackLife":3})] {
+        for vigilant in [false, true] {
+            let mut a = creature(1, 0, &["mustAttack"]);
+            if vigilant {
+                a["front"]["keywords"] = json!(["mustAttack", "vigilance"]);
+            }
+            let mut game = on_tap(a, json!({"replaceText":{"combat24":cost}}));
+            game["players"][0]["life"] = json!(3);
+
+            let out = run(&game, vec![attack(&[], player(1))]);
+
+            if vigilant {
+                assert_eq!(out["reason"], "attackRequirement");
+            } else {
+                assert_eq!(out["status"], "applied");
+                assert_eq!(out["committed"], 1);
+            }
+            assert_eq!(out["state"]["players"][0]["life"], 3);
+            assert_eq!(out["state"]["objects"][0]["status"]["tapped"], false);
+        }
+    }
+}
+
+#[test]
+fn mandatory_attack_cannot_decline_a_cost_that_would_vanish_on_tap() {
+    let mut a = creature(1, 0, &["mustAttack"]);
+    a["front"]["combat24"] = json!({"attackTax":1});
+    let game = on_tap(a, json!("loseAbilities"));
+
+    let skipped = run(&game, vec![attack(&[], player(1))]);
+
+    assert_eq!(skipped["reason"], "attackRequirement");
+    assert_eq!(
+        run(&game, vec![attack(&[1], player(1))])["status"],
+        "applied"
+    );
+}
+
+#[test]
 fn attack_locks_life_cost_only_if_it_survives_tapping() {
     for vigilant in [false, true] {
         let mut a = creature(1, 0, if vigilant { &["vigilance"] } else { &[] });
@@ -74,26 +114,42 @@ fn attack_cannot_choose_optional_costs_removed_by_tapping() {
 
 #[test]
 fn losing_a_type_granting_source_preserves_former_walker_damage_on_replay() {
+    let departure = cmd(
+        0,
+        json!({"type":"move","object":4,"player":1,"zone":"graveyard"}),
+    );
+    check_former_walker(1, departure);
+}
+
+#[test]
+fn conceding_owner_of_type_granting_source_preserves_former_walker_damage() {
+    check_former_walker(2, cmd(2, json!({"type":"concede"})));
+}
+
+fn check_former_walker(owner: u8, departure: Value) {
     let mut game = state(
         "declareAttackers",
         vec![
             creature(1, 0, &["trampleOverPlaneswalkers"]),
             json!({"id":3,"card":3,"owner":1,"controller":1,"zone":"battlefield",
                 "front":{"types":["artifact"]},"status":{"loyalty":4}}),
-            json!({"id":4,"card":4,"owner":1,"controller":1,"zone":"battlefield",
+            json!({"id":4,"card":4,"owner":owner,"controller":owner,"zone":"battlefield",
                 "front":{"types":["enchantment"]}}),
         ],
     );
+    if owner == 2 {
+        game["players"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"life":20}));
+    }
     game["layers"] = json!([{"id":5,"timestamp":5,"source":4,"selector":{"object":3},
         "changes":[{"addType":"planeswalker"}]}]);
     let out = run(
         &game,
         vec![
             attack(&[1], obj(3)),
-            cmd(
-                0,
-                json!({"type":"move","object":4,"player":1,"zone":"graveyard"}),
-            ),
+            departure,
             pass(0),
             pass(1),
             block(&[]),

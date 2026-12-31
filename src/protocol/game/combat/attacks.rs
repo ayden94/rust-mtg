@@ -46,14 +46,8 @@ pub(in crate::protocol::game) fn attack(
         .into_iter()
         .filter(|&s| tx.game.opponents(actor, s) && range::in_range(&tx.game, actor, s))
         .collect();
-    let mut taxed_players = BTreeSet::new();
     let mut permanent_target = false;
     for permanent in &field {
-        if let Some(seat) = permanent.controller {
-            if combat24::conditions(permanent).tax_attacking_controller != 0 {
-                taxed_players.insert(seat);
-            }
-        }
         if permanent.front.types.contains(&Kind::Battle) {
             permanent_target |= permanent.status.protector.is_some_and(|s| {
                 opponents.contains(&s) && defenders::eligible(&tx.game, permanent, s)
@@ -86,7 +80,10 @@ pub(in crate::protocol::game) fn attack(
         .any(|o| !o.status.goaded_by.is_empty() || o.status.active23.encore.is_some());
     for o in &field {
         tx.spend()?;
-        let price = combat24::conditions(o);
+        if !can_attack(o, actor, &field) {
+            continue;
+        }
+        let costs = combat24::candidate_costs(&tx.game, o, &field)?;
         let chosen = attacks.iter().find(|a| a.attacker == o.id);
         let chosen_player = chosen.and_then(|a| match a.defender {
             Target::Player(s) => Some(s),
@@ -95,10 +92,9 @@ pub(in crate::protocol::game) fn attack(
         let mut targets = opponents
             .iter()
             .copied()
-            .filter(|s| Some(*s) == chosen_player || !taxed_players.contains(s));
+            .filter(|s| Some(*s) == chosen_player || !costs.taxed_players.contains(s));
         if (permanent_target || targets.clone().next().is_some())
-            && ((price.attack_tax == 0 && price.attack_life == 0) || seen.contains(&o.id))
-            && can_attack(o, actor, &field)
+            && (!costs.requires_payment || chosen.is_some())
         {
             eligible += 1;
             if weighted {

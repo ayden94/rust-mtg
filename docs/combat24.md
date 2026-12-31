@@ -34,6 +34,11 @@ corresponding cost. Having mana available does not elect to spend it.
 Requirements still consider all free alternatives, including untaxed
 companions and defending permanents. The proposed assignment elects its
 own costs; it cannot opt out of an otherwise feasible requirement.
+Eligibility and requirements come from the original battlefield. To
+determine whether payment is optional, the engine projects each candidate's
+declaration tap (unless vigilant) without triggering events. It does not
+search arbitrary dependencies between different candidates' hypothetical
+cost changes. The actual payment uses all declared taps together.
 General and pair-specific blocking requirements count separately. The
 bounded search compares legal simultaneous sets of edges, respecting menace
 and caps; exhausted fuel suspends the transaction.

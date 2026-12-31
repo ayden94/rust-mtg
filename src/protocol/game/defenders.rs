@@ -102,16 +102,22 @@ pub(super) fn remove_defender(combat: &mut Combat, battle: &Object) -> Result<()
 }
 
 pub(super) fn changed(before: &Object, after: &Object) -> bool {
+    before.controller != after.controller
+        || (before.front.types.contains(&Kind::Battle)
+            && after.front.types.contains(&Kind::Battle)
+            && before.status.protector != after.status.protector)
+        || lost_defending_type(before, after)
+}
+
+pub(super) fn lost_defending_type(before: &Object, after: &Object) -> bool {
     let was_battle = before.front.types.contains(&Kind::Battle);
     let battle = after.front.types.contains(&Kind::Battle);
     let walker = after.front.types.contains(&Kind::Planeswalker);
-    before.controller != after.controller
-        || (was_battle && battle && before.status.protector != after.status.protector)
-        || (was_battle
-            && !battle
-            && !(before.front.types.contains(&Kind::Planeswalker)
-                && walker
-                && after.controller == before.status.protector))
+    (was_battle
+        && !battle
+        && !(before.front.types.contains(&Kind::Planeswalker)
+            && walker
+            && after.controller == before.status.protector))
         || (!was_battle && before.front.types.contains(&Kind::Planeswalker) && !walker)
 }
 
