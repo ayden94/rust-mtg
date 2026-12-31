@@ -1,5 +1,92 @@
 use super::*;
 
+fn three_markers(n: usize) -> Value {
+    let mut game = melee(n);
+    game["seats26"]["markers"]["others"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"number":3,"active":8,"priority":8,"step":"cleanup","turn":2}));
+    game
+}
+
+fn concede(actor: u8, marker: u8) -> Value {
+    json!({"actor":actor,"marker":marker,"action":{"type":"concede"}})
+}
+
+#[test]
+fn colocated_marker_retirement_is_independent_of_focus_and_stored_order() {
+    let mut game = three_markers(15);
+    let trace = |focus| {
+        json!([
+            cleanup(1, 0),
+            concede(1, 2),
+            concede(2, 2),
+            concede(3, 2),
+            concede(5, focus),
+            cleanup(2, 4)
+        ])
+    };
+    let first = play(&game, trace(2), "applied");
+
+    for _ in 0..2 {
+        for focus in [2, 3] {
+            let result = play(&game, trace(focus), "applied");
+
+            assert_eq!(result["state"], first["state"]);
+            let markers = &result["state"]["seats26"]["markers"];
+            assert_eq!(markers["focus"], 3);
+            assert_eq!(markers["others"].as_array().unwrap().len(), 1);
+            assert_eq!(markers["others"][0]["number"], 2);
+            assert_eq!(markers["others"][0]["active"], 6);
+            assert_eq!(markers["others"][0]["blocked"], true);
+        }
+        game["seats26"]["markers"]["others"]
+            .as_array_mut()
+            .unwrap()
+            .reverse();
+    }
+}
+
+#[test]
+fn removing_a_waiting_marker_starts_the_cleared_turn_before_the_next_command() {
+    let actions = json!([
+        cleanup(1, 0),
+        concede(1, 2),
+        concede(2, 2),
+        cleanup(2, 4),
+        concede(6, 3)
+    ]);
+
+    let out = play(&three_markers(14), actions, "applied");
+
+    let markers = &out["state"]["seats26"]["markers"];
+    assert_eq!(markers["focus"], 3);
+    let freed = &markers["others"][0];
+    assert_eq!(freed["number"], 1);
+    assert_eq!(freed["active"], 3);
+    assert_eq!(freed["blocked"], false);
+    assert_eq!(freed["step"], "untap");
+    assert_eq!(freed["turn"], 3);
+    let events: Vec<_> = out["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["event"] == "markerRemoved" || e["event"] == "markerStarted")
+        .map(|e| (&e["event"], &e["details"]["marker"]))
+        .collect();
+    assert_eq!(
+        events,
+        [
+            (&json!("markerRemoved"), &json!(2)),
+            (&json!("markerStarted"), &json!(1))
+        ]
+    );
+    let check = json!([{"marker":1,"actor":3,"action":{"type":"check"}}]);
+    let resumed = play(&out["state"], check, "applied");
+    assert_eq!(resumed["state"]["step"], "upkeep");
+    assert_eq!(resumed["state"]["turn"], 3);
+}
+
 #[test]
 fn unrelated_concession_preserves_the_same_passes_on_both_interleavings() {
     let mut game = table(10);

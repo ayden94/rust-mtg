@@ -24,7 +24,9 @@ fn right(s: &Schedule, active: Seat, seat: Seat) -> Option<u8> {
         .iter()
         .map(|t| (t.active, t.number))
         .chain([(active, s.focus)])
-        .max_by_key(|&(p, _)| (p < seat, p))
+        // Equal distance can occur after a waiting holder leaves. Use the
+        // lower marker number, never the position of the focused stack.
+        .max_by_key(|&(p, number)| (p < seat, p, std::cmp::Reverse(number)))
         .map(|(_, n)| n)
 }
 
@@ -61,6 +63,7 @@ pub(in crate::protocol::game) fn depart(tx: &mut Tx, seats: &[Seat]) -> Result<(
         return Ok(());
     }
     let mut s = markers::take(&mut tx.game)?;
+    s.others.sort_by_key(|t| t.number);
     let live = tx.game.apnap();
     let count = designate(
         (s.others.len() + 1).saturating_sub(s.removals.len()),
@@ -132,13 +135,14 @@ pub(in crate::protocol::game) fn depart(tx: &mut Tx, seats: &[Seat]) -> Result<(
             t.passed.clear();
         }
     }
-    markers::put(&mut tx.game, s);
     if live.len() > 1 {
+        wake_waiting(tx, &mut s)?;
         let voters = markers::priority_seats(&tx.game);
         markers::retain_passes(&voters, &mut tx.game.priority, &mut tx.game.passed)?;
     } else {
         tx.game.passed.clear();
     }
+    markers::put(&mut tx.game, s);
     Ok(())
 }
 
@@ -186,6 +190,7 @@ fn start(tx: &mut Tx, s: &mut Schedule) -> Result<()> {
 
 pub(in crate::protocol::game) fn finish_turn(tx: &mut Tx) -> Result<()> {
     let mut s = markers::take(&mut tx.game)?;
+    s.others.sort_by_key(|t| t.number);
     let retiring = s.removals.contains(&s.focus);
     let holder = next_holder(tx, &mut s, retiring)?;
     let old = (s.focus, tx.game.active);
@@ -230,8 +235,14 @@ pub(in crate::protocol::game) fn finish_turn(tx: &mut Tx) -> Result<()> {
             start(tx, &mut s)?;
         }
     }
-    // Passing a marker may simultaneously unblock another turn. Stop
-    // each fresh turn at the normal pre-untap checkpoint.
+    wake_waiting(tx, &mut s)?;
+    markers::put(&mut tx.game, s);
+    Ok(())
+}
+
+// Both immediate retirement on departure and a normal handoff can clear
+// a waiting turn. Start it at untap, then restore the selected stack.
+fn wake_waiting(tx: &mut Tx, s: &mut Schedule) -> Result<()> {
     for i in 0..s.others.len() {
         if !s.others[i].blocked {
             continue;
@@ -240,10 +251,9 @@ pub(in crate::protocol::game) fn finish_turn(tx: &mut Tx) -> Result<()> {
         s.others[i].exchange(&mut tx.game, &mut s.focus);
         if clear_left(&tx.game, tx.game.active, &s.others) {
             s.others[i].blocked = false;
-            start(tx, &mut s)?;
+            start(tx, s)?;
         }
         s.others[i].exchange(&mut tx.game, &mut s.focus);
     }
-    markers::put(&mut tx.game, s);
     Ok(())
 }
