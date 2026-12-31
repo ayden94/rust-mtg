@@ -494,7 +494,7 @@ returns `unsupported`. A departed
 `"source"` enduring a known positive count uses its last controller for
 the token branch. There is no general expression language.
 
-Battle protectors and attack costs are outside the declaration profile.
+For battle protectors and attack costs see [combat declarations](combat24.md).
 Damage doubling is unavailable in limited-range games, and competing
 simultaneous finite prevention pools retain the existing shield restrictions.
 Bounded arithmetic cannot wrap; capacity failures and missing choices roll

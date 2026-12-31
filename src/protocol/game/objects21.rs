@@ -53,6 +53,12 @@ fn union<T: PartialEq + Clone>(left: &mut Vec<T>, right: &[T]) {
 }
 
 fn abilities(face: &mut Face, other: &Face) -> Result<()> {
+    if let Some(conditions) = other.combat24 {
+        if face.combat24.is_some() {
+            return Err(unsupported("113.2c", "multipleCombatProfiles"));
+        }
+        face.combat24 = Some(conditions);
+    }
     if let Some(beam) = &other.active23 {
         if face.active23.is_some() {
             return Err(unsupported("113.2c", "multipleBeamProfiles"));

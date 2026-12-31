@@ -187,15 +187,16 @@ attacks on planeswalkers. If the planeswalker leaves before blockers,
 its former controller can still block; even ordinary trample does not
 redirect damage to that player (506.4c, 702.19f). Without a known former
 seat an imported position can still return `unsupported`. The seat is
-history, not an alternate damage target. Direct player attacks need no
-history entry.
+history for ordinary trample. [Trample over planeswalkers](combat24.md)
+uses it to identify the recipient of excess damage. A departed battle's
+protector is not that recipient. Direct player attacks need no history entry.
 
 `judge_defenders.rs` specifies the generic required-attack count from
 supplied capacities and the group-size predicate used for attack groups
 and menace. The Rust scheduler, extraction of those inputs and search of
-block assignments are outside that proof. This model does not implement
-optional declaration costs, multi-block permissions, battle protectors,
-trample over planeswalkers, or arbitrary card-text restrictions.
+block assignments are outside that proof. [Combat profiles](combat24.md)
+describe supported attack and block costs, multi-block permission and
+battle protectors. The engine does not interpret arbitrary card text.
 
 ## Paying selected costs and reversing an illegal play
 

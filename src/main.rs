@@ -11,6 +11,7 @@ pub mod judge_casting;
 pub mod judge_changes;
 pub mod judge_choices22;
 pub mod judge_combat;
+pub mod judge_combat24;
 pub mod judge_construction;
 pub mod judge_cost19;
 pub mod judge_counter23;

@@ -5,6 +5,9 @@ struct Assignment<'a> {
     object: &'a Object,
     opponents: BTreeSet<Id>,
     defender: Option<Target>,
+    over: Option<Seat>,
+    loyalty: Option<(Id, u64)>,
+    spills_over: bool,
     assigned: u64,
     spills: bool,
 }
@@ -15,6 +18,9 @@ impl<'a> Assignment<'a> {
             object,
             opponents: BTreeSet::new(),
             defender: None,
+            over: None,
+            loyalty: None,
+            spills_over: false,
             assigned: 0,
             spills: false,
         }
@@ -46,6 +52,7 @@ pub(in crate::protocol::game) fn assign(tx: &mut Tx, actor: Seat, hits: Vec<Hit>
             continue;
         };
         let mut source = Assignment::new(o);
+        let over = has(o, Keyword::TrampleOverPlaneswalkers);
         let seat = defender(&field, &a.defender)?;
         // A departed protector isn't a damage recipient. The attacked battle
         // itself remains in combat until removed under 506.4.
@@ -61,9 +68,31 @@ pub(in crate::protocol::game) fn assign(tx: &mut Tx, actor: Seat, hits: Vec<Hit>
         };
         if !combat.attacking_nothing.contains(&o.id)
             && defender_valid
-            && (!combat.blocked.contains(&o.id) || has(o, Keyword::Trample))
+            && (!combat.blocked.contains(&o.id) || has(o, Keyword::Trample) || over)
         {
             source.defender = Some(a.defender.clone());
+        }
+        if let Target::Object(id) = a.defender {
+            if over {
+                if let Some(walker) = field.iter().find(|p| {
+                    p.id == id
+                        && p.front.types.contains(&Kind::Planeswalker)
+                        && source.defender.is_some()
+                }) {
+                    source.over = walker.controller;
+                    source.loyalty = Some((id, walker.status.loyalty));
+                } else if combat.combat24_former_walkers.contains(&id) {
+                    source.over = combat
+                        .defenders
+                        .get(&o.id)
+                        .copied()
+                        .filter(|&s| tx.game.live(s));
+                } else if !field.iter().any(|p| p.id == id)
+                    && !combat.attacking_nothing.contains(&o.id)
+                {
+                    return Err(unsupported("702.19e", "formerDefenderType"));
+                }
+            }
         }
         sources.insert(o.id, source);
     }
@@ -82,7 +111,9 @@ pub(in crate::protocol::game) fn assign(tx: &mut Tx, actor: Seat, hits: Vec<Hit>
             continue;
         }
         attacker.opponents.insert(blocker.id);
-        if !has(attacker.object, Keyword::Trample) {
+        if !has(attacker.object, Keyword::Trample)
+            && !has(attacker.object, Keyword::TrampleOverPlaneswalkers)
+        {
             attacker.defender = None;
         }
         sources
@@ -131,6 +162,9 @@ pub(in crate::protocol::game) fn assign(tx: &mut Tx, actor: Seat, hits: Vec<Hit>
         if matches!(hit.victim, Target::Object(id) if source.opponents.contains(&id)) {
             // A planeswalker creature may itself be blocking its attacker;
             // damage assigned to it as a blocker is not trample spillover.
+        } else if matches!(hit.victim, Target::Player(s) if source.over == Some(s)) {
+            source.spills = true;
+            source.spills_over = true;
         } else if source.defender.as_ref() == Some(&hit.victim) {
             source.spills = true;
         } else {
@@ -142,7 +176,7 @@ pub(in crate::protocol::game) fn assign(tx: &mut Tx, actor: Seat, hits: Vec<Hit>
             .ok_or_else(capacity)?;
         if let Target::Object(id) = hit.victim {
             let (amount, touch) = received.entry(id).or_default();
-            *amount = amount.checked_add(hit.amount).ok_or_else(capacity)?;
+            *amount = crate::judge_combat24::credit(*amount, hit.amount);
             *touch |= has(source.object, Keyword::Deathtouch);
         }
     }
@@ -153,15 +187,21 @@ pub(in crate::protocol::game) fn assign(tx: &mut Tx, actor: Seat, hits: Vec<Hit>
             first_group.contains(&source.object.id),
             has(source.object, Keyword::DoubleStrike),
         );
-        let power = if eligible && (source.defender.is_some() || !source.opponents.is_empty()) {
-            source.object.front.power.max(0) as u64
-        } else {
-            0
-        };
+        let has_victim =
+            source.over.is_some() || source.defender.is_some() || !source.opponents.is_empty();
+        let power = u64::try_from(source.object.front.power).unwrap_or(0);
+        let power = if eligible && has_victim { power } else { 0 };
         if source.assigned != power {
             return Err(illegal("510.1a", "assignedPower"));
         }
         if source.spills {
+            if source.spills_over
+                && source
+                    .loyalty
+                    .is_some_and(|(id, loyalty)| received.get(&id).map_or(0, |r| r.0) < loyalty)
+            {
+                return Err(illegal("702.19c", "insufficientLoyaltyAssignment"));
+            }
             for id in &source.opponents {
                 tx.spend()?;
                 let blocker = board[id];
@@ -184,7 +224,16 @@ pub(in crate::protocol::game) fn assign(tx: &mut Tx, actor: Seat, hits: Vec<Hit>
         return Err(unsupported("616.1", "simultaneousOneShotReplacement"));
     }
     tx.emit(
-        &["510.1e", "510.2"],
+        if sources
+            .values()
+            .any(|s| s.spills_over && s.loyalty.is_some())
+        {
+            &["510.1e", "510.2", "702.19c"]
+        } else if sources.values().any(|s| s.spills_over) {
+            &["510.1e", "510.2", "702.19e"]
+        } else {
+            &["510.1e", "510.2"]
+        },
         "combatDamageAssigned",
         json!({"hits":hits.len(),"first":first}),
     );

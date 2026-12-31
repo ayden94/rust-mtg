@@ -322,19 +322,15 @@ fn exchange_control(tx: &mut Tx, a: Id, b: Id) -> Result<()> {
         {
             combat.attacks.retain(|attack| attack.attacker != id);
             combat.defenders.remove(&id);
+            combat.attacking_nothing.remove(&id);
             combat
                 .blocks
                 .retain(|b| b.blocker != id && b.attacker != id);
             combat.blocked.retain(|&attacker| attacker != id);
             combat.first_strikers.retain(|&source| source != id);
         }
-        if (changed || old.front.types != new.front.types)
-            && combat
-                .attacks
-                .iter()
-                .any(|x| x.defender == Target::Object(id))
-        {
-            return Err(unsupported("506.4", "exchangeAttackedPermanent"));
+        if defenders::changed(old, &new) {
+            defenders::remove_defender(combat, old)?;
         }
     }
     tx.emit(

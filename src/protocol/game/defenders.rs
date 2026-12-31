@@ -71,15 +71,25 @@ pub(super) fn repair(tx: &mut Tx, battle: &Object) -> Result<Option<&'static str
     if !choose(tx, battle, rule)? {
         return Ok(Some(rule));
     }
-    remove_battle(&mut tx.game.combat, battle)?;
+    remove_defender(&mut tx.game.combat, battle)?;
     Ok(None)
 }
 
 // The defending player still gets to block after the battle leaves combat.
-pub(super) fn remove_battle(combat: &mut Combat, battle: &Object) -> Result<()> {
+pub(super) fn remove_defender(combat: &mut Combat, battle: &Object) -> Result<()> {
     for attack in &combat.attacks {
-        if attack.defender == Target::Object(battle.id) {
-            if let Some(seat) = battle.status.protector {
+        if attack.defender == Target::Object(battle.id)
+            && !combat.attacking_nothing.contains(&attack.attacker)
+        {
+            let defending = if battle.front.types.contains(&Kind::Battle) {
+                battle.status.protector
+            } else {
+                battle.controller
+            };
+            if battle.front.types.contains(&Kind::Planeswalker) {
+                combat.combat24_former_walkers.insert(battle.id);
+            }
+            if let Some(seat) = defending {
                 combat.defenders.entry(attack.attacker).or_insert(seat);
             }
             if !combat.defenders.contains_key(&attack.attacker) {
@@ -89,6 +99,20 @@ pub(super) fn remove_battle(combat: &mut Combat, battle: &Object) -> Result<()> 
         }
     }
     Ok(())
+}
+
+pub(super) fn changed(before: &Object, after: &Object) -> bool {
+    let was_battle = before.front.types.contains(&Kind::Battle);
+    let battle = after.front.types.contains(&Kind::Battle);
+    let walker = after.front.types.contains(&Kind::Planeswalker);
+    before.controller != after.controller
+        || (was_battle && battle && before.status.protector != after.status.protector)
+        || (was_battle
+            && !battle
+            && !(before.front.types.contains(&Kind::Planeswalker)
+                && walker
+                && after.controller == before.status.protector))
+        || (!was_battle && before.front.types.contains(&Kind::Planeswalker) && !walker)
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -119,6 +143,17 @@ pub(super) fn validate(game: &Game) -> Result<()> {
     for (&attacker, &seat) in &game.combat.defenders {
         id(attacker)?;
         game.player(seat)?;
+    }
+    for &walker in &game.combat.combat24_former_walkers {
+        id(walker)?;
+        if game.combat.attacks.iter().any(|a| {
+            a.defender == Target::Object(walker)
+                && !game.combat.attacking_nothing.contains(&a.attacker)
+        }) {
+            return Err(Stop::InvalidState {
+                reason: "combatWalkerHistory",
+            });
+        }
     }
     for attacker in &game.combat.attacking_nothing {
         if !game.combat.defenders.contains_key(attacker) {

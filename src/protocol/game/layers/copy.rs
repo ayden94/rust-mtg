@@ -29,6 +29,7 @@ pub(super) fn clear_abilities(face: &mut Face) {
     face.traits23 = None;
     face.cast23.clear();
     face.cipher_links.clear();
+    face.combat24 = None;
     face.active23 = None;
     face.keywords.clear();
     face.hexproof_from.clear();

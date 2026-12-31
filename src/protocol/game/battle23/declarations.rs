@@ -101,6 +101,7 @@ pub(in crate::protocol::game) fn expand(tx: &mut Tx, mut blocks: Vec<Block>) -> 
         .iter()
         .filter_map(|a| Some((a.attacker, band(a)?)))
         .collect();
+    let mut edges: BTreeSet<_> = blocks.iter().map(|b| (b.blocker, b.attacker)).collect();
     for index in 0..blocks.len() {
         let Block { attacker, blocker } = blocks[index];
         let Some(key) = groups.get(&attacker) else {
@@ -108,7 +109,7 @@ pub(in crate::protocol::game) fn expand(tx: &mut Tx, mut blocks: Vec<Block>) -> 
         };
         for (&member, other) in &groups {
             tx.spend()?;
-            if member != attacker && other == key {
+            if other == key && edges.insert((blocker, member)) {
                 blocks.push(Block {
                     attacker: member,
                     blocker,

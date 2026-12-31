@@ -1,0 +1,127 @@
+use super::*;
+use serde::Serialize;
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct Conditions {
+    pub attack_tax: u16,
+    pub tax_attacking_controller: u16,
+    pub block_tax: u16,
+    pub attack_life: u16,
+    pub block_life: u16,
+    pub additional_blocks: u16,
+    pub maximum_blockers: Option<u16>,
+    pub attack_requires_control: Option<Kind>,
+}
+
+pub(super) fn conditions(o: &Object) -> Conditions {
+    o.front.combat24.unwrap_or_default()
+}
+
+#[derive(Default)]
+pub(super) struct Price {
+    pub mana: u64,
+    pub life: u64,
+}
+
+impl Price {
+    pub(super) fn add(&mut self, mana: u16, life: u16) -> Result<()> {
+        self.mana = self
+            .mana
+            .checked_add(u64::from(mana))
+            .ok_or_else(capacity)?;
+        self.life = self
+            .life
+            .checked_add(u64::from(life))
+            .ok_or_else(capacity)?;
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct Payment {
+    mana_sources: Vec<Id>,
+    mana: Option<Mana>,
+}
+
+impl Payment {
+    pub(super) fn pay(self, tx: &mut Tx, actor: Seat, price: Price) -> Result<()> {
+        let total = price.mana;
+        let (lock, window, pay) = if tx.game.step == Step::DeclareAttackers {
+            ("508.1h", "508.1i", "508.1j")
+        } else {
+            ("509.1d", "509.1e", "509.1f")
+        };
+        if total == 0 && !self.mana_sources.is_empty() {
+            return Err(illegal(window, "noDeclarationManaCost"));
+        }
+        if total != 0 || price.life != 0 {
+            tx.emit(
+                &[lock],
+                "declarationCostLocked",
+                json!({"generic":total,"life":price.life}),
+            );
+        }
+        for id in self.mana_sources {
+            tx.spend()?;
+            casting::payment_mana(tx, actor, id)?;
+        }
+        let pool = tx.game.player(actor)?.mana;
+        let mut remaining = pool;
+        if let Some(mana) = self.mana {
+            if mana.iter().map(|&n| u128::from(n)).sum::<u128>() != u128::from(total) {
+                return Err(illegal(pay, "declarationPayment"));
+            }
+            for (balance, paid) in remaining.iter_mut().zip(mana) {
+                *balance = balance
+                    .checked_sub(paid)
+                    .ok_or_else(|| illegal(pay, "declarationPayment"))?;
+            }
+        } else {
+            let mut due = total;
+            if pool.iter().map(|&n| u128::from(n)).sum::<u128>() < u128::from(due) {
+                return Err(illegal(pay, "declarationPayment"));
+            }
+            while due > 0 {
+                tx.spend()?;
+                let lanes: Vec<_> = (0..6).filter(|&i| remaining[i] > 0).collect();
+                let i = lanes[tx.choose(actor, pay, lanes.iter().map(|i| json!(i)).collect())?];
+                // All distributions are possible: choose one unit when several
+                // lanes remain. A forced last lane pays the entire balance.
+                let amount = if lanes.len() == 1 { due } else { 1 };
+                let (unpaid, balance) = crate::judge_combat24::spend_lane(amount, remaining[i]);
+                due -= amount - unpaid;
+                remaining[i] = balance;
+            }
+        }
+        tx.game.player_mut(actor)?.mana = remaining;
+        tx.spent_red(actor)?;
+        if price.life != 0 {
+            let payer = tx.game.player(actor)?;
+            if payer.cant_lose_life || !crate::judge_casting::affordable(payer.life, price.life) {
+                return Err(illegal("119.4", "declarationLife"));
+            }
+            changes::apply(
+                tx,
+                Adjustment {
+                    kind: Change::LoseLife,
+                    source: None,
+                    face: None,
+                    controller: actor,
+                    target: Target::Player(actor),
+                    amount: price.life,
+                    combat: false,
+                },
+            )?;
+        }
+        if total != 0 || price.life != 0 {
+            tx.emit(
+                &[pay],
+                "declarationCostPaid",
+                json!({"actor":actor,"generic":total,"life":price.life}),
+            );
+        }
+        Ok(())
+    }
+}

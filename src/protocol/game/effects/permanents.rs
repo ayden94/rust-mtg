@@ -83,22 +83,8 @@ pub(in crate::protocol::game) fn update_combat(tx: &mut Tx, before: &Object) -> 
         combat.first_strikers.retain(|i| *i != id);
         combat.blocked.retain(|i| *i != id);
     }
-    if (control
-        || [Kind::Planeswalker, Kind::Battle]
-            .iter()
-            .any(|k| before.front.types.contains(k) && !after.front.types.contains(k)))
-        && combat
-            .attacks
-            .iter()
-            .any(|a| a.defender == Target::Object(id))
-    {
-        if before.front.types.contains(&Kind::Battle)
-            && !before.front.types.contains(&Kind::Planeswalker)
-        {
-            defenders::remove_battle(combat, before)?;
-        } else {
-            return Err(unsupported("506.4", "attackingNothing"));
-        }
+    if defenders::changed(before, &after) {
+        defenders::remove_defender(combat, before)?;
     }
     Ok(())
 }

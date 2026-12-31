@@ -15,7 +15,7 @@ fn creature(o: &Object) -> bool {
     o.front.types.contains(&Kind::Creature) && !o.front.types.contains(&Kind::Battle)
 }
 
-fn can_attack(o: &Object, actor: Seat) -> bool {
+fn can_attack(o: &Object, actor: Seat, field: &[Object]) -> bool {
     creature(o)
         && o.controller == Some(actor)
         && !o.status.tapped
@@ -23,6 +23,13 @@ fn can_attack(o: &Object, actor: Seat) -> bool {
         && (!o.status.sick || has(o, Keyword::Haste))
         && !has(o, Keyword::CantAttack)
         && !has(o, Keyword::Defender)
+        && combat24::conditions(o)
+            .attack_requires_control
+            .is_none_or(|kind| {
+                field
+                    .iter()
+                    .any(|p| p.controller == Some(actor) && p.front.types.contains(&kind))
+            })
 }
 
 pub(super) fn defender(field: &[Object], target: &Target) -> Result<Option<Seat>> {
@@ -36,187 +43,8 @@ pub(super) fn defender(field: &[Object], target: &Target) -> Result<Option<Seat>
     }
 }
 
-pub(super) fn attack(tx: &mut Tx, actor: Seat, attacks: Vec<Attack>) -> Result<()> {
-    if tx.game.step != Step::DeclareAttackers || actor != tx.game.active || tx.game.combat.declared
-    {
-        return Err(illegal("508.1", "attackerWindow"));
-    }
-    let field = layers::evaluate(&tx.game)?;
-    let mut seen = BTreeSet::new();
-    let mut defenders = BTreeMap::new();
-    for a in &attacks {
-        tx.spend()?;
-        if !seen.insert(a.attacker)
-            || !field
-                .iter()
-                .any(|o| o.id == a.attacker && can_attack(o, actor))
-        {
-            return Err(illegal("508.1a", "ineligibleAttacker"));
-        }
-        let Some(seat) = defender(&field, &a.defender)?.filter(|&s| tx.game.opponents(actor, s))
-        else {
-            return Err(illegal("508.1b", "illegalDefender"));
-        };
-        if !range::in_range(&tx.game, actor, seat) {
-            return Err(illegal("801.3", "defenderOutOfRange"));
-        }
-        if matches!(a.defender, Target::Object(_)) {
-            if let Some(battle) = field.iter().find(|o| {
-                a.defender == Target::Object(o.id) && o.front.types.contains(&Kind::Battle)
-            }) {
-                if !defenders::eligible(&tx.game, battle, seat) {
-                    return Err(illegal("310.9b", "illegalProtector"));
-                }
-            }
-            defenders.insert(a.attacker, seat);
-        }
-    }
-    let opponents: Vec<_> = tx
-        .game
-        .apnap()
-        .into_iter()
-        .filter(|&s| tx.game.opponents(actor, s) && range::in_range(&tx.game, actor, s))
-        .collect();
-    let mut limit = usize::MAX;
-    let mut alone = BTreeSet::new();
-    for &rule in &tx.game.combat_rules {
-        match rule {
-            Restriction::AttackerLimit { player, maximum } if actor == player => {
-                limit = limit.min(usize::from(maximum));
-            }
-            Restriction::CantAttackAlone { attacker } => {
-                alone.insert(attacker);
-            }
-            _ => {}
-        }
-    }
-    if !legal_group(seen.len(), limit, !seen.is_disjoint(&alone)) {
-        return Err(illegal("508.1c", "attackGroup"));
-    }
-    let (mut eligible, mut required, mut solo_required, mut satisfied) = (0usize, 0, 0, 0);
-    let mut weights = Vec::new();
-    let mut chosen_score = 0;
-    let weighted = field
-        .iter()
-        .any(|o| !o.status.goaded_by.is_empty() || o.status.active23.encore.is_some());
-    for o in &field {
-        tx.spend()?;
-        if !opponents.is_empty() && can_attack(o, actor) {
-            eligible += 1;
-            if weighted {
-                let score = |player: Option<Seat>| {
-                    u128::from(has(o, Keyword::MustAttack))
-                        + u128::from(player.is_some() && player == o.status.active23.encore)
-                        + crate::judge_status22::goad_score(
-                            o.status.goaded_by.len(),
-                            player.is_some(),
-                            player.is_some_and(|p| o.status.goaded_by.contains(&p)),
-                        )
-                };
-                weights.push((
-                    opponents.iter().map(|p| score(Some(*p))).max().unwrap_or(0),
-                    o.id,
-                ));
-                if let Some(a) = attacks.iter().find(|a| a.attacker == o.id) {
-                    chosen_score += score(match a.defender {
-                        Target::Player(p) => Some(p),
-                        Target::Object(_) => None,
-                    });
-                }
-            }
-            if has(o, Keyword::MustAttack) {
-                required += 1;
-                solo_required += usize::from(!alone.contains(&o.id));
-                satisfied += usize::from(seen.contains(&o.id));
-            }
-        }
-    }
-    if weighted {
-        let slots = eligible.min(limit);
-        if slots == 1 {
-            weights.retain(|(_, id)| !alone.contains(id));
-        }
-        weights.sort_unstable_by(|a, b| b.cmp(a));
-        if chosen_score < weights.iter().take(slots).map(|(w, _)| *w).sum() {
-            return Err(illegal("508.1d", "goadRequirement"));
-        }
-    } else if satisfied < required_attacks(eligible.min(limit), required, solo_required) {
-        return Err(illegal("508.1d", "attackRequirement"));
-    }
-    let mut tapped = Vec::new();
-    for o in &field {
-        if seen.contains(&o.id) && !has(o, Keyword::Vigilance) {
-            effects::permanents::change_orientation(tx, o, true)?;
-            tapped.push(Occurrence {
-                event: Signal::BecomesTapped,
-                actor,
-                object: Some(o.id),
-                related: Some(o.id),
-            });
-        }
-    }
-    if !tapped.is_empty() {
-        settle::observe_batch(tx, &layers::evaluate(&tx.game)?, &tapped)?;
-    }
-    battle23::prepare(tx, &attacks, &field)?;
-    for attack in attacks.iter().filter(|a| a.exert) {
-        if !field
-            .iter()
-            .any(|o| o.id == attack.attacker && has(o, Keyword::ExertOnAttack))
-        {
-            return Err(illegal("508.1g", "noExertOption"));
-        }
-        resource22::exert(tx, actor, attack.attacker)?;
-        tx.emit(
-            &["508.1g", "508.1j", "701.43d"],
-            "attackExertCost",
-            json!({"attacker":attack.attacker}),
-        );
-        settle::observe(
-            tx,
-            &field,
-            Occurrence {
-                event: Signal::ExertedAttacker,
-                actor,
-                object: Some(attack.attacker),
-                related: Some(attack.attacker),
-            },
-        )?;
-    }
-    tx.emit(
-        &["508.1f", "508.1k"],
-        "attackersDeclared",
-        json!({"attacks":attacks}),
-    );
-    tx.game.combat = Combat {
-        declared: true,
-        had_attackers: !attacks.is_empty(),
-        attacks,
-        defenders,
-        ..Combat::default()
-    };
-    let post = layers::evaluate(&tx.game)?;
-    battle23::attack(tx, &post)?;
-    let mut declared = Vec::with_capacity(seen.len());
-    for index in 0..tx.game.combat.attacks.len() {
-        let id = tx.game.combat.attacks[index].attacker;
-        tx.spend()?;
-        let Some(o) = post
-            .iter()
-            .find(|o| o.id == id && o.controller == Some(actor) && creature(o))
-        else {
-            return Err(unsupported("508.1k", "attackerChangedDuringDeclaration"));
-        };
-        variant22::attack(tx, actor, o);
-        declared.push(Occurrence {
-            event: Signal::Attacks,
-            actor,
-            object: Some(id),
-            related: Some(id),
-        });
-    }
-    settle::observe_batch(tx, &post, &declared)
-}
+mod attacks;
+pub(super) use attacks::attack;
 
 fn can_block(o: &Object, actor: Seat) -> bool {
     o.controller == Some(actor)
@@ -247,7 +75,12 @@ fn allowed_pair(b: &Object, a: &Object, game: &Game) -> bool {
         })
 }
 
-pub(super) fn block(tx: &mut Tx, actor: Seat, blocks: Vec<Block>) -> Result<()> {
+pub(super) fn block(
+    tx: &mut Tx,
+    actor: Seat,
+    mut blocks: Vec<Block>,
+    payment: combat24::Payment,
+) -> Result<()> {
     if tx.game.step != Step::DeclareBlockers || tx.game.combat.declared {
         return Err(illegal("509.1", "blockerWindow"));
     }
@@ -293,27 +126,40 @@ pub(super) fn block(tx: &mut Tx, actor: Seat, blocks: Vec<Block>) -> Result<()> 
     {
         battle23::restrictions(tx, o, false);
     }
+    let elected: BTreeSet<_> = blocks.iter().map(|b| b.blocker).collect();
     let blockers: BTreeMap<_, _> = field
         .iter()
-        .filter(|o| can_block(o, actor))
+        .filter(|o| {
+            let c = combat24::conditions(o);
+            can_block(o, actor)
+                && ((c.block_tax == 0 && c.block_life == 0) || elected.contains(&o.id))
+        })
         .map(|o| (o.id, o))
         .collect();
-    let mut used = BTreeSet::new();
+    let mut edges = BTreeSet::new();
+    let mut degrees = BTreeMap::<Id, usize>::new();
     let mut counts = BTreeMap::<Id, usize>::new();
     for b in &blocks {
         tx.spend()?;
-        if !used.insert(b.blocker)
+        let degree = degrees.entry(b.blocker).or_default();
+        *degree += 1;
+        if !edges.insert((b.blocker, b.attacker))
             || !blockers
                 .get(&b.blocker)
                 .zip(attackers.get(&b.attacker))
                 .is_some_and(|(blocker, attacker)| {
-                    can_intercept(blocker, attacker) && allowed_pair(blocker, attacker, &tx.game)
+                    crate::judge_combat24::within_capacity(
+                        *degree,
+                        combat24::conditions(blocker).additional_blocks,
+                    ) && can_intercept(blocker, attacker)
+                        && allowed_pair(blocker, attacker, &tx.game)
                 })
         {
             return Err(illegal("509.1b", "ineligibleBlock"));
         }
         *counts.entry(b.attacker).or_default() += 1;
     }
+    let mut feasible = BTreeMap::new();
     let mut required = BTreeSet::new();
     let mut general = !tx.game.combat.battle23.is_empty()
         || tx
@@ -324,8 +170,21 @@ pub(super) fn block(tx: &mut Tx, actor: Seat, blocks: Vec<Block>) -> Result<()> 
     for a in attackers.values() {
         tx.spend()?;
         let menace = has(a, Keyword::Menace);
+        if combat24::conditions(a)
+            .maximum_blockers
+            .is_some_and(|limit| counts.get(&a.id).copied().unwrap_or(0) > usize::from(limit))
+        {
+            return Err(illegal("509.1b", "blockerLimit"));
+        }
         if !legal_group(counts.get(&a.id).copied().unwrap_or(0), usize::MAX, menace) {
             return Err(illegal("702.111b", "menace"));
+        }
+        let minimum = if menace { 2 } else { 1 };
+        if combat24::conditions(a)
+            .maximum_blockers
+            .is_some_and(|cap| usize::from(cap) < minimum)
+        {
+            continue;
         }
         let mut possible = Vec::new();
         for b in blockers.values() {
@@ -341,7 +200,8 @@ pub(super) fn block(tx: &mut Tx, actor: Seat, blocks: Vec<Block>) -> Result<()> 
         // Ground and flying attackers have nested eligibility sets. Every
         // feasible must-block creature can therefore block together on the
         // feasible attacker with the largest set, including a menace pair.
-        if !menace || possible.len() >= 2 {
+        if possible.len() >= minimum {
+            feasible.insert(a.id, *a);
             required.extend(
                 possible
                     .iter()
@@ -350,11 +210,36 @@ pub(super) fn block(tx: &mut Tx, actor: Seat, blocks: Vec<Block>) -> Result<()> 
             );
         }
     }
-    if general {
-        requirements::check(tx, &attackers, &blockers, &blocks)?;
-    } else if !required.is_subset(&used) {
+    if feasible
+        .values()
+        .any(|a| combat24::conditions(a).maximum_blockers.is_some())
+        || blockers
+            .values()
+            .any(|b| combat24::conditions(b).additional_blocks != 0)
+    {
+        requirements::multiple(tx, &feasible, &blockers, &edges)?;
+    } else if general {
+        requirements::check(tx, &feasible, &blockers, &blocks)?;
+    } else if !required.is_subset(&elected) {
         return Err(illegal("509.1c", "blockRequirement"));
     }
+    let mut tax = combat24::Price::default();
+    for id in &elected {
+        let c = combat24::conditions(blockers[id]);
+        tax.add(c.block_tax, c.block_life)?;
+    }
+    payment.pay(tx, actor, tax)?;
+    let post = layers::evaluate(&tx.game)?;
+    blocks.retain(|b| {
+        post.iter()
+            .any(|o| o.id == b.blocker && o.controller == Some(actor) && creature(o))
+            && tx
+                .game
+                .combat
+                .attacks
+                .iter()
+                .any(|a| a.attacker == b.attacker)
+    });
     tx.emit(
         &["509.1g", "509.1h", "802.4"],
         "blockersDeclared",
@@ -372,7 +257,7 @@ pub(super) fn block(tx: &mut Tx, actor: Seat, blocks: Vec<Block>) -> Result<()> 
     tx.game.combat.block_seats.push(actor);
     tx.game.combat.declared = order.len() <= 1;
     if tx.game.combat.declared {
-        battle23::blocks(tx, &field)?;
+        battle23::blocks(tx, &post)?;
     }
     Ok(())
 }
