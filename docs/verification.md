@@ -40,7 +40,7 @@ a specific clause to its code and tests, [inspect its v8 record](../rules/README
 | --- | --- | --- |
 | layers: `first_eligible` | Earliest eligible candidate in the supplied order. | Timestamps, characteristic evaluation, dependency derivation, source validity and cycle detection. |
 | changes: `remaining` | Bounded subtraction for prevention and removed counters. | Replacement selection, event composition, lifelink grouping and timing. |
-| effects: `permanent_target`, `fight_damage` | Target predicate for supplied types, controllers and keywords; exact nonnegative power or double self-fight amount. | Derivation of the characteristics, other restrictions, any unrelated instructions. |
+| effects: `allows_target`, `permanent_target`, `fight_damage` | Shroud always prevents targeting and ordinary hexproof prevents opponent targeting for supplied flags. Check permanent types; compute nonnegative power or double self-fight amount. | Rust supplies opponent status, evaluates the source, handles qualified hexproof and checks other restrictions. |
 | combat: `lethal_needed`, `strike_eligible` | Remaining lethal assignment and damage-step eligibility under the specified inputs. | Attack and block legality, defender history, evaluated creature set and simultaneous damage pipeline. |
 | faces: `turn_up` | Correct permission conjunction; success updates orientation and timestamp, failure preserves both. | Face-up eligibility, costs and the projection of control. |
 | keywords: `inverse_of` | Check supplied order and inverse relationships. | Fair shuffling, secrecy and correctness of search instructions. |

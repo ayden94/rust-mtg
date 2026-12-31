@@ -13,14 +13,21 @@ pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKin
     use TargetKind::*;
     let id = match *target {
         Target::Player(seat) => {
-            if !range::in_range(game, frame.controller, seat) {
+            let opponent = game.opponents(frame.controller, seat);
+            let eligible = match kind {
+                Any | Player => game.live(seat),
+                Opponent => opponent,
+                _ => false,
+            };
+            if !eligible || !range::in_range(game, frame.controller, seat) {
                 return Ok(false);
             }
-            return Ok(match kind {
-                Any | Player => game.live(seat),
-                Opponent => game.opponents(frame.controller, seat),
-                _ => false,
-            } && attachments::nonpermanent_target(game, frame, target)?);
+            let player = game.player(seat)?;
+            return Ok(crate::judge_effects::allows_target(
+                player.shroud,
+                player.hexproof,
+                opponent,
+            ) && attachments::nonpermanent_target(game, frame, target)?);
         }
         Target::Object(id) => id,
     };
@@ -48,9 +55,7 @@ pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKin
             let Some(o) = permanent(game, id)? else {
                 return Ok(false);
             };
-            if !range::reaches_object(game, frame.controller, &o)
-                || !attachments::targetable(game, frame, &o)?
-            {
+            if !range::reaches_object(game, frame.controller, &o) {
                 return Ok(false);
             }
             let face = &o.front;
@@ -62,7 +67,7 @@ pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKin
             {
                 return Ok(false);
             }
-            Ok(permanent_target(
+            if !permanent_target(
                 kind == Any,
                 matches!(kind, Creature | CreaturePowerAtMost(_)),
                 face.types.contains(&Kind::Creature),
@@ -70,7 +75,10 @@ pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKin
                 face.keywords.contains(&Keyword::Shroud),
                 face.keywords.contains(&Keyword::Hexproof),
                 game.opponents(frame.controller, o.controller.unwrap_or(o.owner)),
-            ))
+            ) {
+                return Ok(false);
+            }
+            attachments::targetable(game, frame, &o)
         }
     }
 }

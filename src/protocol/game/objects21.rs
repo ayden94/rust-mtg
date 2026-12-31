@@ -56,6 +56,7 @@ fn abilities(face: &mut Face, other: &Face) {
     face.abilities.extend_from_slice(&other.abilities);
     face.triggers.extend_from_slice(&other.triggers);
     face.keywords.extend_from_slice(&other.keywords);
+    face.hexproof_from.extend_from_slice(&other.hexproof_from);
     face.protection.extend_from_slice(&other.protection);
     face.definitions.extend_from_slice(&other.definitions);
 }

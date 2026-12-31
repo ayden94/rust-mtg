@@ -181,7 +181,7 @@
     "test": "tests/judge_effects.rs",
     "kernel": "src/judge_effects.rs#permanent_target",
     "scope": "Recheck represented permanent target characteristics on resolution.",
-    "limit": "Hexproof and shroud are scoped to battlefield objects."
+    "limit": "Player hexproof and shroud are snapshot flags; qualified hexproof uses fixed source qualities on permanents, not arbitrary predicates."
   },
   {
     "ids": ["613.1","613.7","613.8","707.2"],

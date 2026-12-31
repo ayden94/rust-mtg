@@ -64,6 +64,82 @@ fn hasty_required_attacker_must_attack_but_vigilance_keeps_it_untapped() {
 }
 
 #[test]
+fn defender_overrides_haste_and_a_requirement_to_attack() {
+    let mut wall = creature(1, 0, &["defender", "haste", "mustAttack"]);
+    wall["status"] = json!({"sick":true});
+    let game = state("declareAttackers", vec![wall]);
+
+    let attempt = run(
+        game.clone(),
+        0,
+        json!({"type":"attack","attacks":attacks()}),
+    );
+    let stay = run(game, 0, json!({"type":"attack","attacks":[]}));
+
+    assert_eq!(attempt["reason"], "ineligibleAttacker");
+    assert_eq!(attempt["events"], json!([]));
+    assert_eq!(stay["status"], "applied");
+    assert_eq!(stay["state"]["combat"]["hadAttackers"], false);
+}
+
+#[test]
+fn flying_and_menace_require_two_eligible_blockers() {
+    let mut game = state(
+        "declareBlockers",
+        vec![
+            creature(1, 0, &["flying", "menace"]),
+            creature(2, 1, &["reach"]),
+            creature(3, 1, &["flying"]),
+            creature(4, 1, &[]),
+        ],
+    );
+    game["combat"] = json!({"attacks":attacks()});
+    let block = |ids: &[u64]| {
+        let blocks: Vec<_> = ids
+            .iter()
+            .map(|id| json!({"blocker":id,"attacker":1}))
+            .collect();
+        run(game.clone(), 1, json!({"type":"block","blocks":blocks}))
+    };
+
+    assert_eq!(block(&[2])["reason"], "menace");
+    assert_eq!(block(&[2, 4])["reason"], "ineligibleBlock");
+    assert_eq!(block(&[2, 3])["state"]["combat"]["blocked"], json!([1]));
+}
+
+#[test]
+fn second_damage_uses_first_step_history_and_current_double_strike() {
+    for (grant, expected) in [("firstStrike", 17), ("doubleStrike", 14)] {
+        let mut game = state("firstDamage", vec![creature(1, 0, &["firstStrike"])]);
+        game["combat"] = json!({"attacks":attacks()});
+        let hit = json!({"source":1,"victim":{"player":1},"amount":3});
+        let first = run(game, 0, json!({"type":"assign","hits":[hit]}));
+        assert_eq!(first["state"]["combat"]["firstStrikers"], json!([1]));
+        assert_eq!(first["state"]["players"][1]["life"], 17);
+        let change = json!({"type":"apply","effects":[{"type":"modify",
+            "subject":{"object":1},"change":{"grant":grant}}]});
+        let next = run(first["state"].clone(), 0, change);
+        assert_eq!(next["status"], "applied");
+        let passed = run(next["state"].clone(), 0, json!({"type":"pass"}));
+        let second = run(passed["state"].clone(), 1, json!({"type":"pass"}));
+        let hits = if grant == "doubleStrike" {
+            json!([hit])
+        } else {
+            json!([])
+        };
+
+        let out = run(
+            second["state"].clone(),
+            0,
+            json!({"type":"assign","hits":hits}),
+        );
+
+        assert_eq!(out["status"], "applied", "{out}");
+        assert_eq!(out["state"]["players"][1]["life"], expected);
+    }
+}
+
+#[test]
 fn removing_last_attacker_preserves_that_attackers_were_declared() {
     let game = state("declareAttackers", vec![creature(1, 0, &[])]);
     let declared = run(game, 0, json!({"type":"attack","attacks":attacks()}));

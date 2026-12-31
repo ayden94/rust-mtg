@@ -1,0 +1,26 @@
+id	heading	clauses	witness	observations	scope_and_residuals
+702.2	Deathtouch	abcdef	judge_combat::deathtouch_trample_assigns_one_to_blocker_and_still_takes_return_damage	combatDamageAssigned,stateBasedMove	One point from a trampler destroys its blocker; no inference of unregistered source text.
+702.3	Defender	abc	judge_combat::defender_overrides_haste_and_a_requirement_to_attack	attackersDeclared,!ineligibleAttacker	Defender bars even a hasty required attacker; no printed exceptions.
+702.4	Double Strike	abcde	judge_combat::second_damage_uses_first_step_history_and_current_double_strike	combatDamageAssigned	Current double strike permits a second assignment after first strike.
+702.5	Enchant	abcd	judge_link21::player_aura_distinguishes_seat_from_object_and_falls_off_on_exit	attached	A player host survives resolution but not departure; one enchant predicate.
+702.6	Equip	abcde	judge_attachments::equip_rechecks_control_on_resolution_but_not_while_attached	attached	Equip a controlled Knight, not a planeswalker; control rechecked at resolution.
+702.7	First Strike	abcd	judge_combat::second_damage_uses_first_step_history_and_current_double_strike	combatDamageAssigned	A second instance of first strike does not enable another hit.
+702.8	Flash	ab	judge_casting::missing_cost_is_unpayable_and_noninstant_requires_main_phase	cast	Flash changes timing, not affordability or zone access.
+702.9	Flying	abc	judge_combat::flying_and_menace_require_two_eligible_blockers	blockersDeclared,!ineligibleBlock	Ground blocker cannot complete a legal pair against a flyer.
+702.10	Haste	abcd	judge_combat::hasty_required_attacker_must_attack_but_vigilance_keeps_it_untapped	attackersDeclared	Haste bypasses sickness, not other attack prohibitions.
+702.11	Hexproof	abcdefgh	judge_target23::hexproof_from_checks_each_quality_and_is_not_damage_prevention	damage,!illegalTarget	Opposing source quality, not damage prevention; fixed face qualities and player flags.
+702.12	Indestructible	abc	judge_settle::protected_loss_and_indestructible_deathtouch_expire_at_first_check	cancelCounters	Survive lethal damage, clear deathtouch and cancel opposite counters; not zero toughness.
+702.15	Lifelink	abcdef	judge_changes::fighting_with_infect_and_lifelink_changes_counters_and_life_not_marked_damage	change	Gain from actual fight damage after prevention with a gain replacement.
+702.16	Protection	abcdefghijkmnp	judge_attachments::protection_stops_targeting_and_prevents_nontargeted_damage	activate	Color protection stops targeting and prevents damage; no general player-source quality.
+702.17	Reach	abc	judge_combat::flying_and_menace_require_two_eligible_blockers	blockersDeclared,!ineligibleBlock	Reach lets a ground creature join an eligible pair.
+702.18	Shroud	ab	judge_target23::player_shroud_blocks_every_caster_but_hexproof_only_opponents	damage,!illegalTarget	Self, teammate and opponent targeting versus both player flags; no player layer system.
+702.19	Trample	abcdefg	judge_combat::deathtouch_trample_assigns_one_to_blocker_and_still_takes_return_damage	combatDamageAssigned	One lethal assignment lets excess reach the defending player.
+702.20	Vigilance	abc	judge_combat::hasty_required_attacker_must_attack_but_vigilance_keeps_it_untapped	attackersDeclared	Attacking does not tap this required attacker.
+702.21	Ward	ab	judge_hidden22::cloak_ward_counters_only_bound_spell_or_ability_unless_opponent_pays	wardTriggered	Cloak grants ward two; no arbitrary or variable ward costs.
+702.37	Morph	abcdefg	judge_faces::cast_morph_masks_spell_and_permanent_from_other_viewers	castMorph	Cast face down and mask public characteristics; no megamorph or variable turn-up cost.
+702.80	Wither	abcd	judge_effects::fight_wither_uses_both_original_powers_before_state_actions	damage	Fight produces minus counters on a creature, not damage marks.
+702.90	Infect	abcdef	judge_changes::fighting_with_infect_and_lifelink_changes_counters_and_life_not_marked_damage	damage	Infect deals creature damage in minus counters while retaining lifelink.
+702.111	Menace	abc	judge_combat::flying_and_menace_require_two_eligible_blockers	blockersDeclared,!menace	One legal blocker does not suffice; both must be eligible.
+702.124	Partner	abcdefghijkmn	judge_construction::commander_partners_count_in_hundred_and_combine_identities	commandZone	Two compatible partners share identity in deck construction, not a partner search trigger.
+702.140	Mutate	abcdef	judge_objects21::mutate_top_or_bottom_retains_host_and_copies_only_copiable_values	merged	Mutate placement, triggers and copy; no face-down components.
+702.159	Visit	ab	judge_variant22::precombat_visit_roll_matches_all_controlled_lights_and_orders_triggers	visited	Supplied roll matches lights on controlled Attractions; no general prize text.

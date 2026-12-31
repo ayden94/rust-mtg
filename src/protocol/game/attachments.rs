@@ -258,7 +258,9 @@ pub fn targetable(game: &Game, frame: &Frame, object: &Object) -> Result<bool> {
             return Ok(false);
         }
     }
-    if object.front.protection.is_empty() && object.front.aura_grants.is_empty() {
+    let qualified = !object.front.hexproof_from.is_empty()
+        && game.opponents(frame.controller, object.controller.unwrap_or(object.owner));
+    if !qualified && object.front.protection.is_empty() && object.front.aura_grants.is_empty() {
         return Ok(true);
     }
     let field = layers::evaluate(game)?;
@@ -267,9 +269,21 @@ pub fn targetable(game: &Game, frame: &Frame, object: &Object) -> Result<bool> {
         .find(|o| o.id == frame.source)
         .map(|o| &o.front)
         .or(frame.last_known.as_deref());
-    let Some(source) = source else {
-        return Err(unsupported("702.16b", "missingSourceQuality"));
-    };
+    let source = source.ok_or_else(|| {
+        unsupported(
+            if qualified { "702.11d" } else { "702.16b" },
+            "missingSourceQuality",
+        )
+    })?;
+    if qualified
+        && object
+            .front
+            .hexproof_from
+            .iter()
+            .any(|q| matches_quality(source, q))
+    {
+        return Ok(false);
+    }
     Ok(!protected(&object.front, source))
 }
 

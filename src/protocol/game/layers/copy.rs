@@ -27,6 +27,7 @@ pub struct CopyExceptions {
 
 pub(super) fn clear_abilities(face: &mut Face) {
     face.keywords.clear();
+    face.hexproof_from.clear();
     face.definitions.clear();
     face.protection.clear();
     face.enchant = None;

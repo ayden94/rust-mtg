@@ -31,6 +31,10 @@ heading and records the limits on lettered clauses. It does not promote
 historical audit rows, count an example as a proof, or amend the pinned
 M18 snapshot.
 
+For CR 702, the [ability ledger](abilities702.tsv) ties each listed
+profile to [observed events and rejection reasons](../docs/abilities.md).
+Unlisted abilities have not yet passed this check.
+
 | Question | JSON field | Scope |
 | --- | --- | --- |
 | How many clauses are in this edition? | `total.clauses` | 3,183 numbered clauses, not headings. |

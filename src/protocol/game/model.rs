@@ -75,6 +75,8 @@ pub struct Face {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub definitions: Vec<super::definitions::Definition>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hexproof_from: Vec<super::attachments::Quality>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub protection: Vec<super::attachments::Quality>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grants_protection: Option<super::attachments::Grant>,
@@ -233,6 +235,10 @@ fn copy_snapshot<S: serde::Serializer>(
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Player {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hexproof: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shroud: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub double_tokens_of_type: Option<Kind>,
     #[serde(skip_serializing_if = "Option::is_none")]
