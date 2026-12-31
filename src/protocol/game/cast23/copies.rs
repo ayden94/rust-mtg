@@ -27,6 +27,11 @@ pub(super) fn snapshot(game: &Game, f: &Frame) -> Result<Spell> {
         frame: f.clone(),
         face: o.status.copy.as_deref().unwrap_or(&o.front).clone(),
         offspring: o.status.offspring_paid.clone(),
+        price_choices: o
+            .status
+            .price23
+            .as_ref()
+            .and_then(price23::Paid::copied_choices),
         impending: o
             .stack_face()
             .counter23
@@ -83,6 +88,10 @@ pub(super) fn put(tx: &mut Tx, actor: Seat, s: &Spell) -> Result<()> {
     let id = make(tx, actor, s.face.clone(), Zone::Stack)?;
     let status = &mut tx.game.object_mut(id)?.status;
     status.offspring_paid.clone_from(&s.offspring);
+    status.price23 = s
+        .price_choices
+        .as_ref()
+        .and_then(price23::Paid::copied_choices);
     for profile in &s.face.counter23 {
         match profile {
             counter23::Profile::Ravenous => status.counter23.x = f.announced_x.unwrap_or(0),

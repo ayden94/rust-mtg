@@ -15,6 +15,31 @@ fn permanent_spell(casting: Value, counters: Value) -> Value {
 }
 
 #[test]
+fn replicated_squad_copies_the_choice_but_the_resulting_tokens_do_not() {
+    let mut card = permanent_spell(json!([{"replicate":{"life":1}}]), json!([]));
+    card["front"]["spell"]["price23"] = json!([{"kind":"squad","cost":{"life":1}}]);
+    let initial = board(vec![card]);
+    let command = json!({"actor":0,"action":{"type":"cast","card":1,"proposal":{
+        "cast23":[0],"price23":{"take":[{"index":0,"times":2}]}}}});
+    let paid = request(&initial, json!([command]));
+    let pass = |actor| json!({"actor":actor,"action":{"type":"pass"}});
+    let resolve_two = json!([pass(0), pass(1), pass(0), pass(1)]);
+
+    let copied = request(&paid["state"], resolve_two.clone());
+
+    assert_eq!(copied["status"], "applied", "{copied}");
+    assert_eq!(copied["state"]["players"][0]["life"], 17);
+    assert_eq!(copied["state"]["stack"].as_array().unwrap().len(), 2);
+    assert_eq!(copied["state"]["stack"][0]["spell"], false);
+    let original = request(&copied["state"], resolve_two);
+    let done = request(&original["state"], json!([pass(0), pass(1)]));
+    assert_eq!(done["status"], "applied", "{done}");
+    assert_eq!(done["state"]["stack"], json!([]));
+    assert_eq!(done["state"]["players"][0]["life"], 17);
+    assert_eq!(done["evaluated"].as_array().unwrap().len(), 6);
+}
+
+#[test]
 fn offspring_makes_fresh_riot_and_fabricate_choices() {
     let mut card = permanent_spell(
         json!([{"offspring":{"life":1}}]),

@@ -177,6 +177,17 @@ pub struct Paid {
     picks: Vec<Pick>,
 }
 
+impl Paid {
+    // 707.10 copies the decisions made for additional costs, not the
+    // payment itself. In particular a spell copy has no caster for 702.150a.
+    pub(super) fn copied_choices(&self) -> Option<Self> {
+        (!self.picks.is_empty()).then(|| Self {
+            picks: self.picks.clone(),
+            life_symbols: 0,
+        })
+    }
+}
+
 pub(super) fn buyback(card: &Object, frame: &Frame) -> bool {
     let Some(paid) = &card.status.price23 else {
         return false;

@@ -26,6 +26,12 @@ proposals reject the command. A declined cast consumes no proposal.
 
 ## Scope and checkpoints
 
+An ability that copies a spell stores its additional-cost choices on the
+trigger. For example, both a replicated creature and the original have a
+Squad trigger if Squad was paid twice. Each makes two tokens. Those tokens
+are permanent copies, not spell copies, so they do not inherit the payment
+choices. The copied spell does not spend mana or pay life again.
+
 [The heading ledger](../rules/abilities702.tsv) lists all fifteen behaviors, test
 names and individual limits. Spell copies use the original announcements
 (including targets, divisions and offspring payments) and allow new targets;

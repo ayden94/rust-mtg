@@ -55,6 +55,8 @@ pub struct Spell {
     face: Face,
     offspring: Vec<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    price_choices: Option<price23::Paid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     impending: Option<ImpendingChoice>,
 }
 
