@@ -36,6 +36,9 @@ pub(super) fn face(f: &Face) -> Value {
     if let Some(cost) = &f.mana_cost {
         value["manaCost"] = json!(cost);
     }
+    if !f.hexproof_from.is_empty() {
+        value["hexproofFrom"] = json!(f.hexproof_from);
+    }
     value
 }
 
@@ -69,13 +72,20 @@ fn project(game: &Game, viewer: Seat) -> Result<Value> {
                 .filter(|o| usize::from(o.owner) == seat && o.zone == zone)
                 .count()
         };
-        players.push(json!({
+        let mut visible = json!({
             "life":player.life, "mana":player.mana, "poison":player.poison,
             "lost":player.lost, "team":player.team,
             "handCount":count(Zone::Hand), "libraryCount":count(Zone::Library),
             "graveyardCount":count(Zone::Graveyard), "exileCount":count(Zone::Exile),
             "commandCount":count(Zone::Command)
-        }));
+        });
+        if player.shroud {
+            visible["shroud"] = json!(true);
+        }
+        if player.hexproof {
+            visible["hexproof"] = json!(true);
+        }
+        players.push(visible);
     }
 
     let mut objects = Vec::new();

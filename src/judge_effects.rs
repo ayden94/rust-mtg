@@ -2,6 +2,15 @@ use vstd::prelude::*;
 
 verus! {
 
+// 702.11b–d, 702.18a. The adapter determines opponent status, not just
+// inequality of seat IDs, and matches any qualified variant on the source.
+pub fn allows_target(shroud: bool, hexproof: bool, opponent: bool) -> (allowed: bool)
+    ensures
+        allowed <==> !shroud && (!hexproof || !opponent),
+{
+    !shroud && !(hexproof && opponent)
+}
+
 // 115.4, 702.11b and 702.18a. Only battlefield targets pass this gate.
 pub fn permanent_target(
     any_target: bool,
@@ -17,7 +26,7 @@ pub fn permanent_target(
             && (!creature_only || creature)
             && (!any_target || creature || walker_or_battle)),
 {
-    if shroud || (hexproof && opponent) {
+    if !allows_target(shroud, hexproof, opponent) {
         false
     } else if creature {
         true

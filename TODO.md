@@ -1,6 +1,7 @@
 # Rust adjudicator delivery plan
 
-**Through M22.** The [action ledger](rules/actions701.tsv) separates
+**In progress: M23.** The [ability ledger](rules/abilities702.tsv) records
+tested CR 702 interactions. The [action ledger](rules/actions701.tsv) separates
 working procedures from residual restrictions for each action. Use the
 [M18 execution baseline](rules/README.md#m18-execution-baseline) to find
 existing cases before adding new ones. An unconfirmed clause is a question
@@ -52,6 +53,10 @@ shows which cases already have implementations and regression tests.
 - [ ] **M23 — Keyword abilities (high).** Implement every CR 702 ability
   and test its interactions with other abilities and state-based actions.
   Recognizing a keyword name does not establish its behavior.
+  - [x] **M23a — Existing profiles and targeting.** Check the first 25
+    [ability profiles](docs/abilities.md) against actual CLI outcomes.
+    Extend player and qualified targeting and test strike and evasion
+    interactions. The other 170 headings still need execution evidence.
 - [ ] **M24 — Combat (high).** Cover declaration costs, restrictions beyond
   the current descriptors, permission to block multiple attackers, trample
   over planeswalkers and combat involving battles.

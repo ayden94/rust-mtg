@@ -69,7 +69,10 @@ pub(super) fn selects(selector: &Selector, object: &Object) -> bool {
         Selector::Type(kind) => object.front.types.contains(kind),
         Selector::Subtype(name) => object.front.subtypes.contains(name),
         Selector::Color(color) => object.front.colors.contains(color),
-        Selector::Keyword(keyword) => object.front.keywords.contains(keyword),
+        Selector::Keyword(keyword) => {
+            object.front.keywords.contains(keyword)
+                || (*keyword == Keyword::Hexproof && !object.front.hexproof_from.is_empty())
+        }
         Selector::Both(left, right) => selects(left, object) && selects(right, object),
     }
 }
@@ -203,6 +206,7 @@ impl Field {
                     Modification::Control(s) => object.controller = Some(*s),
                     Modification::ReplaceText(text) => {
                         face.keywords.clone_from(&text.keywords);
+                        face.hexproof_from.clone_from(&text.hexproof_from);
                         face.protection.clone_from(&text.protection);
                         face.enchant.clone_from(&text.enchant);
                         face.abilities.clone_from(&text.abilities);
@@ -249,7 +253,12 @@ impl Field {
                     }
                     Modification::SetColors(colors) => face.colors.clone_from(colors),
                     Modification::Grant(k) => insert(&mut face.keywords, *k),
-                    Modification::Remove(k) => face.keywords.retain(|x| x != k),
+                    Modification::Remove(k) => {
+                        face.keywords.retain(|x| x != k);
+                        if *k == Keyword::Hexproof {
+                            face.hexproof_from.clear();
+                        }
+                    }
                     Modification::LoseAbilities => {
                         copy::clear_abilities(face);
                         self.silenced[j] = true;

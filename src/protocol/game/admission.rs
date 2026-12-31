@@ -45,6 +45,12 @@ impl Frame {
 }
 
 pub(super) fn validate_face(face: &Face) -> Result<()> {
+    if face.hexproof_from.iter().any(|q| {
+        matches!(q, attachments::Quality::Color(c) if *c >= 5)
+            || matches!(q, attachments::Quality::Subtype(s) if s.trim().is_empty())
+    }) {
+        return Err(invalid("hexproofQuality"));
+    }
     if face.lights.as_ref().is_some_and(|lights| {
         lights.iter().any(|d| !(1..=6).contains(d))
             || lights.iter().collect::<HashSet<_>>().len() != lights.len()
@@ -412,8 +418,19 @@ impl Game {
                 return Err(invalid("layer"));
             }
             for change in &layer.changes {
-                if let Modification::Control(seat) = change {
-                    self.player(*seat)?;
+                match change {
+                    Modification::Control(seat) => {
+                        self.player(*seat)?;
+                    }
+                    Modification::Copy(face) | Modification::ReplaceText(face) => {
+                        validate_face(face)?;
+                    }
+                    Modification::ReplaceSubtype { from, to }
+                        if from.trim().is_empty() || to.trim().is_empty() =>
+                    {
+                        return Err(invalid("subtypeReplacement"));
+                    }
+                    _ => {}
                 }
             }
         }

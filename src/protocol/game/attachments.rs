@@ -238,6 +238,19 @@ pub fn prevents(game: &Game, field: &[Object], adjustment: &Adjustment) -> Resul
             .any(|g| matches_quality(source, &g.grant.quality)))
 }
 
+fn targeting_source(game: &Game, frame: &Frame, rule: &'static str) -> Result<Face> {
+    // An activated ability can have a live source outside the battlefield.
+    // Its defining abilities still apply until that incarnation leaves.
+    if game.objects.iter().any(|o| o.id == frame.source) {
+        return definitions::inspect(game, frame.source);
+    }
+    frame
+        .last_known
+        .as_deref()
+        .cloned()
+        .ok_or_else(|| unsupported(rule, "missingSourceQuality"))
+}
+
 pub fn targetable(game: &Game, frame: &Frame, object: &Object) -> Result<bool> {
     if let [Effect::Equip { quality }] = frame.effects.as_slice() {
         if frame.spell
@@ -258,19 +271,22 @@ pub fn targetable(game: &Game, frame: &Frame, object: &Object) -> Result<bool> {
             return Ok(false);
         }
     }
-    if object.front.protection.is_empty() && object.front.aura_grants.is_empty() {
+    let qualified = !object.front.hexproof_from.is_empty()
+        && game.opponents(frame.controller, object.controller.unwrap_or(object.owner));
+    if !qualified && object.front.protection.is_empty() && object.front.aura_grants.is_empty() {
         return Ok(true);
     }
-    let field = layers::evaluate(game)?;
-    let source = field
-        .iter()
-        .find(|o| o.id == frame.source)
-        .map(|o| &o.front)
-        .or(frame.last_known.as_deref());
-    let Some(source) = source else {
-        return Err(unsupported("702.16b", "missingSourceQuality"));
-    };
-    Ok(!protected(&object.front, source))
+    let source = targeting_source(game, frame, if qualified { "702.11d" } else { "702.16b" })?;
+    if qualified
+        && object
+            .front
+            .hexproof_from
+            .iter()
+            .any(|q| matches_quality(&source, q))
+    {
+        return Ok(false);
+    }
+    Ok(!protected(&object.front, &source))
 }
 
 fn restriction(face: &Face, owner: Seat, host: &Object) -> Result<bool> {
@@ -339,14 +355,8 @@ pub fn nonpermanent_target(game: &Game, frame: &Frame, target: &Target) -> Resul
     if let Target::Player(seat) = *target {
         let qualities = &game.player(seat)?.protection;
         if !qualities.is_empty() {
-            let field = layers::evaluate(game)?;
-            let source = field
-                .iter()
-                .find(|o| o.id == frame.source)
-                .map(|o| &o.front)
-                .or(frame.last_known.as_deref())
-                .ok_or_else(|| unsupported("702.16b", "missingSourceQuality"))?;
-            if qualities.iter().any(|q| matches_quality(source, q)) {
+            let source = targeting_source(game, frame, "702.16b")?;
+            if qualities.iter().any(|q| matches_quality(&source, q)) {
                 return Ok(false);
             }
         }

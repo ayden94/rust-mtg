@@ -32,6 +32,25 @@ pub fn response(bytes: &[u8]) -> Value {
             }
         }
     }
+    if std::env::var_os("MTG_ABILITIES702_OBSERVE").is_some() {
+        let thread = std::thread::current();
+        let case = thread.name().expect("named integration test");
+        let suite = env!("CARGO_CRATE_NAME");
+        match report["status"].as_str() {
+            Some("applied" | "gameOver") => {
+                for event in report["events"].as_array().into_iter().flatten() {
+                    let name = event["event"].as_str().expect("event kind");
+                    println!("CR_702\t{suite}::{case}\t{name}");
+                }
+            }
+            Some("illegal") => {
+                if let Some(reason) = report["reason"].as_str() {
+                    println!("CR_702\t{suite}::{case}\t!{reason}");
+                }
+            }
+            _ => {}
+        }
+    }
     // Record only operation tags, never private objects or answers. This
     // stream is separate from the frozen M18 observations below.
     if std::env::var_os("MTG_ACTIONS701_OBSERVE").is_some() && report["status"] == "applied" {

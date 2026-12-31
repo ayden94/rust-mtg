@@ -130,6 +130,8 @@ and [effects](../src/protocol/game/program.rs) define the JSON fields.
 
 * [Modes and permissions](decisions.md#modes-targets-and-permissions) add target groups at announcement.
   Targets are rechecked at resolution, not after each subsequent instruction.
+  [Keyword abilities](abilities.md) cover player shroud, hexproof from a
+  quality and interactions with other target restrictions.
 * [Entry replacement](events.md#battlefield-entry) runs before entry counters and observers.
   [Shields](events.md#damage-prevention) participate in damage replacement choices.
 * [Conditions and delayed triggers](events.md#delayed-triggers-and-intervening-conditions) enter the common APNAP
