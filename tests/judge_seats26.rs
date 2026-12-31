@@ -1,3 +1,5 @@
+#[path = "seats26/influence.rs"]
+mod influence;
 #[path = "seats26/melee.rs"]
 mod melee;
 mod ruling;

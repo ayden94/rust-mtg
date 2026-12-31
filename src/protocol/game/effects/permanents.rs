@@ -406,7 +406,7 @@ fn apply_replacing(
     Ok(())
 }
 
-pub(super) fn fight(tx: &mut Tx, a: Id, b: Id) -> Result<()> {
+pub(super) fn fight(tx: &mut Tx, controller: Seat, (a, b): (Id, Id)) -> Result<()> {
     let field = layers::evaluate(&tx.game)?;
     let fighter = |id| {
         field
@@ -423,7 +423,9 @@ pub(super) fn fight(tx: &mut Tx, a: Id, b: Id) -> Result<()> {
         batch.push(Adjustment {
             source: Some(source.id),
             face: Some(source.front.clone()),
-            controller: source.controller.unwrap_or(source.owner),
+            // 801.10 uses the instructing effect's reach. The creature ID
+            // still determines the damage source, controller and lifelink.
+            controller,
             target: Target::Object(victim),
             kind: Change::Damage,
             amount: fight_damage(source.front.power, a == b),

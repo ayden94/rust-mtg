@@ -292,7 +292,9 @@ fn remove_players(tx: &mut Tx, seats: &[Seat]) -> Result<()> {
     tx.game
         .delayed
         .retain(|listener| !tx.game.players[usize::from(listener.controller)].lost);
-    tx.game.passed.clear();
+    if !seats26::melee(&tx.game) {
+        tx.game.passed.clear();
+    }
     let active = tx.game.representative(tx.game.active);
     if active != tx.game.active {
         tx.emit(

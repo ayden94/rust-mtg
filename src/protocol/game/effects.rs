@@ -496,7 +496,7 @@ impl Resolution<'_> {
                         self.object(&tx.game, first)?,
                         self.object(&tx.game, second)?,
                     ) {
-                        permanents::fight(tx, a, b)?;
+                        permanents::fight(tx, self.frame.controller, (a, b))?;
                     }
                 }
                 Copy {

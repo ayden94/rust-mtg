@@ -146,6 +146,24 @@ pub(in crate::protocol::game) fn next_priority(game: &Game, after: Seat) -> Resu
         .ok_or_else(|| unsupported("807.5a", "noLocalPriority"))
 }
 
+// The focused turn and stored turns have the same local voter contract.
+pub(super) fn retain_passes(
+    voters: &[Seat],
+    priority: &mut Seat,
+    passed: &mut Vec<Seat>,
+) -> Result<()> {
+    *priority = voters
+        .iter()
+        .copied()
+        .min_by_key(|&p| (p < *priority, p))
+        .ok_or_else(|| unsupported("807.5a", "noLocalPriority"))?;
+    passed.retain(|p| voters.contains(p));
+    if passed.contains(priority) {
+        passed.clear();
+    }
+    Ok(())
+}
+
 pub(super) fn focus(game: &mut Game, number: u8) -> Result<()> {
     let mut s = take(game)?;
     if number != s.focus {

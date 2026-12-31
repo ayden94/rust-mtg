@@ -9,6 +9,9 @@ fn clear_left(game: &Game, seat: Seat, others: &[Turn]) -> bool {
     let gaps: Vec<_> = others
         .iter()
         .map(|t| {
+            if t.active == seat {
+                return 0;
+            }
             let key = |p: Seat| (p <= seat, p);
             live.iter().filter(|&&p| key(p) <= key(t.active)).count()
         })
@@ -118,26 +121,23 @@ pub(in crate::protocol::game) fn depart(tx: &mut Tx, seats: &[Seat]) -> Result<(
             t.combat.declared = true;
             t.combat.assigned = true;
         }
-        let n = tx.game.players.len();
         if live.len() > 1 {
-            t.priority = live
+            let voters: Vec<_> = live
                 .iter()
                 .copied()
-                .filter(|&p| t.reaches(n, p))
-                .min_by_key(|&p| (p < t.priority, p))
-                .ok_or_else(|| unsupported("807.5a", "noLocalPriority"))?;
-        }
-        t.passed = std::mem::take(&mut t.passed)
-            .into_iter()
-            .filter(|p| live.contains(p) && t.reaches(n, *p))
-            .collect();
-        if t.passed.contains(&t.priority) {
-            t.passed.clear()
+                .filter(|&p| t.reaches(tx.game.players.len(), p))
+                .collect();
+            markers::retain_passes(&voters, &mut t.priority, &mut t.passed)?;
+        } else {
+            t.passed.clear();
         }
     }
     markers::put(&mut tx.game, s);
-    if live.len() > 1 && !markers::priority_seats(&tx.game).contains(&tx.game.priority) {
-        tx.game.priority = markers::next_priority(&tx.game, tx.game.priority)?;
+    if live.len() > 1 {
+        let voters = markers::priority_seats(&tx.game);
+        markers::retain_passes(&voters, &mut tx.game.priority, &mut tx.game.passed)?;
+    } else {
+        tx.game.passed.clear();
     }
     Ok(())
 }

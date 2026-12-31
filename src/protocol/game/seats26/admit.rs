@@ -101,6 +101,7 @@ pub(super) fn validate(game: &Game, s: &Schedule) -> Result<()> {
     }
     validate_stack(game, &game.stack)?;
     let mut active = BTreeSet::from([game.active]);
+    let mut waiting = BTreeSet::new();
     if game
         .passed
         .iter()
@@ -109,7 +110,13 @@ pub(super) fn validate(game: &Game, s: &Schedule) -> Result<()> {
         return Err(invalid("markerPriority"));
     }
     for t in &s.others {
-        if !active.insert(t.active) {
+        // Under 807.4c a waiting marker can pass onto a player already
+        // taking a turn. It is not a second running turn or priority window.
+        if t.blocked {
+            if !waiting.insert(t.active) {
+                return Err(unsupported("807.4d", "multipleWaitingMarkers"));
+            }
+        } else if !active.insert(t.active) {
             return Err(invalid("markerTurn"));
         }
         saved_turn(game, t, s)?;
@@ -117,6 +124,10 @@ pub(super) fn validate(game: &Game, s: &Schedule) -> Result<()> {
     // A passing marker can approach another marker from its right, but
     // cannot start that turn. Departures can subsequently close the gap.
     if game.players.iter().all(|p| !p.lost) {
+        if !active.is_disjoint(&waiting) {
+            return Err(invalid("markerTurn"));
+        }
+        active.extend(waiting);
         for (seat, blocked) in s
             .others
             .iter()

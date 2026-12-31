@@ -37,7 +37,10 @@ Do not add `teams26` or `formats26`: those combinations stop as
   seat, indexed by observer, not by current position. This applies to
   range questions, targeting, ordinary subject effects, damage redirects,
   observer visibility, sourced layers, characteristic queries, attachments,
-  the world rule and limited win conversion (801). `{"type":"drawGame"}`
+  the world rule and limited win conversion (801). Fight checks both
+  subjects against the resolving controller's radius; the creatures remain
+  the damage sources. Dethrone compares live players in the ability
+  controller's range, including ties. `{"type":"drawGame"}`
   as a resolving effect removes the controller and local players (801.15);
   `lost` denotes departure, `drewGame:true` distinguishes a draw.
 * `{"kind":"emperor","emperors":[1,4]}`: set `variant:"teams"` and give
@@ -81,7 +84,11 @@ at `untap`; send `check` for each, as at opening.
 waiting marker disappears immediately; an active one finishes its turn.
 Repeated designations transfer right. Departed active seats remain anchors;
 waiting holders pass immediately. `deferred` records extra turns owed before
-the recipient's next ordinary turn. Turn counters are per marker.
+the recipient's next ordinary turn. A waiting marker can pass to someone
+already taking a turn. It remains blocked until the leading marker is clear.
+Two waiting markers at the same seat stop at `multipleWaitingMarkers`.
+Turn counters and passes are per marker. A departure filters each stack's
+passes to surviving local voters, regardless of the focused marker.
 
 ## Verification and limits
 

@@ -12,6 +12,9 @@ fn cleanup(marker: u8, actor: u8) -> Value {
     json!({"marker":marker,"actor":actor,"action":{"type":"cleanup","discard":[]}})
 }
 
+#[path = "departures.rs"]
+mod departures;
+
 #[test]
 fn opening_distributes_numbered_markers_wrapping_and_begins_independent_turns() {
     for n in 10..=17 {

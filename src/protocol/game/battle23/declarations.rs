@@ -188,8 +188,10 @@ pub(in crate::protocol::game) fn attack(tx: &mut Tx, field: &[Object]) -> Result
                 Trait::Decayed => Pending::Decayed,
                 Trait::Dethrone
                     if matches!(a.defender, Target::Player(_))
-                        && tx.game.players.iter().all(|p| {
-                            p.lost || p.life <= tx.game.players[usize::from(defender)].life
+                        && tx.game.apnap().into_iter().all(|seat| {
+                            !range::in_range(&tx.game, actor, seat)
+                                || tx.game.players[usize::from(seat)].life
+                                    <= tx.game.players[usize::from(defender)].life
                         }) =>
                 {
                     Pending::Dethrone
