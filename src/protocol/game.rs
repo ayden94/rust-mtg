@@ -96,8 +96,8 @@ impl Tx {
         }
     }
 
-    fn conclude(&mut self) -> Result<()> {
-        if self.game.outcome.is_none() {
+    fn conclude(&mut self, settled: bool) -> Result<()> {
+        if !settled && self.game.outcome.is_none() {
             settle::stabilize(self)?;
         }
         if !self.choices.is_empty() || !self.cast23.is_empty() {
@@ -211,9 +211,13 @@ fn execute_action(
     let mut tx = Tx::stage(&before, choices, *fuel);
     tx.links23_random = links23_random.into();
     tx.cast23 = cast23.into();
+    // A loop returns a stable checkpoint, a draw, or a fully settled native
+    // intervention. Its events are a receipt, not new input to another SBA
+    // pass. The wrapper's own queues and resulting state still need validation.
+    let settled = matches!(action, Action::Loop25 { .. });
     let proposal = priority::apply(&mut tx, actor, action);
     let reversible_payment = paying && matches!(proposal, Err(Stop::Illegal { .. }));
-    let decision = proposal.and_then(|()| tx.conclude());
+    let decision = proposal.and_then(|()| tx.conclude(settled));
     *fuel = tx.fuel;
     // A replayed board cannot record what a player learned in a speculative
     // branch. Inspect the transaction before failure or success discards it.

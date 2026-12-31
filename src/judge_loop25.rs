@@ -38,12 +38,20 @@ pub fn checkpoint(initial: &[u8], observed: &[u8], width: usize, times: u64,
     } else { None }
 }
 
+pub open spec fn first_unanswered(live: Seq<u8>, declined: Seq<bool>, seat: u8) -> bool {
+    exists|i: int| 0 <= i < live.len() && #[trigger] live[i] == seat
+        && (forall|j: int| 0 <= j < i ==>
+            live[j] < declined.len() && declined[live[j] as int])
+        && (seat >= declined.len() || !declined[seat as int])
+}
+
 pub fn first_missing(live: &[u8], declined: &[bool]) -> (who: Option<u8>)
     ensures
         who.is_none() == (forall|i:int| 0 <= i < live.len() ==>
             live@[i] < declined.len() && declined@[live@[i] as int]),
         who matches Some(s) ==> live@.contains(s) &&
             (s >= declined.len() || !declined@[s as int]),
+        who matches Some(s) ==> first_unanswered(live@, declined@, s),
 {
     let mut i = 0;
     while i < live.len()
@@ -53,6 +61,7 @@ pub fn first_missing(live: &[u8], declined: &[bool]) -> (who: Option<u8>)
     {
         let seat = live[i];
         if seat as usize >= declined.len() || !declined[seat as usize] {
+            assert(live@[i as int] == seat);
             return Some(seat);
         }
         i += 1;
@@ -105,6 +114,7 @@ pub fn mandatory(start: &[u8], observed: &[u8], edges: usize, live: &[u8], decli
                 declines@[live@[j] as int]),
         r matches Mandatory::Intervene(s) ==> live@.contains(s)
             && (s >= declines.len() || !declines@[s as int]),
+        r matches Mandatory::Intervene(s) ==> first_unanswered(live@, declines@, s),
         r is Draw ==> forall|step: crate::loop_certificate::Step, n:nat|
             crate::loop_certificate::prefix(step, start@, edges as nat) == Some(observed@) ==>
                 #[trigger] crate::loop_certificate::repeat(step, start@, edges as nat, n)

@@ -34,13 +34,19 @@ Pipe the JSON to `cargo run --locked --offline --quiet`.
 
 **Finite proposals (733.2a–c).** Each node is a fixed ordinary priority
 command (including its choice queue) or a positive repeat of a nonempty
-body. The proposer has priority. Multiple seats may act. Each repeat and the
+body. The proposer has priority. Multiple seats may act. Allowed commands
+are `pass`, `activate`, `cast`, `play`, `mana` and `playLand` without
+retained-mana requests. A closed pass-only period is `indeterminate`
+even if a resolution consumed an answer. Each repeat and the
 outer round must close on the *entire* serialized game. Recorded random
 outcomes are not repeatable evidence. The native witness also refuses
 irreversible transactions and private looks, searches and reveals, even
-if the serialized board recurs. It does not expose a speculative private
-choice prompt. A successful intervention is executed once, not repeated;
-an unsuccessful intervention cannot publish a partial irreversible payment.
+if the serialized board recurs. This includes `searchOutside` before an
+answer or after a decline. The witness never returns private search options.
+A successful intervention is executed and settled once. Its commander
+choices belong to the intervening command, not the wrapper. Extra wrapper
+answers are rejected. An unsuccessful intervention cannot publish a
+partial irreversible payment.
 CR 702 cast and counter trigger payloads and turn histories participate in
 the same full-board comparison. `round` counts completed outer rounds;
 `index` counts primitive commands in the expanded round, starting at zero.
@@ -87,8 +93,10 @@ Given an observed deterministic native round, it proves the selected residue
 has exactly the prefix state after the corresponding complete repetitions.
 The choice kernel checks the responder against the observed chooser, preserves
 every earlier answer, and requires the replacement suffix to start differently
-or stop for a choice. The draw kernel compares full bytes, checks live-seat coverage and proves
-unbounded recurrence conditional on the observed transition. Rust supplies
+or stop for a choice. The draw kernel compares full bytes and checks live-seat
+coverage. Every seat preceding a returned responder in the supplied order
+must have declined. The proof of unbounded recurrence is conditional on
+the observed transition. Rust supplies
 the tree traversal, canonical serialization, frame and event provenance,
 seat list and dispatch to ordinary `execute_action`, including choices and
 SBAs. Those adapters, input authenticity, player decisions and the full CR

@@ -1,5 +1,7 @@
 #[path = "judge_loop25/cli.rs"]
 mod cli;
+#[path = "judge_loop25/receipts.rs"]
+mod receipts;
 mod ruling;
 use cli::{invoke, run};
 use serde_json::{json, Value};

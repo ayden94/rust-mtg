@@ -235,6 +235,9 @@ fn outside(tx: &mut Tx, player: Seat, filter: &keywords::Filter, reveal: bool) -
             }
         }
     }
+    // The search itself discloses private options, even if declined or
+    // interrupted before a card is selected.
+    tx.irreversible = true;
     let pick = tx.choose(player, "701.23j", options)?;
     tx.emit(
         &["701.23j", "903.11"],
@@ -250,7 +253,6 @@ fn outside(tx: &mut Tx, player: Seat, filter: &keywords::Filter, reveal: bool) -
             .remove(eligible[pick - 1]);
         let id = tx.game.allocate()?;
         tx.game.objects.insert(0, card.into_hand(id));
-        tx.irreversible = true;
         if reveal {
             keywords::reveal(tx, player, &[id])?;
         }

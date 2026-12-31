@@ -168,14 +168,14 @@ and compare the delayed trigger's condition before and after the response.
 ## Recurrence
 
 `forcedLoop` accepts `state`, optional `fuel` and an explicit list of
-`declined` seats, not a caller's certificate. The current sufficient case
-is an ordinary two-player priority checkpoint with a single non-spell,
-non-targeted automatic life program, no replacements and no pending choice.
-The engine settles the checkpoint, generates the two passes, observes a
-resolution and a retrigger from the same source, and compares the complete
-state. Only exact re-entry and both declines allow a draw. A missing
-decline requests a decision. A player wishing to intervene supplies a
-legal action via `adjudicate` at the proper priority window instead.
+`declined` seats, not a caller's certificate. Start at an ordinary
+unlimited-range priority checkpoint with at least two live players, one
+untargeted mandatory life trigger, no replacements and no pending choice.
+Each generation passes priority around the live seats, resolves one frame
+and requires one replacement trigger. The engine checks up to 64 generations.
+Only exact re-entry and declines by every live seat allow a draw. A missing
+decline requests a decision. Use [loop25](loop25.md) in `adjudicate`
+to intervene at a specific generation.
 Nonclosure, optional effects and a fuel stop cannot justify a draw.
 This intentionally does not solve general nontermination.
 
