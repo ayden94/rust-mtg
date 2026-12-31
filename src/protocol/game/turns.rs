@@ -6,13 +6,20 @@ fn begin_turn(tx: &mut Tx) -> Result<()> {
     let active = next_player(tx)?;
     tx.game.turn = judge_turns::next_turn(tx.game.turn).ok_or_else(capacity)?;
     tx.game.active = active;
+    if let Some(c) = &mut tx.game.traits23 {
+        c.previous_spells = std::mem::take(&mut c.active_spells);
+    }
+    tx.game.cast23.casts = 0;
+    tx.game.cast23.graves = 0;
     expire_designations(&mut tx.game, active);
     if tx.game.range.is_some() {
         tx.game.range_seats = tx.game.apnap();
     }
     tx.game.priority = active;
     for player in &mut tx.game.players {
+        player.price23 = None;
         player.draws = 0;
+        player.counter23 = 0;
         player.lands_played = 0;
     }
     // Continuous control is measured from the turn boundary, even when
@@ -32,6 +39,15 @@ fn begin_turn(tx: &mut Tx) -> Result<()> {
 }
 
 fn untap(tx: &mut Tx) -> Result<()> {
+    traits23::phase(tx)?;
+    if let Some(c) = &mut tx.game.traits23 {
+        c.night = match (c.night, c.previous_spells) {
+            (Some(false), 0) => Some(true),
+            (Some(true), 2..) => Some(false),
+            (current, _) => current,
+        };
+    }
+    traits23::day_check(tx, &layers::evaluate(&tx.game)?)?;
     let mut untapped = Vec::new();
     for permanent in layers::evaluate(&tx.game)? {
         tx.spend()?;
@@ -100,7 +116,14 @@ fn end_step(tx: &mut Tx) -> Result<()> {
     );
     for i in 0..tx.game.players.len() {
         tx.spend()?;
-        let mana = std::mem::take(&mut tx.game.players[i].mana);
+        let player = &mut tx.game.players[i];
+        let mut mana = std::mem::take(&mut player.mana);
+        let combat = matches!(
+            tx.game.step,
+            Step::DeclareAttackers | Step::DeclareBlockers | Step::FirstDamage | Step::CombatDamage
+        );
+        (player.battle23, mana[3]) = crate::judge_battle23::carry(mana[3], player.battle23, combat);
+        player.mana[3] = player.battle23;
         if mana != [0; 6] {
             tx.emit(
                 &["106.4", "500.5", "703.4q"],
@@ -163,6 +186,11 @@ fn following(tx: &mut Tx, step: Step) -> Result<Step> {
         Step::FirstDamage => Step::CombatDamage,
         Step::CombatDamage => Step::EndCombat,
         Step::EndCombat => {
+            // A skipped end-of-combat step has no end_step call of its own.
+            for player in &mut tx.game.players {
+                player.mana[3] =
+                    player.mana[3].saturating_sub(std::mem::take(&mut player.battle23));
+            }
             shields::expire(&mut tx.game, shields::Duration::EndOfCombat);
             tx.game.combat = Combat::default();
             tx.emit(&["511.3"], "combatEnded", json!({}));
@@ -251,6 +279,9 @@ fn enter(tx: &mut Tx, step: Step) -> Result<()> {
         Step::Cleanup => "514.1",
     };
     tx.emit(&["500.1", rule], "stepBegan", json!({"step":step}));
+    if live {
+        cast23::step(tx, step)?;
+    }
     if !live {
         tx.emit(
             &["800.4j"],
@@ -260,12 +291,18 @@ fn enter(tx: &mut Tx, step: Step) -> Result<()> {
     }
     match step {
         Step::Untap => untap(tx)?,
-        Step::Upkeep => observe_step(tx, Signal::Upkeep)?,
+        Step::Upkeep => {
+            origin23::upkeep(tx)?;
+            observe_step(tx, Signal::Upkeep)?;
+        }
         Step::Draw => {
             observe_step(tx, Signal::DrawStep)?;
             draw(tx)?;
         }
-        Step::PrecombatMain => variant22::turn_visit(tx, active)?,
+        Step::PrecombatMain => {
+            counter23::main_phase(tx)?;
+            variant22::turn_visit(tx, active)?;
+        }
         Step::BeginningCombat => {
             tx.game.combat = Combat::default();
             observe_step(tx, Signal::BeginningCombat)?;
@@ -348,6 +385,9 @@ fn finish_cleanup(tx: &mut Tx) -> Result<bool> {
         tx.spend()?;
         tx.game.object_mut(permanent.id)?.status.damage = 0;
         tx.game.object_mut(permanent.id)?.status.regeneration = 0;
+        let history = &mut tx.game.object_mut(permanent.id)?.status.active23;
+        history.saddled = false;
+        history.encore = None;
     }
     tx.game.layers.retain(|layer| !layer.until_end);
     triggers::expire(&mut tx.game);
@@ -358,7 +398,7 @@ fn finish_cleanup(tx: &mut Tx) -> Result<bool> {
             .iter()
             .any(|o| o.id == permanent.id && o.controller != permanent.controller)
         {
-            tx.game.object_mut(permanent.id)?.status.sick = true;
+            counter23::control_changed(tx.game.object_mut(permanent.id)?);
             variant22::clear_bearer(&mut tx.game, permanent.id);
         }
     }

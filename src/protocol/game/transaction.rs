@@ -125,6 +125,9 @@ impl Game {
 
 #[derive(Clone)]
 pub struct Tx {
+    pub links23_random: VecDeque<Vec<usize>>,
+    pub cast23: VecDeque<super::Proposal>,
+    pub origin23: Option<Box<super::program::Proposal>>,
     pub disclosures: Vec<(Id, Option<Seat>)>,
     pub game: Game,
     pub events: Vec<Event>,
@@ -145,6 +148,11 @@ pub struct Tx {
 }
 
 impl Tx {
+    pub(super) fn spent_red(&mut self, seat: Seat) -> Result<()> {
+        let p = self.game.player_mut(seat)?;
+        p.battle23 = p.battle23.min(p.mana[3]);
+        Ok(())
+    }
     pub fn spend(&mut self) -> Result<()> {
         self.fuel = self
             .fuel

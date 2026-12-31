@@ -44,16 +44,21 @@ pub(super) fn face(f: &Face) -> Value {
 
 fn characteristics(raw: &Object, current: &Object) -> Value {
     match raw.zone {
+        Zone::Command if raw.status.face_down => face(&Face::default()),
         Zone::Battlefield => face(&current.front),
-        Zone::Stack if raw.status.face_down => face(&Face {
-            types: vec![Kind::Creature],
-            power: 2,
-            toughness: 2,
-            ..Face::default()
-        }),
+        Zone::Stack if raw.status.face_down => face(&origin23::masked(
+            raw.status.origin23 == Some(origin23::History::Disguise),
+        )),
         Zone::Stack => {
             let printed = raw.back.as_ref().filter(|_| raw.status.transformed);
-            face(raw.status.copy.as_deref().or(printed).unwrap_or(&raw.front))
+            let actual = raw.status.copy.as_deref().or(printed).unwrap_or(&raw.front);
+            if raw.status.bestowed {
+                let mut bestowed = actual.clone();
+                links23::bestow_face(&mut bestowed);
+                face(&bestowed)
+            } else {
+                face(actual)
+            }
         }
         _ => face(&raw.front),
     }
@@ -91,7 +96,7 @@ fn project(game: &Game, viewer: Seat) -> Result<Value> {
     let mut objects = Vec::new();
     let mut public = HashMap::new();
     for raw in &game.objects {
-        if variant22::in_deck(game, raw) {
+        if variant22::in_deck(game, raw) || traits23::phased_out(raw) {
             continue;
         }
         let current = if raw.zone == Zone::Battlefield {
@@ -110,7 +115,12 @@ fn project(game: &Game, viewer: Seat) -> Result<Value> {
             status.face_down,
             game.outcome.is_some(),
         );
-        let access = if choices22::public(game, raw.id) {
+        let hidden_access = matches!(status.links23,Some(links23::Link::Hidden{source,viewers}) if raw.zone==Zone::Exile && (viewers & (1<<viewer)!=0 || evaluated.get(&source).is_some_and(|o|o.controller==Some(viewer))));
+        let access = if hidden_access
+            || choices22::public(game, raw.id)
+            || matches!(status.origin23, Some(origin23::History::Foretold(_)))
+                && (viewer == raw.owner || game.outcome.is_some())
+        {
             Visibility::Inspect
         } else {
             access
@@ -123,18 +133,36 @@ fn project(game: &Game, viewer: Seat) -> Result<Value> {
             "zone":raw.zone, "owner":raw.owner, "controller":current.controller,
             "faceDown":status.face_down, "characteristics":characteristics(raw, current)
         });
+        if raw.zone == Zone::Stack && status.origin23 == Some(origin23::History::Prototype) {
+            object["characteristics"] = face(&definitions::inspect(game, raw.id)?);
+        }
         if raw.split.is_some() && !status.face_down {
             let mut projected = face(objects21::printed(raw)?.as_ref());
             objects21::describe(raw, &mut projected, face);
             object["characteristics"] = projected;
         }
-        if matches!(access, Visibility::Inspect) || revealed {
+        let secret_agenda = raw.zone == Zone::Command
+            && status.face_down
+            && raw.front.traits23.as_ref().is_some_and(|p| p.hidden_agenda);
+        if (matches!(access, Visibility::Inspect) || revealed)
+            && (!secret_agenda || raw.owner == viewer)
+        {
             object["front"] = if raw.split.is_some() {
                 object["characteristics"].clone()
             } else {
                 face(&raw.front)
             };
             object["back"] = raw.back.as_ref().map(face).unwrap_or(Value::Null);
+            if let Some(name) = status
+                .traits23
+                .as_ref()
+                .and_then(|s| s.chosen_name.as_ref())
+            {
+                object["chosenName"] = json!(name);
+            }
+            if hidden_access {
+                object["characteristics"] = face(&Face::default());
+            }
             if let Some(merge) = &status.merged {
                 object["under"] = json!(merge
                     .under
@@ -168,7 +196,11 @@ fn project(game: &Game, viewer: Seat) -> Result<Value> {
         objects.push(object);
     }
 
-    for raw in game.objects.iter().filter(|o| o.zone == Zone::Battlefield) {
+    for raw in game
+        .objects
+        .iter()
+        .filter(|o| o.zone == Zone::Battlefield && !traits23::phased_out(o))
+    {
         if let Some(host) = raw.status.attached_to {
             objects[public[&raw.id]]["permanent"]["attachedTo"] = match host {
                 attachments::Host::Player { player } => json!({"player":player}),

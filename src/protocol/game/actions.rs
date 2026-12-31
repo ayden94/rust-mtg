@@ -3,7 +3,7 @@ use crate::judge_actions::{control_pair, life_exchange};
 use serde::{Deserialize, Serialize};
 
 mod cards;
-mod exchange;
+pub(super) mod exchange;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
@@ -313,7 +313,7 @@ fn exchange_control(tx: &mut Tx, a: Id, b: Id) -> Result<()> {
         let changed = old.controller != new.controller;
         if changed {
             variant22::clear_bearer(&mut tx.game, id);
-            tx.game.object_mut(id)?.status.sick = true;
+            counter23::control_changed(tx.game.object_mut(id)?);
         }
         let combat = &mut tx.game.combat;
         if changed

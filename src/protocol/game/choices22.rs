@@ -251,7 +251,7 @@ fn travel(tx: &mut Tx, frame: &Frame, player: Seat) -> Result<()> {
                 .iter()
                 .any(|c| c.id == id && c.controller == Some(player)),
             o.zone == Zone::Exile && !o.token && o.owner == player && !o.status.face_down,
-            o.front.keywords.contains(&Keyword::Suspend),
+            o.front.keywords.contains(&Keyword::Suspend) || origin23::suspended(o),
         ) {
             continue;
         }
@@ -275,7 +275,11 @@ fn travel(tx: &mut Tx, frame: &Frame, player: Seat) -> Result<()> {
         selected.push(id);
     }
     for id in removals {
-        tx.game.object_mut(id)?.status.time -= 1;
+        if tx.game.object(id)?.zone == Zone::Exile {
+            origin23::tick(tx, id)?;
+        } else {
+            counter23::remove_time(tx, id)?;
+        }
     }
     changes::simultaneous(tx, additions)?;
     tx.emit(
@@ -404,7 +408,17 @@ pub(super) fn observe_reveal(tx: &mut Tx, player: Seat, id: Id) -> Result<()> {
 }
 
 pub(super) fn public(game: &Game, id: Id) -> bool {
-    game.stack
+    game.objects.iter().any(|o| {
+        o.id == id
+            && o.zone == Zone::Hand
+            && game.step == Step::Upkeep
+            && o.status
+                .active23
+                .forecast
+                .values()
+                .any(|&turn| turn == game.turn)
+    }) || game
+        .stack
         .iter()
         .chain(&game.waiting)
         .any(|f| f.revealed.contains(&id))

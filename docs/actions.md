@@ -696,7 +696,8 @@ apply. For a supported split instant/sorcery, discover checks the combined
 mana value in exile, then `proposal.half` chooses the spell on the stack.
 
 **Limits.** These instructions do not synthesize Oracle text, Adventure
-casting profiles, unmodeled mana symbols or disguise casting. Use
+casting profiles or unmodeled mana symbols. For disguise casting, use
+[the separate casting proposal](origin23.md). Use
 `turnUpPaid` for supported fixed nonmana morph and disguise costs.
 Concealment accepts actual cards in
 nonbattlefield, nonstack zones, not arbitrary permanents or stack frames.
@@ -1005,7 +1006,7 @@ limits above for the following profiles only.
   "object":10,"payment":[0,0,0,0,0,0],"discard":[3]}`. The shared M21
   payment order, mana sources, source-preservation and reversal rules apply.
   `turnUp` stays mana-only. No inferred printed price from `spell.cost`,
-  X choice, linked frame payment or disguise casting is added.
+  X choice or linked frame payment is added.
 - **701.40g, 701.58g.** A copied payable ability does not bypass the
   physical instant/sorcery reveal: after payment the card stays down and
   no face-up trigger fires. The existing entry profile (a), sequential

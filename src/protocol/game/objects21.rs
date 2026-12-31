@@ -52,23 +52,33 @@ fn union<T: PartialEq + Clone>(left: &mut Vec<T>, right: &[T]) {
     }
 }
 
-fn abilities(face: &mut Face, other: &Face) {
+fn abilities(face: &mut Face, other: &Face) -> Result<()> {
+    if let Some(beam) = &other.active23 {
+        if face.active23.is_some() {
+            return Err(unsupported("113.2c", "multipleBeamProfiles"));
+        }
+        face.active23 = Some(beam.clone());
+    }
+    face.battle23.extend_from_slice(&other.battle23);
+    face.links23.extend_from_slice(&other.links23);
+    face.cast23.extend_from_slice(&other.cast23);
     face.abilities.extend_from_slice(&other.abilities);
     face.triggers.extend_from_slice(&other.triggers);
+    face.counter23.extend_from_slice(&other.counter23);
     face.keywords.extend_from_slice(&other.keywords);
     face.hexproof_from.extend_from_slice(&other.hexproof_from);
     face.protection.extend_from_slice(&other.protection);
     face.definitions.extend_from_slice(&other.definitions);
+    Ok(())
 }
 
-// Physical faces stay separate even while the card has their combined
-// characteristics. In particular there is no castable combined spell.
+// Physical faces stay separate, including when a fused spell uses both.
 pub(super) fn printed(card: &Object) -> Result<Cow<'_, Face>> {
     let Some(right) = card.split.as_deref() else {
         return Ok(Cow::Borrowed(&card.front));
     };
     let (left, include_right) = kernel::halves(
-        card.zone == Zone::Stack,
+        card.zone == Zone::Stack && card.status.origin23 != Some(origin23::History::Fused),
         card.status.half.map(|h| h == Half::Right),
     )
     .ok_or(Stop::InvalidState {
@@ -80,6 +90,13 @@ pub(super) fn printed(card: &Object) -> Result<Cow<'_, Face>> {
     if !include_right {
         return Ok(Cow::Borrowed(&card.front));
     }
+    if card.status.origin23 == Some(origin23::History::Fused) {
+        return origin23::fuse(card).map(Cow::Owned);
+    }
+    combined(card, right).map(Cow::Owned)
+}
+
+pub(super) fn combined(card: &Object, right: &Face) -> Result<Face> {
     let mut face = card.front.clone();
     face.spell = None;
     face.mana_value = face
@@ -91,13 +108,15 @@ pub(super) fn printed(card: &Object) -> Result<Cow<'_, Face>> {
     union(&mut face.types, &right.types);
     union(&mut face.colors, &right.colors);
     union(&mut face.subtypes, &right.subtypes);
-    abilities(&mut face, right);
-    Ok(Cow::Owned(face))
+    abilities(&mut face, right)?;
+    Ok(face)
 }
 
 pub(super) fn describe(card: &Object, face: &mut Value, project: impl Fn(&Face) -> Value) {
     if let Some(right) = &card.split {
-        if card.zone != Zone::Stack && !card.status.face_down {
+        if (card.zone != Zone::Stack || card.status.origin23 == Some(origin23::History::Fused))
+            && !card.status.face_down
+        {
             face["names"] = json!([card.front.name, right.name]);
             face["halves"] = json!([project(&card.front), project(right)]);
         }
@@ -138,7 +157,7 @@ impl Merge {
         let mut face = top.clone();
         for component in &self.under {
             let other = &component.front;
-            abilities(&mut face, other);
+            abilities(&mut face, other)?;
             if other.morph.is_some() && face.morph.is_some()
                 || other.disguise.is_some() && face.disguise.is_some()
                 || other.mana_lane.is_some() && face.mana_lane.is_some()

@@ -5,6 +5,7 @@ use crate::judge_cost19::{mill_balance, schedule};
 #[derive(Clone, Copy)]
 pub(super) enum Component {
     Mana,
+    Active23(usize),
     Life,
     Tap,
     Sacrifice,
@@ -21,6 +22,7 @@ pub(super) fn plan(tx: &mut Tx, cost: &Cost, p: &Proposal) -> Result<Vec<Compone
     for (index, payment) in cost.special.iter().enumerate() {
         tx.spend()?;
         parts.push(match payment {
+            SpecialCost::Active23 { .. } => Component::Active23(index),
             SpecialCost::Mill { count } => Component::Mill(*count),
             SpecialCost::Resource22 { instruction } => {
                 let part = Component::Resource(index, bends);
@@ -86,6 +88,12 @@ pub(super) fn apply(
 ) -> Result<()> {
     let actor = payer.actor;
     match part {
+        Component::Active23(index) => {
+            let SpecialCost::Active23 { payment } = &cost.special[index] else {
+                return Err(Stop::InvalidState { reason: "costPlan" });
+            };
+            active23::pay(tx, payer, payment)?;
+        }
         Component::Mana => {
             let player = tx.game.player_mut(actor)?;
             player.mana = match debit(Settlement {
@@ -100,6 +108,7 @@ pub(super) fn apply(
                 Debit::Mana => return Err(illegal("601.2h", "manaPayment")),
                 Debit::Life => return Err(illegal("119.4", "lifePayment")),
             };
+            tx.spent_red(actor)?;
         }
         Component::Life => {
             if tx.game.player(actor)?.cant_lose_life {
@@ -153,6 +162,29 @@ pub(super) fn apply(
 fn selected(tx: &mut Tx, payer: &Payer<'_>, payment: SpecialCost, id: Id) -> Result<()> {
     let actor = payer.actor;
     let rule = match payment {
+        SpecialCost::Conspire | SpecialCost::Casualty { .. } => {
+            let obj = controlled(&tx.game, actor, id)?;
+            if !obj.front.types.contains(&Kind::Creature) {
+                return Err(illegal("601.2h", "notCreature"));
+            }
+            if let SpecialCost::Casualty { power } = payment {
+                if obj.front.power < power {
+                    return Err(illegal("702.153a", "casualtyPower"));
+                }
+                zones::sacrifice(tx, id)?;
+                "702.153a"
+            } else {
+                if obj.status.tapped
+                    || !payer
+                        .face
+                        .is_some_and(|f| f.colors.iter().any(|c| obj.front.colors.contains(c)))
+                {
+                    return Err(illegal("702.78a", "conspireCreature"));
+                }
+                effects::set_tapped(tx, &obj, true)?;
+                "702.78a"
+            }
+        }
         SpecialCost::Discard { kind } => {
             zones::discard(tx, actor, id, Some(kind))?;
             "701.9a"
@@ -208,7 +240,9 @@ fn selected(tx: &mut Tx, payer: &Payer<'_>, payment: SpecialCost, id: Id) -> Res
             move_card(tx, id, Zone::Exile, actor)?;
             "701.13a"
         }
-        SpecialCost::Mill { .. } | SpecialCost::Resource22 { .. } => {
+        SpecialCost::Mill { .. }
+        | SpecialCost::Resource22 { .. }
+        | SpecialCost::Active23 { .. } => {
             return Err(Stop::InvalidState { reason: "costPlan" });
         }
     };

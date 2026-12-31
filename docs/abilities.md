@@ -2,9 +2,9 @@
 
 The [CR 702 ledger](../rules/abilities702.tsv) links each listed heading to
 one CLI test. Read the test for the actual assertion and the last column
-for its scope. The first slice covers 25 of 195 headings. `702.1` introduces
-the notation and is not itself a keyword. The clause letters identify the
-pinned text, not a claim that every exception has been implemented.
+for its scope. The 195 headings share 189 test cases. `702.1` introduces
+the notation and is not itself a keyword. The 574 clause letters identify
+the pinned text, not a claim that every exception has been implemented.
 
 ```sh
 cargo test --locked --offline --test abilities702
@@ -15,6 +15,29 @@ successful responses. `!reason` also requires an illegal action with that
 reason in the same test. The tags alone do not establish correctness:
 for example, the flying and menace case rejects both an ineligible second
 blocker and a lone eligible blocker before accepting a pair with reach.
+
+## Choosing an input
+
+Use one version 8 checkpoint for all of the following. The engine does not
+derive an ability program from the English heading in the ledger.
+
+| Decision | Profile and worked example |
+| --- | --- |
+| Can I attack or block, and what happens on damage? | [Evasion, declaration, attack and damage triggers](battle23.md) |
+| Which costs may be combined? | [Alternative and additional costs, reductions and substitutions](price23.md) |
+| Can I cast this card in this zone? | [Graveyard and exile access, split and face-down spells](origin23.md) |
+| How does a permanent enter, age or return? | [Counter and upkeep abilities](counter23.md) |
+| What do I activate, and which object pays? | [Costs, attachments and activations outside the battlefield](active23.md) |
+| Do I get a cast trigger or a copy? | [Casting, spell copies and linked triggers](cast23.md) |
+| What characteristics and designations apply now? | [Traits, hidden choices, phasing and replacement effects](traits23.md) |
+| Which identity survives a change of zone? | [Linked objects, attachments and token creation](links23.md) |
+
+For example, Flashback takes the alternative-cost slot. A spell can still
+pay Buyback, but the resulting move off the stack goes to exile rather
+than to hand. A replicated Ravenous spell retains the announced X, not
+the mana spent on the original. An Offspring token makes its own Riot
+choice. If a bestowed Aura phases in after its host left, it returns as
+a creature without generating a new detachment event.
 
 ## Who can be targeted?
 

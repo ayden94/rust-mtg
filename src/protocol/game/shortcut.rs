@@ -122,6 +122,8 @@ fn replay(request: &Shortcut, end: &Endpoint, fuel: &mut u64) -> Result<Game> {
     let initial = encode(&request.state)?;
     // An arbitrary input snapshot may still owe state-based actions or triggers.
     let check = Command {
+        links23_random: Vec::new(),
+        cast23: Vec::new(),
         actor: cycle.proposer,
         action: Action::Check {},
         choices: Vec::new(),

@@ -333,6 +333,7 @@ pub(super) fn ward_targets(tx: &mut Tx, frame: &mut Frame, old: &[Target]) -> Re
             key
         };
         let mut trigger = frame.clone();
+        trigger.battle23 = None;
         trigger.revealed.clear();
         trigger.resources.clear();
         trigger.related_components.clear();
@@ -414,6 +415,7 @@ fn ward_resolution(tx: &mut Tx, key: Id) -> Result<()> {
             tx.emit(&["701.6a", "702.21a"], "countered", json!({"stackKey":key}));
         } else if pick <= payments.len() {
             tx.game.player_mut(player)?.mana = payments[pick - 1].1;
+            tx.spent_red(player)?;
             tx.emit(
                 &["702.21a"],
                 "wardPaid",

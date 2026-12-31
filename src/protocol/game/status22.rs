@@ -130,6 +130,7 @@ pub(super) fn can_activate(o: &Object) -> Result<()> {
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) enum Destruction {
+    Umbra(Id),
     Graveyard,
     Static,
     Shield,
@@ -142,7 +143,7 @@ pub(super) fn destruction(tx: &mut Tx, o: &Object) -> Result<Destruction> {
         o.front.keywords.contains(&Keyword::StaticRegeneration),
         o.front.keywords.contains(&Keyword::CantRegenerate),
     );
-    let options: Vec<_> = [
+    let mut options: Vec<_> = [
         (repeatable, Destruction::Static),
         (shield, Destruction::Shield),
         (
@@ -155,6 +156,16 @@ pub(super) fn destruction(tx: &mut Tx, o: &Object) -> Result<Destruction> {
     .into_iter()
     .filter_map(|(eligible, outcome)| eligible.then_some(outcome))
     .collect();
+    options.extend(
+        layers::evaluate(&tx.game)?
+            .iter()
+            .filter(|a| {
+                a.status.attached_to == Some(attachments::Host::Object(o.id))
+                    && a.front.subtypes.iter().any(|s| s == "Aura")
+                    && a.front.traits23.as_ref().is_some_and(|p| p.umbra_armor)
+            })
+            .map(|a| Destruction::Umbra(a.id)),
+    );
     if options.is_empty() {
         return Ok(Destruction::Graveyard);
     }
@@ -388,6 +399,10 @@ pub(super) fn apply(tx: &mut Tx, frame: &Frame, i: &Instruction) -> Result<()> {
                 Change::Plus => o.status.plus,
                 Change::Minus => o.status.minus,
                 Change::Defense => o.status.defense,
+                Change::Age => o.status.counter23.age,
+                Change::Fade => o.status.counter23.fade,
+                Change::Charge => o.status.counter23.charge,
+                Change::Lore => o.status.counter23.lore,
                 Change::Loyalty => o.status.loyalty,
                 _ => return Err(illegal("701.10e", "counterKind")),
             };

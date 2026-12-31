@@ -61,6 +61,7 @@ pub enum Instruction {
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Destination {
+    Battlefield,
     #[default]
     Hand,
     Top,
@@ -88,6 +89,8 @@ pub enum Predefined {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Filter {
+    Qualities(Vec<active23::Quality>),
+    ExactValue { value: u64, creature: bool },
     Any,
     Undefined,
     Name(String),
@@ -99,6 +102,10 @@ pub enum Filter {
 impl Filter {
     pub(super) fn accepts(&self, face: &Face) -> bool {
         match self {
+            Self::Qualities(types) => !types.is_empty() && types.iter().all(|q| q.matches(face)),
+            Self::ExactValue { value, creature } => {
+                face.mana_value == *value && (!creature || face.types.contains(&Kind::Creature))
+            }
             Self::Any => true,
             Self::Undefined => false,
             Self::Name(name) => !name.is_empty() && face.name == *name,
@@ -286,7 +293,11 @@ fn library_action(
                     tx,
                     Movement {
                         id,
-                        zone: Zone::Hand,
+                        zone: if matches!(plan.destination, Destination::Battlefield) {
+                            Zone::Battlefield
+                        } else {
+                            Zone::Hand
+                        },
                         player,
                         bottom: false,
                     },
@@ -389,7 +400,12 @@ pub(super) fn select(
         if card.token {
             return Err(unsupported("111.8", "tokenInLibrary"));
         }
-        if filter.accepts(objects21::printed(card)?.as_ref())
+        let accepts = if matches!(filter, Filter::Qualities(_) | Filter::ExactValue { .. }) {
+            filter.accepts(&definitions::inspect(&tx.game, card.id)?)
+        } else {
+            filter.accepts(objects21::printed(card)?.as_ref())
+        };
+        if accepts
             || (matches!(filter, Filter::Name(_))
                 && card
                     .split

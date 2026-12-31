@@ -5,6 +5,10 @@ use serde::Serialize;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Condition {
+    CitysBlessing {},
+    MaxSpeed {},
+    EnduringStory {},
+    BeforeExhaust {},
     LifeAtLeast { amount: i64 },
     LifeAtMost { amount: i64 },
     DrawsAtLeast { count: u64 },
@@ -15,6 +19,10 @@ pub enum Condition {
 pub(super) fn matches(game: &Game, condition: &Condition, controller: Seat) -> Result<bool> {
     let player = game.player(controller)?;
     Ok(match condition {
+        Condition::CitysBlessing {} => player.traits23.as_ref().is_some_and(|s| s.blessing),
+        Condition::MaxSpeed {} => player.traits23.as_ref().is_some_and(|s| s.speed == 4),
+        Condition::EnduringStory {} => player.enduring_story,
+        Condition::BeforeExhaust {} => player.exhaust_turn != Some(game.turn),
         Condition::LifeAtLeast { amount } => player.life >= *amount,
         Condition::LifeAtMost { amount } => player.life <= *amount,
         Condition::DrawsAtLeast { count } => player.draws >= *count,
@@ -130,19 +138,12 @@ impl Delayed {
 
     fn enqueue(&self, tx: &mut Tx, occurrence: &Occurrence) -> Result<()> {
         let trigger = &self.trigger;
-        let mut related = occurrence.related;
-        if trigger.event == Signal::Attacks && !trigger.itself && !self.each_this_turn {
-            let mut candidates = Vec::new();
-            for i in 0..tx.game.combat.attacks.len() {
-                tx.spend()?;
-                candidates.push(tx.game.combat.attacks[i].attacker);
-            }
-            let options = candidates.iter().map(|id| json!(id)).collect();
-            related = Some(candidates[tx.choose(self.controller, "603.7b", options)?]);
-        }
-        let related = self.remembered.or(related);
+        let related = self.remembered.or(occurrence.related);
         tx.game.waiting.push(Frame {
+            counter23: None,
+            battle23: None,
             pending_target: trigger.target,
+            cast23: None,
             battle_trigger: self
                 .last_known
                 .as_ref()
@@ -442,6 +443,8 @@ pub(super) fn reflexive_sacrifice(
     }
     let departed = tx.departed.get(&frame.source);
     tx.game.waiting.push(Frame {
+        counter23: None,
+        battle23: None,
         resources: Vec::new(),
         announced_x: None,
         ward_key: None,
@@ -453,6 +456,7 @@ pub(super) fn reflexive_sacrifice(
         controller: frame.controller,
         spell: false,
         pending_target: target,
+        cast23: None,
         target_groups: Vec::new(),
         targets: Vec::new(),
         resolved_targets: None,

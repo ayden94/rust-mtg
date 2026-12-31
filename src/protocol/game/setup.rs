@@ -72,6 +72,8 @@ fn prepare(request: &Setup, decks: &[Deck]) -> Result<Tx> {
     }
     let commander = format == Format::Commander;
     let game = Game {
+        traits23: None,
+        cast23: Default::default(),
         outside_cards: None,
         pending_commanders: vec![],
         batch_choices: false,

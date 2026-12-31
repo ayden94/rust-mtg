@@ -50,8 +50,23 @@ pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKin
         GraveyardCard => Ok(object.zone == Zone::Graveyard
             && !object.token
             && attachments::nonpermanent_target(game, frame, target)?),
+        OwnSpiritAtMost(limit) => {
+            if object.owner != frame.controller || object.zone != Zone::Graveyard || object.token {
+                return Ok(false);
+            }
+            let face = definitions::inspect(game, id)?;
+            Ok(face.mana_value <= limit
+                && face.subtypes.iter().any(|s| s == "Spirit")
+                && attachments::nonpermanent_target(game, frame, target)?)
+        }
         Player | Opponent => Ok(false),
-        Any | Creature | CreaturePowerAtMost(_) | Permanent | ControlledLand => {
+        Any
+        | Creature
+        | ArtifactCreature
+        | CreaturePowerAtMost(_)
+        | Permanent
+        | ControlledLand
+        | OtherControlledCreature => {
             let Some(o) = permanent(game, id)? else {
                 return Ok(false);
             };
@@ -59,6 +74,19 @@ pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKin
                 return Ok(false);
             }
             let face = &o.front;
+            if kind == ArtifactCreature && !face.types.contains(&Kind::Artifact) {
+                return Ok(false);
+            }
+            if let Some(pending) = &frame.battle23 {
+                if !pending.target(game, frame, &o)? {
+                    return Ok(false);
+                }
+            }
+            if kind == OtherControlledCreature
+                && (id == frame.source || o.controller != Some(frame.controller))
+            {
+                return Ok(false);
+            }
             if matches!(kind, CreaturePowerAtMost(limit) if face.power > limit) {
                 return Ok(false);
             }
@@ -69,7 +97,10 @@ pub(super) fn legal(game: &Game, frame: &Frame, target: &Target, kind: TargetKin
             }
             if !permanent_target(
                 kind == Any,
-                matches!(kind, Creature | CreaturePowerAtMost(_)),
+                matches!(
+                    kind,
+                    Creature | ArtifactCreature | CreaturePowerAtMost(_) | OtherControlledCreature
+                ),
                 face.types.contains(&Kind::Creature),
                 face.types.contains(&Kind::Planeswalker) || face.types.contains(&Kind::Battle),
                 face.keywords.contains(&Keyword::Shroud),
@@ -89,6 +120,35 @@ fn permanent(game: &Game, id: Id) -> Result<Option<Object>> {
 
 pub(super) fn subject(game: &Game, frame: &Frame, s: &Subject) -> Result<Option<Target>> {
     let id = match *s {
+        Subject::SoulbondPartner => {
+            let field = layers::evaluate(game)?;
+            let Some(a) = field.iter().find(|o| o.id == frame.source) else {
+                return Ok(None);
+            };
+            let Some(links23::Link::Paired {
+                partner,
+                controller,
+            }) = a.status.links23
+            else {
+                return Ok(None);
+            };
+            return Ok(field
+                .iter()
+                .find(|b| {
+                    b.id == partner
+                        && crate::judge_links23::eligible_pair(
+                            a.id,
+                            b.id,
+                            controller,
+                            a.controller,
+                            b.controller,
+                            a.front.types.contains(&Kind::Creature)
+                                && b.front.types.contains(&Kind::Creature),
+                            true,
+                        )
+                })
+                .map(|b| Target::Object(b.id)));
+        }
         Subject::AmassedArmy => match frame
             .resolved_targets
             .as_ref()
@@ -186,7 +246,7 @@ pub(super) fn subject(game: &Game, frame: &Frame, s: &Subject) -> Result<Option<
     Ok(game
         .objects
         .iter()
-        .any(|o| o.id == id)
+        .any(|o| o.id == id && !traits23::phased_out(o))
         .then_some(Target::Object(id)))
 }
 
@@ -280,7 +340,13 @@ impl Resolution<'_> {
             tx.spend()?;
             let actor = self.frame.controller;
             match effect {
+                AdvanceSpeed {} => traits23::advance_speed(tx, actor)?,
+                SolveCase {} => traits23::solve(tx, self.frame.source)?,
+                Price23 { instruction } => price23::resolve(tx, self.frame, instruction)?,
+                Origin23 { instruction } => origin23::resolve(tx, self.frame, *instruction)?,
+                Active23 { instruction } => active23::resolve(tx, self.frame, instruction)?,
                 Lib22 { instruction } => lib22::apply(tx, self.frame, instruction)?,
+                Links23 { instruction } => links23::resolve(tx, self.frame, instruction)?,
                 Mill { subject, count } => {
                     if let Some(Target::Player(p)) = self.get(&tx.game, subject)? {
                         let change = self.adjustment(
@@ -549,6 +615,9 @@ pub(super) fn continue_branch(tx: &mut Tx, frame: &Frame, effects: &[Effect]) ->
 }
 
 pub(super) fn resolve(tx: &mut Tx, frame: &Frame) -> Result<()> {
+    if let Some(trigger) = &frame.cast23 {
+        return cast23::resolve(tx, frame, trigger);
+    }
     if let Some(condition) = &frame.condition {
         if !triggers::matches(&tx.game, condition, frame.controller)? {
             tx.emit(
@@ -572,5 +641,11 @@ pub(super) fn resolve(tx: &mut Tx, frame: &Frame) -> Result<()> {
         targets,
         ..ResolutionState::default()
     });
+    if let Some(pending) = &resolving.counter23 {
+        counter23::resolve(tx, &resolving, pending)?;
+    }
+    if let Some(pending) = &frame.battle23 {
+        pending.resolve(tx, &resolving)?;
+    }
     Resolution { frame: &resolving }.run(tx, &resolving.effects)
 }

@@ -63,8 +63,10 @@ fn ability_witnesses_produce_the_recorded_events_and_rejections() {
                 .push(id);
         }
     }
-    // M23a covers 25 headings. Leave the other 170 explicitly ungraded.
-    assert_eq!(sections.len(), 170);
+    assert!(
+        sections.is_empty(),
+        "Missing keyword headings: {sections:?}"
+    );
 
     let mut cargo = Command::new(env!("CARGO"));
     cargo.args(["test", "--locked", "--offline"]);

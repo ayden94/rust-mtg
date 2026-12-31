@@ -68,7 +68,17 @@ fn permitted(game: &Game, field: &[Object], change: &Adjustment) -> Result<bool>
             .objects
             .iter()
             .any(|o| o.id == *id && matches!(o.zone, Zone::Battlefield | Zone::Exile))),
-        (Target::Object(id), Change::Plus | Change::Minus | Change::Loyalty | Change::Defense) => {
+        (
+            Target::Object(id),
+            Change::Plus
+            | Change::Minus
+            | Change::Loyalty
+            | Change::Defense
+            | Change::Age
+            | Change::Fade
+            | Change::Charge
+            | Change::Lore,
+        ) => {
             if let Some(o) = field.iter().find(|o| o.id == *id) {
                 Ok(change.kind != Change::Minus || !o.status.cant_receive_minus)
             } else if game.objects.iter().any(|o| o.id == *id) {
@@ -118,6 +128,29 @@ impl Lifelink {
 }
 
 pub(super) fn simultaneous(tx: &mut Tx, mut events: Vec<Adjustment>) -> Result<()> {
+    if events.len() > 1 {
+        let field = layers::evaluate(&tx.game)?;
+        for o in field.iter().filter(|o| {
+            o.front
+                .traits23
+                .as_ref()
+                .is_some_and(|p| !p.absorb.is_empty())
+        }) {
+            let mut sources = BTreeSet::new();
+            if events
+                .iter()
+                .filter(|e| e.kind == Change::Damage && e.target == Target::Object(o.id))
+                .any(|e| !sources.insert(e.source))
+            {
+                return Err(unsupported("702.64b", "sameSourceSplitAbsorb"));
+            }
+            if tx.game.batch_choices
+                && (!tx.game.shields.is_empty() || !tx.game.replacements.is_empty())
+            {
+                return Err(unsupported("616.1", "jointAbsorbBatchOrdering"));
+            }
+        }
+    }
     let mut lifelink = Lifelink::default();
     let mut histories = vec![BTreeSet::new(); events.len()];
     if events.len() > 1 {
@@ -268,6 +301,7 @@ fn process_with_mill(
             });
         }
         let field = layers::evaluate(&tx.game)?;
+        let mut absorbed = BTreeSet::new();
         loop {
             if change.amount == 0 || !permitted(&tx.game, &field, &change)? {
                 break;
@@ -281,9 +315,23 @@ fn process_with_mill(
                 })
                 .ok_or_else(|| unsupported("616.1", "missingAffectedPlayer"))?;
             let eligible = replacements(tx, &field, &change, &used)?;
+            if links23::dredge(tx, &change)? {
+                break;
+            }
             let shields = prevention::eligible(tx, &field, &change)?;
             let protected = prevention::protected(&tx.game, &field, &change)?;
-            if eligible.is_empty() && shields.is_empty() && !protected {
+            let absorb: Vec<_> = field
+                .iter()
+                .filter(|o| {
+                    change.kind == Change::Damage
+                        && change.target == Target::Object(o.id)
+                        && o.front.types.contains(&Kind::Creature)
+                })
+                .filter_map(|o| Some((o.id, &o.front.traits23.as_ref()?.absorb)))
+                .flat_map(|(id, ns)| ns.iter().enumerate().map(move |(i, &n)| ((id, i), n)))
+                .filter(|(key, n)| *n != 0 && !absorbed.contains(key))
+                .collect();
+            if eligible.is_empty() && shields.is_empty() && !protected && absorb.is_empty() {
                 if let (Change::Mill, Target::Player(player)) = (change.kind, &change.target) {
                     lib22::commit_mill(tx, *player, change.amount, reference)?;
                     break;
@@ -296,9 +344,23 @@ fn process_with_mill(
                 .map(|&i| json!(tx.game.replacements[i].id))
                 .chain(shields.iter().map(|&i| json!(tx.game.shields[i].id)))
                 .chain(protected.then(|| json!("protection")))
+                .chain(
+                    absorb
+                        .iter()
+                        .map(|(key, n)| json!({"absorb":n,"instance":key.1})),
+                )
                 .collect();
             let choice = tx.choose(actor, "616.1", options)?;
-            if choice == eligible.len() + shields.len() {
+            let first_absorb = eligible.len() + shields.len() + usize::from(protected);
+            if choice >= first_absorb {
+                let (key, n) = absorb[choice - first_absorb];
+                absorbed.insert(key);
+                let left = crate::judge_traits23::absorb(change.amount, n);
+                tx.emit(&["702.64a","615.6"],"damagePrevented",json!({"target":change.target,"source":change.source,"prevented":change.amount-left,"damage":left}));
+                change.amount = left;
+                continue;
+            }
+            if protected && choice == eligible.len() + shields.len() {
                 prevention::protect(tx, &mut change);
                 break;
             }
@@ -350,6 +412,7 @@ fn commit(
     let rule = match (&c.target, c.kind) {
         (_, Change::Damage) => return damage(tx, field, &c, used, work, lifelink),
         (Target::Player(seat), Change::GainLife | Change::LoseLife) => {
+            let record_loss = c.kind == Change::LoseLife && price23::records_loss(&tx.game);
             let p = tx.game.player_mut(*seat)?;
             let delta = if c.kind == Change::GainLife {
                 i128::from(n)
@@ -357,6 +420,12 @@ fn commit(
                 -i128::from(n)
             };
             p.life = i64::try_from(i128::from(p.life) + delta).map_err(|_| capacity())?;
+            if record_loss {
+                p.price23.get_or_insert_default().lost_life = true;
+            }
+            if c.kind == Change::LoseLife {
+                traits23::lost_life(tx, *seat)?;
+            }
             if c.kind == Change::GainLife {
                 if let Some(gains) = &mut tx.simultaneous_gains {
                     gains.push(Occurrence {
@@ -392,6 +461,7 @@ fn commit(
                 let id = zones::relocate(tx, movement)?;
                 let p = tx.game.player_mut(*seat)?;
                 p.draws = p.draws.checked_add(1).ok_or_else(capacity)?;
+                origin23::drawn(tx, id, *seat)?;
                 observe(tx, field, Signal::Draws, *seat, Some(id), Some(id))?;
                 tx.emit(
                     &["121.1", "121.2"],
@@ -412,9 +482,17 @@ fn commit(
                 Change::Loyalty => &mut s.loyalty,
                 Change::Defense => &mut s.defense,
                 Change::Time => &mut s.time,
+                Change::Age => &mut s.counter23.age,
+                Change::Fade => &mut s.counter23.fade,
+                Change::Charge => &mut s.counter23.charge,
+                Change::Lore => &mut s.counter23.lore,
                 _ => return Err(unsupported("122.1", "counterType")),
             };
             *counter = counter.checked_add(n).ok_or_else(capacity)?;
+            if kind == Change::Lore {
+                let after = *counter;
+                counter23::lore(tx, *id, (after - n, after))?;
+            }
             "122.1"
         }
         _ => return Err(unsupported("614.6", "changeRecipientType")),
@@ -442,9 +520,16 @@ fn damage(
         Target::Player(_) => None,
     };
     observe(tx, field, Signal::Damage, controller, c.source, related)?;
-    if c.combat && matches!(c.target, Target::Player(_)) {
+    if let Target::Player(player) = c.target {
+        let damage = &mut tx.game.player_mut(player)?.counter23;
+        *damage = damage.checked_add(c.amount).ok_or_else(capacity)?;
+    }
+    if let (true, Target::Player(seat)) = (c.combat, &c.target) {
         if let Some(o) = source {
             variant22::hit(tx, controller, o);
+            cast23::hit(tx, controller, o)?;
+            price23::combat_hit(tx.game.player_mut(controller)?, o);
+            battle23::hit(tx, o, *seat)?;
         }
     }
     tx.emit(
@@ -529,6 +614,25 @@ fn damage_results(
                     Change::LoseLife
                 },
             );
+            if let Some(face) = face.filter(|_| c.combat) {
+                let amount = battle23::toxic(face)?;
+                if amount != 0 {
+                    queue(
+                        work,
+                        Adjustment {
+                            kind: Change::Poison,
+                            amount,
+                            ..c.clone()
+                        },
+                        used.clone(),
+                    );
+                    tx.emit(
+                        &["702.164b", "702.164c"],
+                        "toxic",
+                        json!({"player":seat,"amount":amount}),
+                    );
+                }
+            }
         }
         Target::Object(id) => {
             let o = field

@@ -174,6 +174,8 @@ pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
     if matches!(
         action,
         Action::Pass {}
+            | Action::PassWithCast { .. }
+            | Action::Origin23 { .. }
             | Action::Face { .. }
             | Action::Cast { .. }
             | Action::Play { .. }
@@ -187,8 +189,19 @@ pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
     if matches!(action, Action::Pass {}) {
         return pass(tx, actor);
     }
+    if let Action::PassWithCast { proposal } = action {
+        tx.origin23 = Some(proposal);
+        pass(tx, actor)?;
+        if tx.origin23.is_some() {
+            return Err(illegal("608.2g", "unusedCastProposal"));
+        }
+        return Ok(());
+    }
     tx.game.passed.clear();
     match action {
+        Action::Traits23 { instruction } => traits23::perform(tx, actor, instruction),
+        Action::Origin23 { card, proposal } => origin23::prepare(tx, actor, (card, *proposal)),
+        Action::PassWithCast { .. } => Err(Stop::InvalidState { reason: "dispatch" }),
         Action::Face { instruction } => faces::perform(tx, actor, *instruction),
         Action::PlayLand { object } => {
             land(tx, actor, &tx.game.object(object)?.clone(), false, None)
@@ -243,7 +256,10 @@ pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
         } => effects::resolve(
             tx,
             &Frame {
+                counter23: None,
+                battle23: None,
                 pending_target: None,
+                cast23: None,
                 battle_trigger: false,
                 resources: Vec::new(),
                 announced_x: None,

@@ -114,11 +114,28 @@ pub(in crate::protocol::game) fn casting_window(
             reason: "activationZonesOnSpell",
         });
     }
-    let mut allowed = matches!(window, casting::Window::Instruction(_))
-        || card.owner == actor
-            && (command
-                || card.zone == Zone::Hand
-                || matches!(window, casting::Window::Discover(_)) && card.zone == Zone::Exile);
+    let mut allowed = matches!(
+        window,
+        casting::Window::Instruction(_) | casting::Window::Origin23(_)
+    ) || card.owner == actor
+        && (command
+            || card.zone == Zone::Hand
+            || matches!(window, casting::Window::Discover(_)) && card.zone == Zone::Exile);
+    if matches!(proposal.active23, Some(active23::Choice::Beam(_))) {
+        if !matches!(window, casting::Window::Priority)
+            || card.zone != Zone::Graveyard
+            || card.owner != actor
+            || card.token
+            || !card
+                .front
+                .types
+                .iter()
+                .any(|k| matches!(k, Kind::Instant | Kind::Sorcery))
+        {
+            return Err(illegal("702.196a", "beamWindow"));
+        }
+        allowed = true;
+    }
     if proposal.airbend {
         if !crate::judge_identity22::may_cast(
             card.status.airbent,
@@ -146,7 +163,14 @@ pub(in crate::protocol::game) fn land_access(
     card: &Object,
     instructed: bool,
 ) -> Result<bool> {
-    let allowed = instructed || card.owner == actor && card.zone == Zone::Hand;
+    let allowed = instructed
+        || card.owner == actor
+            && (card.zone == Zone::Hand
+                || origin23::mayhem(card, tx.game.turn)
+                    && matches!(
+                        card.front.origin23.as_deref(),
+                        Some(origin23::Profile::Mayhem { cost: None })
+                    ));
     Ok(access(tx, actor, card, &Proposal::default(), allowed, true)?.0)
 }
 

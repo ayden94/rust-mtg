@@ -25,7 +25,7 @@ fn can_attack(o: &Object, actor: Seat) -> bool {
         && !has(o, Keyword::Defender)
 }
 
-fn defender(field: &[Object], target: &Target) -> Result<Option<Seat>> {
+pub(super) fn defender(field: &[Object], target: &Target) -> Result<Option<Seat>> {
     match *target {
         Target::Player(seat) => Ok(Some(seat)),
         Target::Object(id) => match field.iter().find(|o| o.id == id) {
@@ -96,7 +96,9 @@ pub(super) fn attack(tx: &mut Tx, actor: Seat, attacks: Vec<Attack>) -> Result<(
     let (mut eligible, mut required, mut solo_required, mut satisfied) = (0usize, 0, 0, 0);
     let mut weights = Vec::new();
     let mut chosen_score = 0;
-    let weighted = field.iter().any(|o| !o.status.goaded_by.is_empty());
+    let weighted = field
+        .iter()
+        .any(|o| !o.status.goaded_by.is_empty() || o.status.active23.encore.is_some());
     for o in &field {
         tx.spend()?;
         if !opponents.is_empty() && can_attack(o, actor) {
@@ -104,6 +106,7 @@ pub(super) fn attack(tx: &mut Tx, actor: Seat, attacks: Vec<Attack>) -> Result<(
             if weighted {
                 let score = |player: Option<Seat>| {
                     u128::from(has(o, Keyword::MustAttack))
+                        + u128::from(player.is_some() && player == o.status.active23.encore)
                         + crate::judge_status22::goad_score(
                             o.status.goaded_by.len(),
                             player.is_some(),
@@ -127,9 +130,6 @@ pub(super) fn attack(tx: &mut Tx, actor: Seat, attacks: Vec<Attack>) -> Result<(
                 satisfied += usize::from(seen.contains(&o.id));
             }
         }
-        if seen.contains(&o.id) && !has(o, Keyword::Vigilance) {
-            effects::set_tapped(tx, o, true)?;
-        }
     }
     if weighted {
         let slots = eligible.min(limit);
@@ -143,6 +143,22 @@ pub(super) fn attack(tx: &mut Tx, actor: Seat, attacks: Vec<Attack>) -> Result<(
     } else if satisfied < required_attacks(eligible.min(limit), required, solo_required) {
         return Err(illegal("508.1d", "attackRequirement"));
     }
+    let mut tapped = Vec::new();
+    for o in &field {
+        if seen.contains(&o.id) && !has(o, Keyword::Vigilance) {
+            effects::permanents::change_orientation(tx, o, true)?;
+            tapped.push(Occurrence {
+                event: Signal::BecomesTapped,
+                actor,
+                object: Some(o.id),
+                related: Some(o.id),
+            });
+        }
+    }
+    if !tapped.is_empty() {
+        settle::observe_batch(tx, &layers::evaluate(&tx.game)?, &tapped)?;
+    }
+    battle23::prepare(tx, &attacks, &field)?;
     for attack in attacks.iter().filter(|a| a.exert) {
         if !field
             .iter()
@@ -180,29 +196,26 @@ pub(super) fn attack(tx: &mut Tx, actor: Seat, attacks: Vec<Attack>) -> Result<(
         ..Combat::default()
     };
     let post = layers::evaluate(&tx.game)?;
-    for id in seen {
+    battle23::attack(tx, &post)?;
+    let mut declared = Vec::with_capacity(seen.len());
+    for index in 0..tx.game.combat.attacks.len() {
+        let id = tx.game.combat.attacks[index].attacker;
         tx.spend()?;
-        if !post
+        let Some(o) = post
             .iter()
-            .any(|o| o.id == id && o.controller == Some(actor) && creature(o))
-        {
+            .find(|o| o.id == id && o.controller == Some(actor) && creature(o))
+        else {
             return Err(unsupported("508.1k", "attackerChangedDuringDeclaration"));
-        }
-        if let Some(o) = post.iter().find(|o| o.id == id) {
-            variant22::attack(tx, actor, o);
-        }
-        settle::observe(
-            tx,
-            &post,
-            Occurrence {
-                event: Signal::Attacks,
-                actor,
-                object: Some(id),
-                related: Some(id),
-            },
-        )?;
+        };
+        variant22::attack(tx, actor, o);
+        declared.push(Occurrence {
+            event: Signal::Attacks,
+            actor,
+            object: Some(id),
+            related: Some(id),
+        });
     }
-    Ok(())
+    settle::observe_batch(tx, &post, &declared)
 }
 
 fn can_block(o: &Object, actor: Seat) -> bool {
@@ -211,6 +224,12 @@ fn can_block(o: &Object, actor: Seat) -> bool {
         && !o.status.tapped
         && o.status.detained_by.is_empty()
         && !has(o, Keyword::CantBlock)
+        && !counter23::forbids_block(o)
+        && !o
+            .front
+            .battle23
+            .iter()
+            .any(|k| matches!(k, battle23::Trait::Decayed))
 }
 
 fn can_intercept(b: &Object, a: &Object) -> bool {
@@ -219,7 +238,8 @@ fn can_intercept(b: &Object, a: &Object) -> bool {
 }
 
 fn allowed_pair(b: &Object, a: &Object, game: &Game) -> bool {
-    attachments::can_block(&a.front, &b.front)
+    battle23::intercept(&b.front, &a.front)
+        && attachments::can_block(&a.front, &b.front)
         && (variant22::ring(game, a).is_none() || b.front.power <= a.front.power)
         && !game.combat_rules.iter().any(|rule| {
             matches!(*rule, Restriction::CantBlockAttacker { blocker, attacker }
@@ -252,7 +272,8 @@ pub(super) fn block(tx: &mut Tx, actor: Seat, blocks: Vec<Block>) -> Result<()> 
             .ok_or_else(|| unsupported("506.4c", "formerDefendingPlayer"))?;
         if tx.game.opponents(tx.game.active, seat) {
             seats.insert(seat);
-            if actor == seat {
+            if actor == seat && !battle23::walks(tx, o, (seat, &field))? {
+                battle23::restrictions(tx, o, true);
                 attackers.insert(o.id, o);
             }
         }
@@ -265,6 +286,12 @@ pub(super) fn block(tx: &mut Tx, actor: Seat, blocks: Vec<Block>) -> Result<()> 
         .collect();
     if order.first().copied().unwrap_or(tx.game.active) != actor {
         return Err(illegal("802.4", "defenderOrder"));
+    }
+    for o in field
+        .iter()
+        .filter(|o| o.controller == Some(actor) && creature(o))
+    {
+        battle23::restrictions(tx, o, false);
     }
     let blockers: BTreeMap<_, _> = field
         .iter()
@@ -288,11 +315,12 @@ pub(super) fn block(tx: &mut Tx, actor: Seat, blocks: Vec<Block>) -> Result<()> 
         *counts.entry(b.attacker).or_default() += 1;
     }
     let mut required = BTreeSet::new();
-    let mut general = tx
-        .game
-        .combat_rules
-        .iter()
-        .any(|r| matches!(r, Restriction::MustBlockAttacker { .. }));
+    let mut general = !tx.game.combat.battle23.is_empty()
+        || tx
+            .game
+            .combat_rules
+            .iter()
+            .any(|r| matches!(r, Restriction::MustBlockAttacker { .. }));
     for a in attackers.values() {
         tx.spend()?;
         let menace = has(a, Keyword::Menace);
@@ -332,7 +360,9 @@ pub(super) fn block(tx: &mut Tx, actor: Seat, blocks: Vec<Block>) -> Result<()> 
         "blockersDeclared",
         json!({"actor":actor,"blocks":blocks}),
     );
-    tx.game.combat.blocked.extend(counts.keys().copied());
+    let blocks = battle23::expand(tx, blocks)?;
+    let blocked: BTreeSet<_> = blocks.iter().map(|b| b.attacker).collect();
+    tx.game.combat.blocked.extend(blocked);
     for b in &blocks {
         if let Some(o) = attackers.get(&b.attacker) {
             variant22::blocked(tx, o, b.blocker);
@@ -341,5 +371,8 @@ pub(super) fn block(tx: &mut Tx, actor: Seat, blocks: Vec<Block>) -> Result<()> 
     tx.game.combat.blocks.extend(blocks);
     tx.game.combat.block_seats.push(actor);
     tx.game.combat.declared = order.len() <= 1;
+    if tx.game.combat.declared {
+        battle23::blocks(tx, &field)?;
+    }
     Ok(())
 }

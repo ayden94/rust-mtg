@@ -17,23 +17,34 @@ pub(super) fn observe_batch(
     field: &[Object],
     occurrences: &[Occurrence],
 ) -> Result<()> {
+    if tx
+        .game
+        .objects
+        .iter()
+        .any(|o| o.zone == Zone::Battlefield && o.front.keywords.contains(&Keyword::Storied))
+        || field
+            .iter()
+            .any(|o| o.zone == Zone::Battlefield && o.front.keywords.contains(&Keyword::Storied))
+    {
+        active23::story(tx, &layers::evaluate(&tx.game)?)?;
+    }
     for occurrence in occurrences {
         ordinary(tx, field, occurrence)?;
+        links23::observe(tx, field, occurrence, occurrences)?;
+        counter23::observe(tx, field, occurrence)?;
     }
     triggers::observe(tx, field, occurrences)
 }
 
 fn ordinary(tx: &mut Tx, field: &[Object], occurrence: &Occurrence) -> Result<()> {
-    let object = match occurrence.event {
-        Signal::Draws | Signal::GainLife | Signal::Upkeep | Signal::EndStep => None,
-        _ => occurrence.object,
-    };
+    let object = trigger_object(occurrence);
     for source in field {
         tx.spend()?;
         let controller = source.controller.ok_or(Stop::InvalidState {
             reason: "triggerController",
         })?;
-        for trigger in &source.front.triggers {
+        let linked = price23::entry_triggers(&tx.game, source, occurrence)?;
+        for trigger in source.front.triggers.iter().chain(&linked) {
             tx.spend()?;
             if trigger.event != occurrence.event
                 || trigger.event == Signal::ExertedAttacker && object != Some(source.id)
@@ -51,40 +62,60 @@ fn ordinary(tx: &mut Tx, field: &[Object], occurrence: &Occurrence) -> Result<()
             if trigger.target.is_some() && tx.game.range.is_some() {
                 return Err(unsupported("801.7", "triggerEventParticipants"));
             }
-            tx.game.waiting.push(Frame {
-                pending_target: trigger.target,
-                battle_trigger: source.front.types.contains(&Kind::Battle),
-                resources: Vec::new(),
-                announced_x: None,
-                ward_key: None,
-                revealed: Vec::new(),
-                transform_epoch: None,
-                target_groups: Vec::new(),
-                target_group_ids: Vec::new(),
-                condition: trigger.condition.clone(),
-                resolved_targets: None,
-                source: source.id,
-                controller,
-                spell: false,
-                targets: Vec::new(),
-                effects: trigger.effects.clone(),
-                target_kind: TargetKind::Any,
-                distribution: Vec::new(),
-                last_known: Some(Box::new(source.front.clone())),
-                last_controller: Some(controller),
-                last_monstrous_x: source.status.monstrous_count,
-                related: occurrence.related,
-                related_components: Vec::new(),
-            });
-            tx.emit(
-                &["603.2", "603.3a"],
-                "triggered",
-                json!({"source": source.id, "controller": controller, "signal": occurrence.event,
-                    "actor": occurrence.actor, "object": object, "related": occurrence.related}),
-            );
+            enqueue(tx, source, controller, occurrence, trigger);
         }
     }
     Ok(())
+}
+
+pub(super) fn enqueue(
+    tx: &mut Tx,
+    source: &Object,
+    controller: Seat,
+    occurrence: &Occurrence,
+    trigger: &Trigger,
+) {
+    tx.game.waiting.push(Frame {
+        battle23: None,
+        counter23: None,
+        cast23: None,
+        pending_target: trigger.target,
+        battle_trigger: source.front.types.contains(&Kind::Battle),
+        resources: Vec::new(),
+        announced_x: None,
+        ward_key: None,
+        revealed: Vec::new(),
+        transform_epoch: None,
+        target_groups: Vec::new(),
+        target_group_ids: Vec::new(),
+        condition: trigger.condition.clone(),
+        resolved_targets: None,
+        source: source.id,
+        controller,
+        spell: false,
+        targets: Vec::new(),
+        effects: trigger.effects.clone(),
+        target_kind: TargetKind::Any,
+        distribution: Vec::new(),
+        last_known: Some(Box::new(source.front.clone())),
+        last_controller: Some(controller),
+        last_monstrous_x: source.status.monstrous_count,
+        related: occurrence.related,
+        related_components: Vec::new(),
+    });
+    tx.emit(
+        &["603.2", "603.3a"],
+        "triggered",
+        json!({"source":source.id,"controller":controller,"signal":occurrence.event,
+            "actor":occurrence.actor,"object":trigger_object(occurrence),"related":occurrence.related}),
+    );
+}
+
+fn trigger_object(event: &Occurrence) -> Option<Id> {
+    match event.event {
+        Signal::Draws | Signal::GainLife | Signal::Upkeep | Signal::EndStep => None,
+        _ => event.object,
+    }
 }
 
 fn loss_rule(player: &Player, variant: Variant) -> Option<&'static str> {
@@ -119,8 +150,8 @@ fn permanent_rule(game: &Game, object: &Object) -> Result<Option<&'static str>> 
             return Ok(Some(if siege { "704.5v" } else { "704.5w" }));
         }
     }
-    if face.subtypes.iter().any(|s| s == "Saga") {
-        return Err(unsupported("704.5s", "chapterAbilitiesNotRepresented"));
+    if face.subtypes.iter().any(|s| s == "Saga") && counter23::finished(game, object)? {
+        return Ok(Some("704.5s"));
     }
     if face.types.contains(&Kind::Planeswalker) && status.loyalty == 0 {
         return Ok(Some("704.5i"));
@@ -328,6 +359,31 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
         for o in field.iter().filter(|o| o.controller == Some(seat)) {
             if matches!(burial.get(&o.id), Some(&"704.5g" | &"704.5h")) {
                 match status22::destruction(tx, o)? {
+                    status22::Destruction::Umbra(aura) => {
+                        burial.remove(&o.id);
+                        tx.game.object_mut(o.id)?.status.damage = 0;
+                        let protector =
+                            field
+                                .iter()
+                                .find(|a| a.id == aura)
+                                .ok_or(Stop::InvalidState {
+                                    reason: "missingUmbra",
+                                })?;
+                        if !protector.front.keywords.contains(&Keyword::Indestructible) {
+                            if !matches!(
+                                status22::destruction(tx, protector)?,
+                                status22::Destruction::Graveyard
+                            ) {
+                                return Err(unsupported("702.89a", "nestedSbaArmorReplacement"));
+                            }
+                            burial.entry(aura).or_insert("702.89a");
+                        }
+                        tx.emit(
+                            &["702.89a"],
+                            "umbraArmor",
+                            json!({"object":o.id,"aura":aura}),
+                        );
+                    }
                     status22::Destruction::Graveyard => (),
                     status22::Destruction::Exile => {
                         exiles.insert(o.id);
@@ -399,6 +455,9 @@ fn batch(tx: &mut Tx, field: &[Object], event_start: usize) -> Result<bool> {
             };
             let o = objects.remove(index);
             let rule = burial[&o.id];
+            if rule == "704.5s" {
+                tx.emit(&["715.4", "701.21a"], "sacrificed", json!({"object":o.id}));
+            }
             tx.emit(&[rule, "704.3"], "stateBasedMove", json!({"object":o.id}));
             tx.deferred_departure = Some(o.id);
             let successors = zones::relocate_many(
@@ -512,7 +571,12 @@ pub(super) fn stabilize(tx: &mut Tx) -> Result<()> {
         let next_start = tx.events.len();
         variant22::finish_dungeons(tx)?;
         let field = layers::evaluate(&tx.game)?;
+        active23::story(tx, &field)?;
         let before = rank(&tx.game, &field);
+        if traits23::designations(tx, &field)? {
+            continue;
+        }
+        links23::pair_cleanup(tx, &field)?;
         if batch(tx, &field, start)? {
             if tx.game.outcome.is_none() && rank(&tx.game, &layers::evaluate(&tx.game)?) >= before {
                 return Err(Stop::Indeterminate {

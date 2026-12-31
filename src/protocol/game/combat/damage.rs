@@ -108,6 +108,19 @@ pub(in crate::protocol::game) fn assign(tx: &mut Tx, actor: Seat, hits: Vec<Hit>
         let source = sources
             .get_mut(&hit.source)
             .ok_or_else(|| illegal("510.1", "notInCombat"))?;
+        let group: Vec<_> = source.opponents.iter().map(|id| board[id]).collect();
+        if let Some(chooser) = battle23::chooser(&group) {
+            if hit.chooser != Some(chooser) {
+                return Err(illegal("702.22j", "bandDamageChooser"));
+            }
+            tx.emit(
+                &["702.22j", "702.22k"],
+                "bandAssignment",
+                json!({"chooser":chooser,"source":hit.source}),
+            );
+        } else if hit.chooser.is_some() && hit.chooser != source.object.controller {
+            return Err(illegal("510.1", "damageChooser"));
+        }
         let victim_key = match hit.victim {
             Target::Player(s) => (false, u64::from(s)),
             Target::Object(id) => (true, id),

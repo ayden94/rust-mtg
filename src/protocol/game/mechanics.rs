@@ -118,6 +118,10 @@ fn proliferate(tx: &mut Tx, frame: &Frame, actor: Seat) -> Result<()> {
             (Change::Loyalty, s.loyalty),
             (Change::Defense, s.defense),
             (Change::Time, s.time),
+            (Change::Age, s.counter23.age),
+            (Change::Fade, s.counter23.fade),
+            (Change::Charge, s.counter23.charge),
+            (Change::Lore, s.counter23.lore),
         ];
         let target = Target::Object(o.id);
         if kinds.iter().any(|&(_, n)| n > 0)
@@ -185,13 +189,10 @@ fn populate(tx: &mut Tx, player: Seat) -> Result<()> {
         return completed(tx, Signal::Populated, player, None);
     };
     let mut rules = vec!["701.36a", "707.2"];
-    let id = if original.back.is_some() && !original.status.face_down {
+    if original.back.is_some() && !original.status.face_down {
         rules.push("707.8a");
-        zones::populate_double(tx, player, original.id)?
-    } else {
-        let face = layers::copiable(&tx.game, original.id)?;
-        zones::create(tx, player, face)?
-    };
+    }
+    let id = zones::TokenCopies::of(&tx.game, original.id, 1)?.create(tx, player)?;
     tx.emit(
         &rules,
         "populate",

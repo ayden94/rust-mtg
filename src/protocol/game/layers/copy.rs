@@ -26,17 +26,25 @@ pub struct CopyExceptions {
 }
 
 pub(super) fn clear_abilities(face: &mut Face) {
+    face.traits23 = None;
+    face.cast23.clear();
+    face.cipher_links.clear();
+    face.active23 = None;
     face.keywords.clear();
     face.hexproof_from.clear();
+    face.battle23.clear();
     face.definitions.clear();
     face.protection.clear();
     face.enchant = None;
     face.abilities.clear();
     face.triggers.clear();
+    face.links23.clear();
+    face.counter23.clear();
     face.spell = None;
     face.mana_lane = None;
     face.morph = None;
     face.disguise = None;
+    face.origin23 = None;
     face.as_transforms = None;
     face.grants_protection = None;
     face.mutate = None;

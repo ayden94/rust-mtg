@@ -55,7 +55,13 @@ impl Side {
     }
 }
 
-fn transfer(tx: &mut Tx, player: Seat, field: &[Id], zone: Zone, other: &[Id]) -> Result<()> {
+pub(in crate::protocol::game) fn transfer(
+    tx: &mut Tx,
+    player: Seat,
+    field: &[Id],
+    zone: Zone,
+    other: &[Id],
+) -> Result<()> {
     let ([outgoing], [incoming]) = (field, other) else {
         return Err(unsupported("701.12e", "exchangeAttachmentPair"));
     };

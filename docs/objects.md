@@ -165,7 +165,8 @@ a `back`. For example, put this object in an `adjudicate` snapshot:
 ```
 
 Send `{"actor":0,"action":{"type":"cast","card":1,"proposal":{"half":"right","payment":[1,0,0,0,0,0]}}}`
-to cast the instant. Use `"left"` for the sorcery. The half is required
+to cast the instant. Use `"left"` for the sorcery. For single-half casts
+the half is required
 before timing, targets and payment are checked. Only the selected face
 appears in the stack characteristics; the trusted state retains both.
 Outside the stack `characteristics.face` includes `names` and `halves`
@@ -175,7 +176,8 @@ individual `halves` for spell costs, not a combined casting proposal.
 `setup` accepts the same face pair; a search filter such as `{"name":"Second"}`
 matches either name. Draw and discard move just one card (CR 709.1–4c).
 Colors and mana values are supplied by the host, not parsed from symbols.
-No fuse, shared-type-line Rooms, or casting copies of cards.
+For a fused spell, use the [two-half profile](origin23.md) instead.
+This does not describe shared-type-line Rooms or casting copies of cards.
 
 For mutate, add e.g. `"mutate":{"generic":1}` to a creature face alongside
 its regular `spell` profile. Cast with `"proposal":{"mutate":true,
@@ -278,8 +280,9 @@ turning object's ID in the planned sacrifices and per-stat copy selection
 and exclusion. Constructing the plan and applying layered snapshots are
 covered by [CLI tests](../tests/judge_turnup21.rs), not those proofs.
 
-Scope: ordinary morph, hand or eligible commander casting. No X choice,
-megamorph, disguise, manifest/cloak procedures, additional casting permissions,
+Scope: ordinary morph, hand or eligible commander casting. Use the
+[disguise casting profile](origin23.md) or [manifest and cloak instructions](actions.md#manifest-cloak-manifest-dread-and-discover)
+for other routes. No X choice, megamorph, additional morph permissions,
 turn-up-specific triggers or reveal history for departures to hidden zones.
 `tests/judge_faces.rs` exercises both operations through the stdin CLI.
 

@@ -54,13 +54,22 @@ pub(in crate::protocol::game) fn set_tapped(
 
 pub(in crate::protocol::game) fn update_combat(tx: &mut Tx, before: &Object) -> Result<()> {
     let id = before.id;
+    if tx.game.objects.iter().any(|o| {
+        matches!(
+            o.status.links23,
+            Some(links23::Link::Paired { .. } | links23::Link::Hidden { .. })
+        )
+    }) {
+        let field = layers::evaluate(&tx.game)?;
+        links23::pair_cleanup(tx, &field)?;
+    }
     let Some(after) = permanent(&tx.game, id)? else {
         return Ok(());
     };
     let control = after.controller != before.controller;
     if control {
         variant22::clear_bearer(&mut tx.game, id);
-        tx.game.object_mut(id)?.status.sick = true;
+        counter23::control_changed(tx.game.object_mut(id)?);
     }
     let combat = &mut tx.game.combat;
     if control
@@ -103,6 +112,15 @@ pub(in crate::protocol::game) fn modify_many(
     id: Id,
     changes: Vec<Modification>,
 ) -> Result<()> {
+    modify_for(tx, id, changes, false)
+}
+
+pub(in crate::protocol::game) fn modify_for(
+    tx: &mut Tx,
+    id: Id,
+    changes: Vec<Modification>,
+    until_end: bool,
+) -> Result<()> {
     let Some(before) = permanent(&tx.game, id)? else {
         return Ok(());
     };
@@ -131,7 +149,7 @@ pub(in crate::protocol::game) fn modify_many(
         source: None,
         selector: Selector::Object(id),
         changes,
-        until_end: false,
+        until_end,
     });
     update_combat(tx, &before)?;
     tx.emit(
@@ -148,6 +166,14 @@ pub(in crate::protocol::game) fn turn_face(
     id: Id,
     convert: bool,
 ) -> Result<()> {
+    change_face(tx, Some(frame), id, convert)
+}
+
+pub(in crate::protocol::game) fn bound_face(tx: &mut Tx, id: Id) -> Result<()> {
+    change_face(tx, None, id, false)
+}
+
+fn change_face(tx: &mut Tx, frame: Option<&Frame>, id: Id, convert: bool) -> Result<()> {
     let Some(before) = permanent(&tx.game, id)? else {
         return Ok(());
     };
@@ -155,7 +181,16 @@ pub(in crate::protocol::game) fn turn_face(
     let Some(back) = &o.back else {
         return Ok(());
     };
-    let epoch = if !frame.spell && frame.source == id {
+    if frame.is_some()
+        && before
+            .front
+            .traits23
+            .as_ref()
+            .is_some_and(|p| p.daybound || p.nightbound)
+    {
+        return Ok(());
+    }
+    let epoch = if let Some(frame) = frame.filter(|f| !f.spell && f.source == id) {
         Some(
             frame
                 .transform_epoch
@@ -275,6 +310,16 @@ pub(in crate::protocol::game) fn uncover(tx: &mut Tx, id: Id) -> Result<()> {
 }
 
 pub(super) fn apply(tx: &mut Tx, frame: &Frame, id: Id, effect: &Effect) -> Result<()> {
+    apply_replacing(tx, frame, id, effect, &mut Vec::new())
+}
+
+fn apply_replacing(
+    tx: &mut Tx,
+    frame: &Frame,
+    id: Id,
+    effect: &Effect,
+    armor: &mut Vec<Id>,
+) -> Result<()> {
     use Effect::*;
     let object = tx.game.object(id)?;
     let owner = object.owner;
@@ -302,6 +347,16 @@ pub(super) fn apply(tx: &mut Tx, frame: &Frame, id: Id, effect: &Effect) -> Resu
                     return Ok(());
                 }
                 match status22::destruction(tx, &o)? {
+                    status22::Destruction::Umbra(aura) => {
+                        tx.spend()?;
+                        tx.game.object_mut(id)?.status.damage = 0;
+                        tx.emit(&["702.89a"], "umbraArmor", json!({"object":id,"aura":aura}));
+                        if armor.contains(&aura) || armor.len() >= 32 {
+                            return Err(unsupported("614.5", "nestedArmorDestruction"));
+                        }
+                        armor.push(aura);
+                        return apply_replacing(tx, frame, aura, effect, armor);
+                    }
                     status22::Destruction::Graveyard => {
                         tx.emit(&["701.8a"], "destroyed", json!({"object":id}));
                         (Zone::Graveyard, owner)

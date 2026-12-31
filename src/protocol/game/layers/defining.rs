@@ -42,6 +42,7 @@ impl Candidate {
                 colors.dedup();
                 return Ok(Output::Colors(colors));
             }
+            Definition::Devoid {} => return Ok(Output::Colors(Vec::new())),
             Definition::ColorsOf { permanents } => {
                 let mut colors = Vec::new();
                 for object in &field.objects {
@@ -156,7 +157,9 @@ impl Field {
             for (ability, definition) in source.front.definitions.iter().enumerate() {
                 let layer = match definition {
                     Definition::Stats { .. } => Layer::Define,
-                    Definition::Colors { .. } | Definition::ColorsOf { .. } => Layer::Colors,
+                    Definition::Colors { .. }
+                    | Definition::ColorsOf { .. }
+                    | Definition::Devoid {} => Layer::Colors,
                     Definition::Changeling {}
                     | Definition::Subtypes { .. }
                     | Definition::CreatureTypesOf { .. } => Layer::Types,
