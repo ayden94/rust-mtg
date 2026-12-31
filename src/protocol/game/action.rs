@@ -30,6 +30,9 @@ pub enum Action {
     PassWithCast {
         proposal: Box<Proposal>,
     },
+    Loop25 {
+        instruction: Box<super::loop25::Instruction>,
+    },
     Face {
         instruction: Box<super::faces::Instruction>,
     },

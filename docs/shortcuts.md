@@ -1,5 +1,9 @@
 # Voluntary shortcuts
 
+For nested bodies or an intervention *inside* a decision queue use
+[`loop25` in `adjudicate`](loop25.md). The older top-level operations
+below retain their own admission rules.
+
 Choose the operation by what changes after **one** round.
 
 | After one round | Operation | What a successful check allows |

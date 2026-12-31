@@ -100,7 +100,7 @@ fn encode(game: &Game) -> Result<Vec<u8>> {
     serde_json::to_vec(game).map_err(|_| capacity())
 }
 
-fn priority_action(command: &Command) -> Result<()> {
+pub(super) fn priority_action(command: &Command) -> Result<()> {
     if !command.keep_mana.is_empty()
         || !matches!(
             command.action,
@@ -117,6 +117,23 @@ fn priority_action(command: &Command) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn unpredictable(event: &Event) -> bool {
+    matches!(
+        event.event,
+        "coinFlipped"
+            | "diceRolled"
+            | "shuffle"
+            | "randomDiscard"
+            | "discovered"
+            | "search"
+            | "lookTop"
+            | "look"
+            | "reveal"
+            | "revealed"
+            | "revealedAbilitySource"
+    )
+}
+
 fn replay(request: &Shortcut, end: &Endpoint, fuel: &mut u64) -> Result<Game> {
     let cycle = &request.proposal;
     let initial = encode(&request.state)?;
@@ -129,7 +146,7 @@ fn replay(request: &Shortcut, end: &Endpoint, fuel: &mut u64) -> Result<Game> {
         choices: Vec::new(),
         keep_mana: Vec::new(),
     };
-    let checked = execute_action(request.state.clone(), check, fuel);
+    let checked = execute_action(request.state.clone(), check, fuel, Execution::Witness);
     if let Some(stop) = checked.failure {
         return Err(stop);
     }
@@ -142,24 +159,14 @@ fn replay(request: &Shortcut, end: &Endpoint, fuel: &mut u64) -> Result<Game> {
     for (index, command) in cycle.actions.iter().enumerate() {
         priority_action(command)?;
         if !matches!(command.action, Action::Pass {}) {
-            if command.actor != cycle.proposer {
-                return Err(unsupported("733.3", "multipleDrivers"));
-            }
             voluntary = true;
         }
         if index == end.index {
             checkpoint = Some(current.clone());
         }
-        let receipt = execute_action(current, command.clone(), fuel);
+        let receipt = execute_action(current, command.clone(), fuel, Execution::Witness);
         if let Some(stop) = receipt.failure {
             return Err(stop);
-        }
-        if receipt
-            .events
-            .iter()
-            .any(|event| matches!(event.event, "coinFlipped" | "diceRolled" | "shuffle"))
-        {
-            return Err(unsupported("733.2a", "unpredictableShortcut"));
         }
         if receipt
             .events
@@ -231,16 +238,22 @@ fn take(request: &Shortcut, fuel: &mut u64) -> Result<Value> {
             response["actor"] = json!(actor);
         }
         (Some(actor), Some(command)) => {
-            // Every accepted responder command in the replay was a pass.
-            // Changing choices or ignored metadata on that pass is not a change.
             if command.actor != actor || checkpoint.priority != actor {
                 return Err(illegal("733.2c", "wrongIntervenor"));
             }
             priority_action(command)?;
-            if matches!(command.action, Action::Pass {}) {
+            if matches!(command.action, Action::Pass {})
+                && matches!(cycle.actions[end.index].action, Action::Pass {})
+            {
                 return Err(illegal("733.2c", "unchangedChoice"));
             }
-            let receipt = execute_action(checkpoint, command.clone(), fuel);
+            if !matches!(command.action, Action::Pass {})
+                && !matches!(cycle.actions[end.index].action, Action::Pass {})
+            {
+                return Err(unsupported("733.2c", "distinctPriorityPlayUnproven"));
+            }
+            let receipt =
+                execute_action(checkpoint, command.clone(), fuel, Execution::Intervention);
             if let Some(stop) = receipt.failure {
                 return Err(stop);
             }

@@ -197,6 +197,9 @@ pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
         }
         return Ok(());
     }
+    if let Action::Loop25 { instruction } = action {
+        return loop25::perform(tx, actor, *instruction);
+    }
     tx.game.passed.clear();
     match action {
         Action::Traits23 { instruction } => traits23::perform(tx, actor, instruction),
@@ -284,7 +287,7 @@ pub(super) fn apply(tx: &mut Tx, actor: Seat, action: Action) -> Result<()> {
                 related_components: Vec::new(),
             },
         ),
-        Action::Pass {} | Action::Check {} | Action::Concede {} => {
+        Action::Pass {} | Action::Check {} | Action::Concede {} | Action::Loop25 { .. } => {
             Err(Stop::InvalidState { reason: "dispatch" })
         }
     }

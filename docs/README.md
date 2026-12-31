@@ -96,6 +96,7 @@ is still uncommitted.
 | [`characteristics`](objects.md#characteristic-definitions) | Inspect the effective `face` of `object` in a trusted `state`. Not a viewer projection. |
 | [`view`](setup.md#player-views) | Return an allowlisted viewer-specific projection, not raw state. |
 | [`shortcut`](shortcuts.md#exact-cycles) | Replay an exact voluntary cycle, accept, shorten or intervene. |
+| [`adjudicate` with `loop25`](loop25.md) | Replay a nested proposal, change a decision, or check a mandatory period and responses. |
 | [`growthShortcut`](shortcuts.md#mana-growth) | Guarded mana growth with a replayed interior checkpoint. |
 | `forcedLoop` | Check the narrower mandatory recurrence below. |
 | [`team`](multiplayer.md#two-headed-giant) | Separate Two-Headed Giant resource adjudication. This is not ordinary seat scheduling. |

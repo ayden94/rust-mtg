@@ -120,6 +120,8 @@ fn growth_guard_rejects_nonwhitelisted_features_even_if_inert_in_one_round() {
         ("/state/objects/0/front/abilities/0/increase", json!(1)),
         ("/state/objects/0/front/abilities/0/minTargets", json!(0)),
         ("/proposal/actions/0/choices", json!([0])),
+        ("/proposal/actions/2/cast23", json!([{}])),
+        ("/proposal/actions/2/links23Random", json!([[0, 1]])),
         (
             "/state/objects/1/front/triggers",
             json!([{"event":"upkeep","effects":[]}]),

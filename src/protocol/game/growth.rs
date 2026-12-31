@@ -71,9 +71,12 @@ fn guard(request: &Request, other: Seat) -> Result<(usize, u64)> {
         || !matches!(first.action, Action::Pass {})
         || !matches!(second.action, Action::Pass {})
         || json!(proposal) != json!(fixed)
-        || [activate, first, second]
-            .iter()
-            .any(|c| !c.choices.is_empty() || !c.keep_mana.is_empty())
+        || [activate, first, second].iter().any(|c| {
+            !c.choices.is_empty()
+                || !c.keep_mana.is_empty()
+                || !c.cast23.is_empty()
+                || !c.links23_random.is_empty()
+        })
     {
         return Err(unknown());
     }
@@ -136,7 +139,7 @@ fn guard(request: &Request, other: Seat) -> Result<(usize, u64)> {
 }
 
 fn edge(game: Game, command: Command, fuel: &mut u64) -> Result<Game> {
-    let receipt = execute_action(game, command, fuel);
+    let receipt = execute_action(game, command, fuel, Execution::Witness);
     match receipt.failure {
         Some(stop) => Err(stop),
         None => Ok(receipt.state),
@@ -247,7 +250,7 @@ fn take(request: &Request, fuel: &mut u64) -> Result<Value> {
             if !matches!(cmd.action, Action::Mana { .. }) || !cmd.keep_mana.is_empty() {
                 return Err(unsupported("733.2c", "unsupportedIntervention"));
             }
-            let receipt = execute_action(state, cmd.clone(), fuel);
+            let receipt = execute_action(state, cmd.clone(), fuel, Execution::Intervention);
             if let Some(stop) = receipt.failure {
                 return Err(stop);
             }
