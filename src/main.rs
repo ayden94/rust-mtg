@@ -35,6 +35,7 @@ pub mod judge_lib22;
 pub mod judge_link21;
 pub mod judge_links23;
 pub mod judge_loop;
+pub mod judge_loop25;
 pub mod judge_mechanics;
 pub mod judge_mode19;
 pub mod judge_modes;

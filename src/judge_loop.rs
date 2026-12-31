@@ -14,7 +14,7 @@ pub open spec fn at_checkpoint(step: cert::Step, initial: cert::State, len: nat,
     }
 }
 
-proof fn identity(step: cert::Step, initial: cert::State, len: nat, rounds: nat)
+pub(crate) proof fn identity(step: cert::Step, initial: cert::State, len: nat, rounds: nat)
     requires cert::prefix(step, initial, len) == Some(initial),
     ensures cert::repeat(step, initial, len, rounds) == Some(initial),
     decreases rounds,

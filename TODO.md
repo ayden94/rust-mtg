@@ -1,6 +1,6 @@
 # Rust adjudicator delivery plan
 
-**Through M24.** The [ability ledger](rules/abilities702.tsv) records
+**Through M25.** The [ability ledger](rules/abilities702.tsv) records
 tested CR 702 interactions. The [action ledger](rules/actions701.tsv) separates
 working procedures from residual restrictions for each action. Use the
 [M18 execution baseline](rules/README.md#m18-execution-baseline) to find
@@ -66,9 +66,10 @@ shows which cases already have implementations and regression tests.
   multi-attacker blocks, simultaneous damage, planeswalker trample and
   defending seats for battles. Arbitrary taxes and the transformed-cast
   trigger of a defeated Siege are outside this slice.
-- [ ] **M25 — Loops and shortcuts (high).** Extend recurrence certificates
-  beyond exact and fixed-credit cases to multiple drivers, nested shortcuts
-  and mandatory loops. Check where each participant can intervene.
+- [x] **M25 — Loops and shortcuts (high).** Replay [nested periods](docs/loop25.md)
+  with multiple drivers, stop at an action or choice, and require every
+  live player's response for a witnessed mandatory period. No draw follows
+  from a timeout, an unobserved choice or a merely similar visible board.
 - [ ] **M26 — Multiplayer and variants (medium).** Cover unequal influence
   ranges, Emperor, shared team turns, Grand Melee, continuous effects in
   variant stacks and draft procedures.

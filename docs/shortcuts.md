@@ -1,5 +1,9 @@
 # Voluntary shortcuts
 
+For nested bodies or an intervention *inside* a decision queue use
+[`loop25` in `adjudicate`](loop25.md). The older top-level operations
+below retain their own admission rules.
+
 Choose the operation by what changes after **one** round.
 
 | After one round | Operation | What a successful check allows |
@@ -77,8 +81,9 @@ With just the new `responses`, the result is `choiceRequired` with reason
   an intervention returns `choiceRequired` / `interventionRequired` with
   the actual checkpoint and actor. Resubmit the **original** request with
   the intervention, not the checkpoint as initial state. There are no
-  client-supplied permits. The responder must make a legal non-pass priority
-  play. Success returns `intervened` and the resulting game (`applied` or
+  client-supplied permits. The responder must replace a pass with a legal
+  play or a play with a pass. Two different non-pass plays are not certified.
+  Success returns `intervened` and the resulting game (`applied` or
   `gameOver`). A single `shortcut` event summarizes the skipped actions;
   the intervening command emits its ordinary events after it.
 * Failed replay or intervention publishes no speculative events and retains
@@ -104,9 +109,10 @@ closed rounds yields the original prefix state. Rust supplies that one-round
 execution, serialization, and the mapping of commands and choices to the
 indexed transition. The theorem does not verify Serde or the entire adapter.
 
-Only one driver is supported: the proposer makes at least one non-pass play;
-others pass and make no additional decisions. Supported priority plays are
-`activate`, `mana`, `cast`, and `playLand`. Administrative operations,
+Multiple seats may make priority plays. Only the proposer may own
+in-command choices during the flat witness. Use `loop25` for decisions
+by another seat. Supported plays are `activate`, `mana`, `cast`, `play`
+and `playLand`. Administrative operations,
 turn-based commands, retained-mana requests, fragmented loops (733.3),
 conditional or nested shortcuts, and non-priority endpoints are outside
 this profile. A legal replay that changes even one byte is `indeterminate`
@@ -115,7 +121,8 @@ is also `indeterminate` (`mandatoryLoopUnproven`): neither repetition nor
 timeout proves absence of optional decisions under 104.4b and 733.4–733.6.
 
 Even a byte-identical replay is rejected as `unpredictableShortcut` if it
-used a recorded coin flip, die roll or shuffle. One favorable random result
+used a recorded coin flip, die roll, shuffle, private look, reveal or search
+(including a declined search outside the game). One favorable random result
 is not a certificate for future rounds. See the [separate forcedLoop
 operation](README.md#recurrence) for the restricted mandatory case.
 This operation never infers a mandatory draw. The v5 profile is separate.

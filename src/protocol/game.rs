@@ -27,6 +27,7 @@ mod keywords;
 mod layers;
 mod lib22;
 mod links23;
+mod loop25;
 mod mechanics;
 mod model;
 mod modes;
@@ -95,8 +96,8 @@ impl Tx {
         }
     }
 
-    fn conclude(&mut self) -> Result<()> {
-        if self.game.outcome.is_none() {
+    fn conclude(&mut self, settled: bool) -> Result<()> {
+        if !settled && self.game.outcome.is_none() {
             settle::stabilize(self)?;
         }
         if !self.choices.is_empty() || !self.cast23.is_empty() {
@@ -177,7 +178,18 @@ impl Tx {
     }
 }
 
-fn execute_action(before: Game, command: Command, fuel: &mut u64) -> Receipt<Game, Event, Stop> {
+enum Execution {
+    Native,
+    Witness,
+    Intervention,
+}
+
+fn execute_action(
+    before: Game,
+    command: Command,
+    fuel: &mut u64,
+    execution: Execution,
+) -> Receipt<Game, Event, Stop> {
     let Command {
         cast23,
         action,
@@ -199,10 +211,25 @@ fn execute_action(before: Game, command: Command, fuel: &mut u64) -> Receipt<Gam
     let mut tx = Tx::stage(&before, choices, *fuel);
     tx.links23_random = links23_random.into();
     tx.cast23 = cast23.into();
+    // A loop returns a stable checkpoint, a draw, or a fully settled native
+    // intervention. Its events are a receipt, not new input to another SBA
+    // pass. The wrapper's own queues and resulting state still need validation.
+    let settled = matches!(action, Action::Loop25 { .. });
     let proposal = priority::apply(&mut tx, actor, action);
     let reversible_payment = paying && matches!(proposal, Err(Stop::Illegal { .. }));
-    let decision = proposal.and_then(|()| tx.conclude());
+    let decision = proposal.and_then(|()| tx.conclude(settled));
     *fuel = tx.fuel;
+    // A replayed board cannot record what a player learned in a speculative
+    // branch. Inspect the transaction before failure or success discards it.
+    if (matches!(execution, Execution::Witness)
+        || matches!(execution, Execution::Intervention) && decision.is_err())
+        && (tx.irreversible
+            || !tx.disclosures.is_empty()
+            || tx.events.iter().any(shortcut::unpredictable)
+            || matches!(&decision, Err(Stop::ChoiceRequired { shown, .. }) if !shown.is_empty()))
+    {
+        return judge::finish(before, Err(unsupported("733.2a", "unpredictableShortcut")));
+    }
     match decision {
         Ok(()) => judge::finish(before, Ok((tx.game, tx.events))),
         Err(error @ Stop::Illegal { .. }) if reversible_payment => {
@@ -269,6 +296,7 @@ fn adjudicate(request: Request) -> Result<Value> {
                     Action::Pass {}
                         | Action::PassWithCast { .. }
                         | Action::Origin23 { .. }
+                        | Action::Loop25 { .. }
                         | Action::Cast { .. }
                         | Action::Play { .. }
                         | Action::Face { .. }
@@ -295,7 +323,7 @@ fn adjudicate(request: Request) -> Result<Value> {
         if game.outcome.is_some() {
             break;
         }
-        let receipt = execute_action(game, command, &mut fuel);
+        let receipt = execute_action(game, command, &mut fuel, Execution::Native);
         game = receipt.state;
         events.extend(receipt.events);
         if let Some(stop) = receipt.failure {
